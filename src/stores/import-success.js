@@ -39,13 +39,17 @@ export const useImportSuccessStore = defineStore('import-success', () => {
   // site d'appel, howToFix) ne laisse de toute façon jamais ce défaut jouer en pratique.
   const summary = ref(null)
   const previewable = ref(true)
+  // Le PDF d'origine est gardé avec le patron : la ligne « ajouter un diagramme » doit survivre
+  // à l'aller-retour vers le guide.
+  const hasPdf = ref(false)
 
-  function set(id, patternName, count, patternSummary, patternPreviewable) {
+  function set(id, patternName, count, patternSummary, patternPreviewable, patternHasPdf) {
     patternId.value = id
     name.value = patternName || ''
     warnCount.value = Number.isFinite(count) ? count : 0
     summary.value = patternSummary || null
     previewable.value = patternPreviewable !== false
+    hasPdf.value = patternHasPdf === true
   }
 
   function clear() {
@@ -54,7 +58,8 @@ export const useImportSuccessStore = defineStore('import-success', () => {
     warnCount.value = 0
     summary.value = null
     previewable.value = true
+    hasPdf.value = false
   }
 
-  return { patternId, name, warnCount, summary, previewable, set, clear }
+  return { patternId, name, warnCount, summary, previewable, hasPdf, set, clear }
 })

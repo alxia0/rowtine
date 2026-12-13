@@ -74,6 +74,18 @@ describe('PatternView — bandeau warnings d’import', () => {
     expect(w.text()).toContain('Taille M à vérifier')
   })
 
+  it('un avertissement structuré import.workInReference est traduit dans le bandeau (pas le code brut)', async () => {
+    const id = await seedPattern()
+    const pinia = createPinia()
+    useImportReportStore(pinia).set(id, [{ code: 'import.workInReference', params: { blockKey: 'needles', count: 3 } }])
+    const { w } = mountView(pinia)
+    await settle()
+    expect(w.text()).toContain(fr.pattern.importWarningsTitle)
+    expect(w.text()).toContain('3')
+    expect(w.text()).toContain(fr.warnings.blockName.needles)
+    expect(w.text()).not.toContain('import.workInReference')
+  })
+
   it('aucun warning dans le store → pas de bandeau', async () => {
     await seedPattern()
     const { w } = mountView()

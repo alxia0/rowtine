@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isSpacedTitle, segmentSections } from '@/utils/pdf-import/segment'
+import { isSpacedTitle, isSizeOnlyLine, segmentSections, EXPLANATION_COLON_RE } from '@/utils/pdf-import/segment'
 
 // Lignes REELLES de Mia Cardigan (English) v1.1. modalGap = 13 (interligne mesure),
 // gap de paragraphe mesure entre 26,6 et 28,1.
@@ -643,5 +643,119 @@ describe('isSpacedTitle — mot-outil allemand accentué en fin de ligne', () =>
     const suite = L('Maschen stricken')
     expect(isSpacedTitle(L('Den Faden unter'), 30, 12, suite, 12, true)).toBe(false)
     expect(isSpacedTitle(L('Den Faden über'), 30, 12, suite, 12, true)).toBe(false)
+  })
+})
+
+// Croissant Sweater (07/12/2026) : « XS (S, M) (L, XL, 2XL) (3XL, 4XL, 5XL) », 9 pt, non
+// gras, juste sous « Sizes: », est TOUT EN CAPITALES (chiffres et parenthèses ne changent pas de
+// casse) : promue titre, elle coupait la section Tailles (« ## XS (S, M) … » dans le .md).
+// Lignes et y réels de la page 2 ; page de couverture en tête (cf. segment-titre-sizes-only).
+describe('ligne des tailles sous « Sizes: » : jamais un titre', () => {
+  const T = (text, y) => ({ text, size: 9, bold: false, y })
+  const pagesCroissant = () => [
+    [{ text: 'CROISSANT SWEATER', size: 24, bold: true, y: 800 }],
+    [
+      { text: 'Croissant Sweater', size: 20.8, bold: false, y: 796.7 },
+      T('Sizes:', 756.6),
+      T('XS (S, M) (L, XL, 2XL) (3XL, 4XL, 5XL)', 742.3),
+      T('Finished garment measurements:', 713.8),
+      T('Bust circumference: 91.5 (101, 110.5) (123, 135.5, 146) (154.5, 163, 173) cm / 36 (39.75, 43.5) (48.5, 53.25,', 699.5),
+      T('57.5) (60.75, 64.25, 68)”.', 685.2),
+      T('Sleeve length underarm to cuff: 45 cm / 19.75” all sizes (or desired length).', 642.4),
+    ],
+  ]
+  it('aucune section n’a pour titre la ligne des tailles', () => {
+    const secs = segmentSections(pagesCroissant())
+    // Garde anti-test-vide : « Sizes » ouvre bien sa section.
+    expect(secs.some((s) => s.title.trim() === 'Sizes')).toBe(true)
+    expect(secs.some((s) => s.title.trim().startsWith('XS (S, M)'))).toBe(false)
+  })
+  // Corpus (09/12) : hors du cas « Sizes: » puis ligne de tailles, une ligne de tailles seule
+  // garde son ancien rôle de titre (Cinnamon Beanie, Amalie Sweater) : son contenu reste sous
+  // elle au lieu de remonter en tête du patron.
+  it('une ligne de tailles qui ne suit PAS un titre « Sizes: » reste un titre', () => {
+    const pages = [
+      [{ text: 'BONNET CINNAMON', size: 24, bold: true, y: 800 }],
+      [
+        T('TAILLE:', 760),
+        T('S/M (L/XL) 2XL/3XL', 720),
+        T('Tour de tête: 54/56 – 56/58 cm.', 706),
+        T('Monter 80 mailles.', 692),
+      ],
+    ]
+    const secs = segmentSections(pages)
+    const sec = secs.find((s) => s.title.trim() === 'S/M (L/XL) 2XL/3XL')
+    expect(sec).toBeTruthy()
+    expect(sec.lines.map((l) => l.text)).toContain('Tour de tête: 54/56 – 56/58 cm.')
+  })
+  it('isSizeOnlyLine : marqueurs de taille seuls, rien d’autre', () => {
+    expect(isSizeOnlyLine('XS (S, M) (L, XL, 2XL) (3XL, 4XL, 5XL)')).toBe(true)
+    expect(isSizeOnlyLine('S, M, L')).toBe(true)
+    expect(isSizeOnlyLine('M')).toBe(false)
+    expect(isSizeOnlyLine('1 (2, 3) 4')).toBe(false)
+    expect(isSizeOnlyLine('XL TEE')).toBe(false)
+    expect(isSizeOnlyLine('SMALL, MEDIUM')).toBe(false)
+  })
+})
+
+// Croissant Sweater (07/12/2026) : « Work as follows: », « Distribution of sts: » et « Begin
+// working the lower body as follows: » sont des formules d'explication à 9 pt, non grasses, qui
+// annoncent des rangs ; l'espacement (interligne 18, blanc de 36 avant elles) les promouvait
+// titres et coupait la section : les rangs « Rnd 5: » tombaient dans une section sans nom.
+// Lignes et y réels des pages 4 à 7 du PDF. « Front band: » (hors liste fermée) ne change pas.
+describe('formules d’explication en « : » : jamais un titre', () => {
+  const T = (text, y) => ({ text, size: 9, bold: false, y })
+  const rnd = (n, y) => [
+    T(`Rnd ${n}: K1 (=raglan), SM,`, y),
+    T('M1L, k to m, SM, work row 5 of Chart D to m, SM, k to m, M1R (=sleeve), SM,', y - 18),
+    T('M1L, k to m, SM, work row 5 of Chart B to m, SM, k to m, M1R (=back), SM,', y - 36),
+    T('M1L, k to m, SM, work row 5 of Chart D to m, SM, k to m, M1R (=sleeve), SM,', y - 54),
+  ]
+  const page = (extra) => [
+    [{ text: 'Croissant Sweater', size: 20.8, bold: false, y: 796.7 }, T('Sizes:', 756.6)],
+    [
+      { text: 'Croissant Sweater', size: 20.8, bold: false, y: 796.7 },
+      { text: 'YOKE IN THE ROUND', size: 13, bold: false, y: 753 },
+      T('Continue working the yoke according to Charts A and C in the round as follows:', 714.8),
+      ...rnd(1, 660.7),
+      T('There are 146 sts in total.', 588.7),
+      T('Distribution of sts:', 552.7),
+      T('Front & Back: 77 sts for each front and back.', 534.6),
+      T('Sleeves: 62 sts for each sleeve.', 516.6),
+      T('Raglan seam: 4 x 1 sts = 4 sts.', 498.6),
+      T('Continue shaping the yoke by increasing on every rnd for the front and back.', 462.6),
+      T('(Note: no increases are worked for the sleeves from this point onwards).', 444.6),
+      ...extra,
+    ],
+  ]
+  const titles = (secs) => secs.map((s) => s.title.trim())
+  const lineTexts = (s) => s.lines.map((l) => (typeof l === 'string' ? l : l.text))
+  it('« Work as follows: » reste dans la section, les rangs qui suivent aussi', () => {
+    const secs = segmentSections(page([T('Work as follows:', 408.6), ...rnd(5, 390.6)]))
+    expect(titles(secs).some((t) => /^YOKE IN THE ROUND/.test(t))).toBe(true) // anti-test-vide
+    expect(titles(secs).some((t) => /work as follows|distribution/i.test(t))).toBe(false)
+    const yoke = secs.find((s) => /^YOKE IN THE ROUND/.test(s.title.trim()))
+    const texts = lineTexts(yoke)
+    expect(texts).toContain('Work as follows:')
+    expect(texts).toContain('Distribution of sts:')
+    expect(texts.some((t) => t.startsWith('Rnd 5:'))).toBe(true)
+  })
+  it('« Begin working the lower body as follows: » reste dans la section', () => {
+    const secs = segmentSections(page([T('Begin working the lower body as follows:', 408.6), ...rnd(1, 390.6)]))
+    expect(titles(secs).some((t) => /begin working/i.test(t))).toBe(false)
+    const yoke = secs.find((s) => /^YOKE IN THE ROUND/.test(s.title.trim()))
+    expect(lineTexts(yoke)).toContain('Begin working the lower body as follows:')
+  })
+  it('EXPLANATION_COLON_RE : liste fermée', () => {
+    for (const t of ['Work as follows:', 'Begin working the lower body as follows:', 'Distribution of sts:', 'Distribution of stitches :']) {
+      expect(EXPLANATION_COLON_RE.test(t)).toBe(true)
+    }
+    for (const t of ['Front band:', 'Work as follows', 'Work as follows: k2', 'Sizes M and 2XL:']) {
+      expect(EXPLANATION_COLON_RE.test(t)).toBe(false)
+    }
+  })
+  it('garde-fou : « Front band: » (hors liste) garde son comportement', () => {
+    const secs = segmentSections(page([T('Front band:', 408.6), ...rnd(5, 390.6)]))
+    expect(titles(secs).some((t) => /^Front band/.test(t))).toBe(true)
   })
 })

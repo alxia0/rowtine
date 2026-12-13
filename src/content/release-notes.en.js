@@ -7,6 +7,20 @@
 // même réserve que les traductions d'interface des 29/07 et 31/07.
 export const RELEASE_NOTES_EN = [
   {
+    version: '1.5.2',
+    notes: [
+      'You can pick up to 5 PDF patterns at once. They are analysed one by one, with a file-by-file summary at the end.',
+      'The PDF import engine has been improved.',
+      'In the editor, an "Add a diagram from the PDF" button brings in a diagram the import missed.',
+      'In landscape, the reader gives the diagram the full screen width.',
+      'The Photos tab adds up to 20 photos at once. You can crop a photo afterwards from the viewer, with undo.',
+      "You can save a project's badge and photos to your phone, in {app}/Partage. They show up in the gallery.",
+      'The main technique chosen in Settings is preselected for a new project or pattern, in the stitch memo and in the needle calculator.',
+      'Availability icons for your tools have been added to the "My tools" view.',
+      'The Australian dollar joins the currency list, and Australia offers it by default. The four spreadsheet export buttons are stacked.',
+    ],
+  },
+  {
     version: '1.5.1',
     notes: [
       'Photos in your backup folder no longer show up in the phone gallery or in Google Photos. For photos that were already showing, a phone restart may be needed before they leave the gallery.',

@@ -1,6 +1,6 @@
 // Liens outil <-> projet, en JS pur (testés seuls). Le lien vit sur le projet (`toolIds`).
 import { toolSizes, cents, servesTechnique, cablesOf, cableSort, cableValue } from '@/utils/tool-list'
-import { CABLE_JOINS } from '@/constants/tools'
+import { CABLE_JOINS, TOOL_TYPES } from '@/constants/tools'
 
 const idsOf = (project) => (Array.isArray(project?.toolIds) ? project.toolIds : [])
 
@@ -132,6 +132,26 @@ export function kitTakenLive(tool, projects) {
     for (const pick of pruneKitPicks(own, [tool])) taken.push({ sizeMm: pick.sizeMm, projectName: nameOf(p) })
   }
   return taken.sort((a, b) => a.sizeMm - b.sizeMm)
+}
+
+// État d'un outil tel que la liste (ToolRow) et la fiche le montrent. L'état réel prime : une
+// aiguille prêtée reste « prêtée », même liée à un projet en cours. Sinon l'outil est « pris »
+// (`taken`) dès qu'un projet en cours le lie (`inUseBy`, nom ou '') ou prend une de ses tailles
+// (`kitTaken`, de `kitTakenLive`). Un kit dont une partie seulement des tailles est prise est
+// `partial` ; une ligne qui ne montre qu'une taille (`onlyMm` : rangée sous une taille, ou prise
+// de la fiche projet) est libre ou prise, jamais à moitié. Un kit lié en entier (lien d'avant,
+// projet sans taille) est pris en entier. Rend `{ kind, inUseBy, taken }`, `taken` filtré.
+export function toolState(tool, { inUseBy = null, kitTaken = [], onlyMm = null } = {}) {
+  const s = tool?.status
+  if (s && s !== 'available') return { kind: s, inUseBy: null, taken: [] }
+  const taken = (kitTaken || []).filter((x) => onlyMm == null || cents(x.sizeMm) === cents(onlyMm))
+  if (inUseBy == null && !taken.length) return { kind: 'available', inUseBy: null, taken }
+  let kind = 'taken'
+  if (inUseBy == null && onlyMm == null && TOOL_TYPES[tool?.type]?.size === 'kit') {
+    const held = new Set(taken.map((x) => cents(x.sizeMm)))
+    if (!toolSizes(tool).every((mm) => held.has(cents(mm)))) kind = 'partial'
+  }
+  return { kind, inUseBy, taken }
 }
 
 const othersThan = (projectId, projects) => projects.filter((p) => p.id !== projectId)

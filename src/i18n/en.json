@@ -47,8 +47,8 @@
     "lastProject": "Last project",
     "noProjects": "No projects yet. Import a PDF pattern or create your first project to get started.",
     "createProject": "Create a project",
-    "importPdf": "Import a PDF pattern",
-    "importPdfHint": "It will be kept in your Pattern library",
+    "importPdf": "Import one or more PDF patterns",
+    "importPdfHint": "They will be kept in your Pattern library",
     "importPdfShort": "Import a PDF",
     "seeAll": "See all",
     "collapse": "Collapse",
@@ -667,7 +667,7 @@
   "pattern": {
     "all": "All",
     "add": "Add pattern",
-    "importPdf": "Import a PDF pattern",
+    "importPdf": "Import one or more PDF patterns",
     "importRowtine": "Import a Rowtine file",
     "importRowtineHint": "Create it from a computer at {site}, then copy it to your phone.",
     "importing": "Reading PDF…",
@@ -767,6 +767,7 @@
     "caveatTitle": "Read through the pattern before you start",
     "caveatBody": "The import is never perfect: check the numbers, the sizes and the repeats.",
     "doneHowToFix": "How to fix it?",
+    "pdfDiagramLead": "A diagram is missing? Add it from the pattern's PDF.",
     "viewPattern": "View the pattern",
     "warnings": "{n} point(s) to check",
     "blockTitle": "Risky import",
@@ -790,6 +791,31 @@
     "title": "An imported pattern needs a read-through",
     "body": "The app reads your PDF on its own. It gets things wrong sometimes: a skipped row, two sizes mixed up, a badly split table. Always read an imported pattern through before you follow it. Everything can be fixed in the app.",
     "howToFix": "How to fix it"
+  },
+  "importBatch": {
+    "title": "Import several PDFs",
+    "lead": "The PDFs are analysed one at a time, on your device. Each pattern that succeeds joins your library.",
+    "progress": "Pattern {n} of {total}",
+    "cancel": "Stop the import",
+    "overLimit": "You chose {chosen} files. One import takes {max} at most: the first {max} are imported, choose the others afterwards.",
+    "doneTitle": "Import summary",
+    "doneCount": "No pattern imported out of {total} files | {n} pattern imported out of {total} files | {n} patterns imported out of {total} files",
+    "filesLabel": "Files in the import",
+    "openPattern": "Open the pattern",
+    "backLibrary": "Back to the library",
+    "line": {
+      "imported": "Imported",
+      "scanned": "Refused: scanned PDF, no text to read.",
+      "notPattern": "Refused: this is not a knitting or crochet pattern.",
+      "multiPattern": "Collection of several patterns: import it on its own to choose its pages.",
+      "rejected": "Refused.",
+      "columns": "Paused: laid out in columns. Import it on its own to decide.",
+      "paused": "Paused: import it on its own to decide.",
+      "notPdf": "Rowtine file or archive: import it on its own.",
+      "failed": "Failed: the analysis did not complete.",
+      "cancelled": "Not processed: import stopped.",
+      "overLimit": "Not processed: beyond {max} files."
+    }
   },
   "importZip": {
     "noMd": "This file contains no pattern (.md). Check the file.",
@@ -820,6 +846,11 @@
     "insertIntoText": "Insert into text",
     "galleryInsertHint": "To insert an image into the text, first place the cursor on a step of the text.",
     "galleryInsertTarget": "Inserting below the step: “{step}”",
+    "pdfDiagramAdd": "Add a diagram from the PDF",
+    "pdfDiagramHint": "First place the cursor on the diagram's step: the image will go right below it.",
+    "pdfDiagramInserted": "Image added below the step “{step}”",
+    "pdfDiagramInsertedNoStep": "Image added below the cursor's step",
+    "pdfDiagramToGallery": "Image added to the pattern photos: place the cursor on a step, then “Insert into text”.",
     "chartMenuIneligible": "Only the section's first image can become a chart",
     "brokenDiagramLabel": "Incomplete diagram",
     "brokenDiagramHint": "Marked as a diagram, but with no usable image or grid — likely a lost image.",
@@ -949,8 +980,14 @@
     "deleted": "Photo deleted.",
     "change": "Change photo",
     "share": "Share photo",
+    "cropPhoto": "Crop photo",
+    "cropped": "Photo cropped.",
     "heicNotSupported": "This photo format (HEIC) is not supported on this device. Try a different photo, or change your camera's format setting.",
-    "importFailed": "This photo could not be imported. Try a different one."
+    "importFailed": "This photo could not be imported. Try a different one.",
+    "adding": "Adding: {done} of {total}",
+    "addedN": "1 photo added. | {n} photos added.",
+    "addFailedN": "{n} photo could not be added. | {n} photos could not be added.",
+    "addTruncated": "You chose {chosen} photos: the first {max} are added, choose the others afterwards."
   },
   "settings": {
     "profile": "Profile",
@@ -1484,6 +1521,7 @@
       "notATable": "Block \"{block}\": unrecognized content (expected a table), kept as notes",
       "unrecognizedLine": "Block \"{block}\": \"{line}\" is not recognized here, kept as notes"
     },
+    "import": { "workInReference": "The {block} block contains {count} line(s) of instructions that are not in the steps: check them in the original pattern." },
     "blockName": {
       "abbr": "Abbreviations",
       "sizeTable": "Sizes",
@@ -1733,6 +1771,7 @@
     "notFound": "Tool not found.",
     "inUse": "in use",
     "inUseBy": "in use: {name}",
+    "inUsePartly": "partly in use",
     "kitTakenSize": "{size} ({name})",
     "kitPick": "{size} + {cable}",
     "kitCableTaken": "{cable}, {n} taken ({names})",
@@ -1813,5 +1852,23 @@
         "photos": "Photos and notes"
       }
     }
+  },
+  "partage": {
+    "saveToPhone": "Save to phone",
+    "saveToPhoneN": "Save to phone ({n})",
+    "savePhotoToPhone": "Save photo to phone",
+    "badgeSaved": "Badge saved to {folder}",
+    "photoSaved1": "1 photo saved to {folder}",
+    "photosSavedN": "{n} photos saved to {folder}",
+    "progress": "Saving: {done} of {total}",
+    "noFolder": "The Rowtine folder can no longer be reached. Choose it again to save to your phone.",
+    "chooseFolder": "Choose the folder",
+    "failed": "Saving to the phone failed: {error}",
+    "androidOnly": "Saving to the phone works from the Android app.",
+    "select": "Select",
+    "selectAll": "Select all",
+    "selectNone": "Deselect all",
+    "cancelSelection": "Cancel",
+    "selectPhoto": "Select photo {n}"
   }
 }

@@ -21,7 +21,7 @@ import { useSnackbarStore } from '@/stores/snackbar'
 import { parsePdfLocally } from '@/utils/pdf-import'
 import { unzipToPattern } from '@/utils/zip-import'
 import { sniffFile, PDF_ACCEPT, ROWTINE_ACCEPT } from '@/utils/import-kind'
-import { isSingleSize } from '@/utils/reader'
+import { patternFromResult, isLowConfidence } from '@/utils/import-queue'
 import { summarizeImportedPattern } from '@/utils/import-summary'
 import { useImportProgress } from '@/composables/useImportProgress'
 import { useImportHandoff } from '@/stores/import-handoff'
@@ -68,6 +68,9 @@ const savedWarnCount = ref(0)
 // howToFix). Portent la mise en page du bloc de réussite, jamais l'enregistrement lui-même.
 const savedSummary = ref(null)
 const savedPreviewable = ref(true)
+// Le PDF d'origine est gardé avec le patron (voie PDF, ou kit .zip portant original.pdf) : la carte propose alors
+// d'y prendre un diagramme manquant.
+const savedHasPdf = ref(false)
 // true pendant l'écriture IndexedDB (patternsStore.add) : masque le bouton
 // d'abandon (cf. template) et rend ensureSaved non ré-entrant (double-tap).
 const saving = ref(false)
@@ -273,6 +276,7 @@ onMounted(() => {
     savedWarnCount.value = importSuccess.warnCount
     savedSummary.value = importSuccess.summary
     savedPreviewable.value = importSuccess.previewable
+    savedHasPdf.value = importSuccess.hasPdf
   }
 })
 
@@ -282,8 +286,8 @@ function currentPattern() {
   // promoteGridSections — cf. pdf-import/index.js) est utilisé tel quel. Le
   // re-passer dans normalizeReaderForSave recalculerait les ids (slug du
   // titre) et risquerait de désynchroniser une section-diagramme promue.
-  const reader = result.value.reader
-  return { ...result.value.pattern, reader, sizes: isSingleSize(reader.sizeLabels) ? [] : reader.sizeLabels }
+  // Construction partagée avec l'import multiple (utils/import-queue.js) : un seul endroit.
+  return patternFromResult(result.value)
 }
 
 // Chemin d'enregistrement PARTAGÉ par les deux voies d'import (PDF et zip). Il porte, et
@@ -323,6 +327,7 @@ async function ensureSaved(patternObject, warnings, low) {
     // un patron sans section ET sans galerie n'a rien à prévisualiser, le bloc retombe sur
     // « Voir le patron » plutôt que d'ouvrir un lecteur vide.
     savedPreviewable.value = !!(patternObject.reader?.sections?.length || patternObject.gallery?.length)
+    savedHasPdf.value = !!patternObject.pdf
     snackbar.show(t('importLocal.saved'))
     importReport.set(id, warnings, low)
     return savedId.value
@@ -362,6 +367,16 @@ async function previewPattern() {
   router.push({ name: 'pattern-read', params: { id: savedId.value } })
 }
 
+// Ajout d'un diagramme depuis le PDF gardé : ouvre l'éditeur sur son raccourci (`pdfImage=1`).
+// Même ordre et même raison que previewPattern : `replace` vers la fiche d'abord (le retour
+// ramène sur la fiche, jamais sur cet écran), `await` avant le `push`.
+async function addDiagramFromPdf() {
+  const id = savedId.value
+  importSuccess.clear()
+  await router.replace({ name: 'pattern', params: { id } })
+  router.push({ name: 'pattern-correct', params: { id }, query: { pdfImage: '1' } })
+}
+
 // Renvoi vers le guide, section « Ta bibliothèque de patrons » (19/08/2026). Même
 // destination que la pop-up d'avertissement de la Bibliothèque : une seule page à tenir à
 // jour, pas deux.
@@ -372,7 +387,7 @@ function howToFix() {
   // n'a jamais ce bouton. Et il ne vit que le temps de l'aller-retour qu'on déclenche à la
   // ligne suivante, au lieu de survivre à toute la session : un bloc de réussite périmé,
   // rouvert plus tard sur un import qui n'a pas eu lieu, serait un mensonge d'interface.
-  importSuccess.set(savedId.value, savedName.value, savedWarnCount.value, savedSummary.value, savedPreviewable.value)
+  importSuccess.set(savedId.value, savedName.value, savedWarnCount.value, savedSummary.value, savedPreviewable.value, savedHasPdf.value)
   router.push({ name: 'guide', query: { section: GUIDE_SECTION_BIBLIOTHEQUE } })
 }
 
@@ -382,7 +397,7 @@ async function saveAndView() {
   await saveAndFinish(
     currentPattern(),
     result.value.warnings,
-    (result.value.confidence?.global ?? 100) < 50,
+    isLowConfidence(result.value),
   )
 }
 
@@ -528,6 +543,12 @@ function abortImport() {
         <button type="button" class="btn btn--block done__howto" @click="howToFix">
           {{ t('importLocal.doneHowToFix') }}
         </button>
+        <template v-if="savedHasPdf">
+          <p class="done__caveat-text done__pdflead">{{ t('importLocal.pdfDiagramLead') }}</p>
+          <button type="button" class="btn btn--block done__pdfadd" data-test="import-pdf-diagram-add" @click="addDiagramFromPdf">
+            {{ t('correction.pdfDiagramAdd') }}
+          </button>
+        </template>
       </div>
 
       <!-- Bouton d'action principal : « Prévisualiser le patron » (mène au lecteur, cf.
@@ -608,6 +629,8 @@ function abortImport() {
    fond clair + bordure/texte ambre : sur le fond déjà teinté de .done__caveat, --surface
    tranchait (lavande sur ambre). Contraste mesuré ≥ 5.5:1 dans les deux thèmes. */
 .done__howto { margin-top: var(--sp-3); background: var(--tile); border-color: var(--warning); color: var(--warning); }
+.done__pdflead { margin-top: var(--sp-3); }
+.done__pdfadd { margin-top: var(--sp-2); background: var(--tile); }
 .warn { color: var(--warning); font-size: 13.5px; margin: 0 0 var(--sp-3); }
 .block-reasons { margin: 0 0 var(--sp-2); padding-left: 1.1em; color: var(--ink-70); font-size: 13.5px; }
 .block-anyway { margin-top: var(--sp-2); }

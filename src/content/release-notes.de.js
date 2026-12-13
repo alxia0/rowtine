@@ -11,6 +11,20 @@
 // allemande, même réserve que les traductions d'interface des 29/07 et 31/07.
 export const RELEASE_NOTES_DE = [
   {
+    version: '1.5.2',
+    notes: [
+      'Du kannst bis zu 5 PDF-Anleitungen auf einmal auswählen. Sie werden nacheinander analysiert, am Ende gibt es eine Übersicht pro Datei.',
+      'Der PDF-Import wurde verbessert.',
+      'Im Editor holt die Schaltfläche „Diagramm aus dem PDF hinzufügen“ ein Diagramm nach, das der Import verpasst hat.',
+      'Im Querformat nimmt das Diagramm im Reader die ganze Bildschirmbreite ein.',
+      'Der Tab Fotos fügt bis zu 20 Fotos auf einmal hinzu. Ein Foto kannst du nachträglich in der Ansicht zuschneiden, mit Rückgängig.',
+      'Du kannst das Badge und die Fotos eines Projekts auf dem Telefon speichern, in {app}/Partage. Sie erscheinen in der Galerie.',
+      'Die in den Einstellungen gewählte Haupttechnik ist für ein neues Projekt oder eine neue Anleitung vorausgewählt, im Maschenmemo und im Nadelrechner.',
+      'In der Ansicht „Meine Nadeln“ zeigen jetzt Piktogramme, ob ein Werkzeug verfügbar ist.',
+      'Der Australische Dollar kommt zur Währungsliste, und Australien schlägt ihn standardmäßig vor. Die vier Schaltflächen für den Tabellenexport sind untereinander angeordnet.',
+    ],
+  },
+  {
     version: '1.5.1',
     notes: [
       'Die Fotos in deinem Sicherungsordner erscheinen nicht mehr in der Galerie des Telefons und nicht mehr in Google Fotos. Bei Fotos, die schon angezeigt wurden, kann ein Neustart des Telefons nötig sein, bevor sie aus der Galerie verschwinden.',

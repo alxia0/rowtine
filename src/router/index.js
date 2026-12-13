@@ -47,6 +47,10 @@ const router = createRouter({
   // pince désormais (tests/unit/router-scroll-behavior.spec.js).
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) return savedPosition
+    // Arrivée sur la correction par « Un diagramme manque ? » (?pdfImage=1) : CorrectionView
+    // centre elle-même le bouton « Ajouter un diagramme du PDF » (scrollIntoView), le
+    // `{ top: 0 }` ci-dessous l'annulerait.
+    if (to.name === 'pattern-correct' && to.query.pdfImage === '1') return false
     if (
       (to.name === 'guide' || to.name === 'project-read' || to.name === 'pattern-read') &&
       typeof to.query.section === 'string' &&
@@ -74,6 +78,8 @@ const router = createRouter({
     { path: '/library', name: 'library', component: () => import('../views/LibraryView.vue') },
     // `?format=rowtine` : porte « Importer un fichier Rowtine » (23/09), passée en prop.
     { path: '/import-local', name: 'import-local', component: () => import('../views/LocalPdfImportView.vue'), props: (route) => ({ format: route.query.format === 'rowtine' ? 'rowtine' : 'pdf' }) },
+    // Import multiple de PDF (lot 1.5.2) : la Bibliothèque n'y mène que pour 2 fichiers ou plus.
+    { path: '/import-batch', name: 'import-batch', component: () => import('../views/PdfBatchImportView.vue') },
     { path: '/pattern/new', name: 'pattern-new', component: () => import('../views/PatternCreateView.vue') },
     { path: '/pattern/:id', name: 'pattern', component: () => import('../views/PatternView.vue') },
     { path: '/pattern/:id/read', name: 'pattern-read', component: () => import('../views/ReaderView.vue') },

@@ -18,12 +18,18 @@ export const MULTI_PATTERN_REJECTS = true
 // Nombre de pages dé-colonnées en ≥3 colonnes (chaque ligne d'une telle page porte
 // `multiCol`, posé par lines.js). Signal géométrique mesuré, pas une promesse : les faux
 // « colonnes » d'autrefois (sous-blocs indentés dans une colonne légitime, mesuré Cortina
-// EN p.2 le 23/07 — 26 rangées piétinées vs 4 occupées) sont écartés depuis le 04/09 par
+// EN p.2 le 23/07 : 26 rangées piétinées vs 4 occupées) sont écartés depuis le 04/09 par
 // la garde « ratio d'occupation du couloir » de detectColumns ; restent de vraies pages
 // ≥3 colonnes, tableaux multi-tailles compris (sectionnés colonne par colonne, pas
-// mélangés — ex. klara, glow-check, défaut de lecture de tableau connu). Corpus au 04/09 :
-// 138 → 107 PDF bloqués « columns » (202 → 158 pages multiCol). L'échappatoire « Importer
-// quand même » reste la soupape (haute précision visée, pas 100 %).
+// mélangés : ex. klara, glow-check, défaut de lecture de tableau connu). Historique au
+// 04/09 : 138 → 107 PDF bloqués « columns » (202 → 158 pages multiCol). Depuis le 23/11,
+// ces pages passent par le découpage en blocs (blocks.js ; spec
+// 2026-11-23-decoupage-blocs-pages-colonnes-design.md) avant le calcul des pauses. Corpus
+// corpus-web (3 123 PDF, tools/mdlab/probe-blocking-count.mjs), avant → après :
+// 102 → 28 PDF bloqués « columns » (153 → 34 pages multiCol).
+// La spec chiffre aussi tout Patrons/ (119 PDF, 203 pages ; compare-xycut.mjs) : 44 pages
+// restent multiCol, 89 PDF sur 119 ne sont plus en pause. L'échappatoire « Importer quand
+// même » reste la soupape (haute précision visée, pas 100 %).
 export function countMultiColPages(pages) {
   return (pages || []).filter((p) => Array.isArray(p) && p.some((l) => l && l.multiCol)).length
 }

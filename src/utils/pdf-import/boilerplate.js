@@ -262,6 +262,11 @@ function isCaptionColumn(page) {
   return short * 2 > rc.length
 }
 
+const isCopyrightFooter = (text) => {
+  const t = text.trim()
+  return /^©\s?\p{L}/u.test(t) && t.split(/\s+/).length < 8
+}
+
 export function stripBoilerplate(pages) {
   const pageCount = (pages || []).length
   const edges = (pages || []).map((p) => (p.length ? edgeLines(p) : new Set()))
@@ -513,11 +518,103 @@ export function stripBoilerplate(pages) {
     }
     return set
   })
+  // Croissant Sweater (07/12) : bandeau de couverture « KUTOVAKIKA | KNIT PATTERN » (12 pt), posé
+  // AVANT le titre sur la page 0, qui ouvrait une section du même nom. Retire seulement une ligne
+  // « <1 à 6 mots> | KNIT/CROCHET PATTERN » de la page 0, en capitales, de taille inférieure à la
+  // plus grande de la page et placée avant elle (le titre). Ne retire pas la même ligne ailleurs,
+  // ni après le titre, ni sur une autre page.
+  const COVER_BANNER_RE = /^(?:\S+\s+){0,5}\S+\s*\|\s*(?:KNIT|CROCHET)\s+PATTERN$/
+  const coverBanners = new Set()
+  const p0 = (pages || [])[0] || []
+  const titleSize = Math.max(0, ...p0.map((l) => l.size || 0))
+  const titleIdx = p0.findIndex((l) => (l.size || 0) === titleSize)
+  p0.forEach((l, j) => {
+    if (j < titleIdx && (l.size || 0) < titleSize && COVER_BANNER_RE.test(l.text.trim())) coverBanners.add(l)
+  })
+  // Croissant Sweater (07/12) : pied « ©Veronika Lindberg Kutovakika NN » sur chaque page. Cause : norm()
+  // écrase le numéro en « # », donc les pages numérotées partagent une clé (retirées par `repeated`),
+  // mais les pages SANS numéro (1, 2) et la couverture (« @Kutovakika ») ont chacune une autre clé,
+  // comptée 1 ou 2 fois, sous le seuil : ces lignes survivaient. Règle dédiée : ligne courte (< 8 mots)
+  // « © » + lettre, dans la bande basse de sa page, dont la clé (sans « @», sans numéro final) revient
+  // sur au moins 2 pages. Ne retire pas une mention « © » au milieu d'une page, ni vue sur une seule page.
+  const copyrightKey = (t) => norm(t).replace(/@/g, '').replace(/\s*#$/, '')
+  const copyrightSeen = new Map()
+  pages?.forEach((page) => {
+    const ys = page.map((l) => l.y ?? 0)
+    const bottom = Math.min(...ys) + (Math.max(...ys) - Math.min(...ys)) * 0.12
+    const keys = new Set(page.filter((l) => !l.pairedRow && (l.y ?? 0) <= bottom && isCopyrightFooter(l.text)).map((l) => copyrightKey(l.text)))
+    for (const k of keys) copyrightSeen.set(k, (copyrightSeen.get(k) || 0) + 1)
+  })
+  const copyrightFooters = new Set()
+  pages?.forEach((page) => {
+    const ys = page.map((l) => l.y ?? 0)
+    const bottom = Math.min(...ys) + (Math.max(...ys) - Math.min(...ys)) * 0.12
+    for (const l of page) {
+      if (!l.pairedRow && (l.y ?? 0) <= bottom && isCopyrightFooter(l.text) && copyrightSeen.get(copyrightKey(l.text)) >= 2) copyrightFooters.add(l)
+    }
+  })
+  // Creamohne (09/12) : mention « Copyright … Creative Commons … » répétée sur les pages 4 à 7, imprimée
+  // au MILIEU des pages 5 à 7 (sous les diagrammes), donc hors des bandes de `repeated` : elle sortait
+  // trois fois. Règle dédiée : même texte normalisé, contenant « copyright », « © » ou « Creative
+  // Commons », sur au moins 3 pages ; on garde la PREMIÈRE occurrence, on retire les suivantes. Jamais un pied de page
+  // numéroté (fini par « | » ou un numéro de page : « … | © Hobbii 2025 | 3 », mesuré, laissé aux règles
+  // de pied de page), jamais une rangée de patron (isRowStart) ni une ligne pairedRow, jamais une ligne sans mot de licence.
+  const LICENSE_RE = /copyright|©|creative commons/i
+  const PAGE_FOOTER_END_RE = /(?:\||\s\d{1,3})\s*$/
+  const isLicenseLine = (l) => !l.pairedRow && LICENSE_RE.test(l.text) && !isRowStart(l.text.trim()) && !PAGE_FOOTER_END_RE.test(l.text)
+  const licensePages = new Map()
+  pages?.forEach((page, i) => {
+    for (const l of page) {
+      if (!isLicenseLine(l)) continue
+      const k = norm(l.text)
+      if (!licensePages.has(k)) licensePages.set(k, new Set())
+      licensePages.get(k).add(i)
+    }
+  })
+  const repeatedLicense = new Set()
+  const licenseKept = new Set()
+  pages?.forEach((page) => {
+    for (const l of page) {
+      if (!isLicenseLine(l)) continue
+      const k = norm(l.text)
+      if ((licensePages.get(k)?.size || 0) < 3) continue
+      if (licenseKept.has(k)) repeatedLicense.add(l)
+      else licenseKept.add(k)
+    }
+  })
+  // La mention tient sur plusieurs lignes (Creamohne : la dernière, « license, please go to: … », ne
+  // contient aucun mot de licence). Une ligne retirée entraîne les lignes qui la suivent tant qu'elles
+  // sont identiques (texte normalisé), rang pour rang, à celles qui suivent la première occurrence
+  // gardée, commencent par une minuscule et ne finissent pas par un numéro de page (Meris Tee : « … 21 » suit une ligne de tirets qui ouvre un titre, le retirer le viderait et le ferait tomber) (suite de phrase ; un titre « Chart-C » suivant la mention reste) : le bloc entier est une copie, jamais une ligne seule jugée sur son contenu.
+  const licenseFirst = new Map()
+  pages?.forEach((page, i) => {
+    page.forEach((l, j) => {
+      if (!isLicenseLine(l) || repeatedLicense.has(l)) return
+      const k = norm(l.text)
+      if (licensePages.get(k)?.size >= 3 && !licenseFirst.has(k)) licenseFirst.set(k, { page, j })
+    })
+  })
+  pages?.forEach((page, pi) => {
+    page.forEach((l, j) => {
+      if (!repeatedLicense.has(l)) return
+      const first = licenseFirst.get(norm(l.text))
+      if (!first) return
+      for (let m = 1; j + m < page.length && first.j + m < first.page.length; m++) {
+        const cur = page[j + m]
+        const ref = first.page[first.j + m]
+        if (cur.pairedRow || isRowStart(cur.text.trim()) || isLicenseLine(cur) || PAGE_FOOTER_END_RE.test(cur.text) || !LOWER_START_RE.test(cur.text.trim()) || norm(cur.text) !== norm(ref.text)) break
+        repeatedLicense.add(cur)
+      }
+    })
+  })
   return (pages || []).map((page, i) =>
     page
       .filter((l) => {
         const t = l.text.trim()
         if (!t) return false
+        if (coverBanners.has(l)) return false
+        if (copyrightFooters.has(l)) return false
+        if (repeatedLicense.has(l)) return false
         // Borne de longueur AVANT le balayage NOISE_RES — c'est la boucle la plus chaude du
         // module (chaque ligne de chaque page y passe). Deux motifs de la liste sont
         // quadratiques : `^o[ùu] acheter|…|wo (?:du|sie).*kauf|…|waar (?:je .*)?koop|…` ne

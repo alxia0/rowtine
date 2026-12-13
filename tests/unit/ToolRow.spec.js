@@ -6,9 +6,33 @@ import ToolRow from '@/components/ToolRow.vue'
 import { createTestI18n } from './helpers/i18n-router'
 import { emptyTool } from '@/stores/tools'
 
+import AppIcon from '@/components/AppIcon.vue'
+import { TOOL_STATUSES } from '@/constants/tools'
+import fr from '@/i18n/fr.json'
+import en from '@/i18n/en.json'
+import es from '@/i18n/es.json'
+import de from '@/i18n/de.json'
+
 const i18n = createTestI18n()
 const mountRow = (props) => mount(ToolRow, { props, global: { plugins: [i18n] } })
 const t = i18n.global.t
+
+// Pictogramme d'état (18/11) : le tracé rendu, comparé à celui de l'icône du registre ;
+// `label` son nom accessible ; `text` ce qui est écrit à côté (ou seul, sans pictogramme).
+const iconSvg = (name) => mount(AppIcon, { props: { name, size: 16 } }).get('svg').html()
+function stateOf(w) {
+  const img = w.find('.trow__status [role="img"]')
+  return {
+    svg: img.exists() ? img.get('svg').html() : null,
+    label: img.exists() ? img.attributes('aria-label') : null,
+    text: w.find('.trow__status').text(),
+  }
+}
+// Statuts enregistrés, lus dans la constante réelle (jamais un littéral inventé).
+const [AVAILABLE, LENT, LOST, DAMAGED, REPLACE] = ['available', 'lent', 'lost', 'damaged', 'replace'].map((s) => {
+  if (!TOOL_STATUSES.includes(s)) throw new Error(`statut absent de TOOL_STATUSES : ${s}`)
+  return s
+})
 
 describe('ToolRow', () => {
   it('affiche taille, type court, longueur, matière et marque, sans image', () => {
@@ -29,11 +53,28 @@ describe('ToolRow', () => {
     const w = mountRow({ tool: { ...emptyTool('circular'), sizeMm: 4, lengthCm: 80 } })
     expect(w.find('.trow__title').text()).toBe('4 mm · US 6')
   })
-  it('ligne 2 : type et longueur, matière, puis l’état, « disponible » compris', () => {
-    const w = mountRow({ tool: { ...emptyTool('circular'), sizeMm: 4, lengthCm: 80, material: 'aluminium', brand: 'ChiaoGoo' } })
-    const expected = [`${t('tools.typesShort.circular')} 80 cm`, t('tools.materials.aluminium'), t('tools.statusesInline.available')].join(' · ')
+  it('ligne 2 : type et longueur, matière, puis l’état ; disponible = rond coché nommé « disponible », sans mot', () => {
+    const w = mountRow({ tool: { ...emptyTool('circular'), sizeMm: 4, lengthCm: 80, material: 'aluminium', brand: 'ChiaoGoo', status: AVAILABLE } })
+    const expected = [`${t('tools.typesShort.circular')} 80 cm`, t('tools.materials.aluminium')].join(' · ')
     expect(w.find('.trow__sub').text()).toBe(expected)
-    expect(w.find('.trow__status').text()).toBe(t('tools.statusesInline.available'))
+    expect(stateOf(w)).toEqual({ svg: iconSvg('state-free'), label: t('tools.statusesInline.available'), text: '' })
+  })
+  it('prêté : deux flèches d’échange ; à remplacer : flèches en cercle ; nom accessible repris de l’état', () => {
+    const lent = mountRow({ tool: { ...emptyTool('circular'), sizeMm: 4, status: LENT } })
+    expect(stateOf(lent)).toEqual({ svg: iconSvg('state-lent'), label: t('tools.statusesInline.lent'), text: '' })
+    const replace = mountRow({ tool: { ...emptyTool('circular'), sizeMm: 4, status: REPLACE } })
+    expect(stateOf(replace)).toEqual({ svg: iconSvg('state-replace'), label: t('tools.statusesInline.replace'), text: '' })
+  })
+  it('perdu et abîmé gardent leur mot, sans pictogramme, après un « · »', () => {
+    for (const status of [LOST, DAMAGED]) {
+      const w = mountRow({ tool: { ...emptyTool('circular'), sizeMm: 4, lengthCm: 80, status } })
+      expect(stateOf(w)).toEqual({ svg: null, label: null, text: t(`tools.statusesInline.${status}`) })
+      expect(w.find('.trow__sub').text()).toBe(`${t('tools.typesShort.circular')} 80 cm · ${t(`tools.statusesInline.${status}`)}`)
+    }
+  })
+  it('chaque état a une forme à lui : cinq tracés différents', () => {
+    const svgs = ['state-free', 'state-partial', 'state-taken', 'state-lent', 'state-replace'].map(iconSvg)
+    expect(new Set(svgs).size).toBe(5)
   })
   it('quantité : « ×2 » au-delà de 1, rien pour 1', () => {
     const two = mountRow({ tool: { ...emptyTool('dpn'), sizeMm: 4, quantity: 2 } })
@@ -41,17 +82,17 @@ describe('ToolRow', () => {
     const one = mountRow({ tool: { ...emptyTool('dpn'), sizeMm: 4, quantity: 1 } })
     expect(one.find('.trow__meta').text()).not.toContain(t('tools.countTimes', { n: 1 }))
   })
-  it('un outil disponible lié à un projet en cours le nomme', () => {
+  it('un outil disponible lié à un projet en cours : rond à croix nommé « en cours », puis le nom du projet', () => {
     const w = mountRow({ tool: { ...emptyTool('circular'), sizeMm: 4 }, inUseBy: 'Bonnet' })
-    expect(w.find('.trow__status').text()).toBe(t('tools.inUseBy', { name: 'Bonnet' }))
+    expect(stateOf(w)).toEqual({ svg: iconSvg('state-taken'), label: t('tools.inUse'), text: 'Bonnet' })
   })
-  it('projet en cours sans nom : « en cours » seul', () => {
+  it('projet en cours sans nom : le rond à croix seul, nommé « en cours »', () => {
     const w = mountRow({ tool: { ...emptyTool('circular'), sizeMm: 4 }, inUseBy: '' })
-    expect(w.find('.trow__status').text()).toBe(t('tools.inUse'))
+    expect(stateOf(w)).toEqual({ svg: iconSvg('state-taken'), label: t('tools.inUse'), text: '' })
   })
   it('l’état réel prime sur « en cours » (prêté reste prêté)', () => {
-    const w = mountRow({ tool: { ...emptyTool('circular'), sizeMm: 4, status: 'lent' }, inUseBy: 'Bonnet' })
-    expect(w.find('.trow__status').text()).toBe(t('tools.statusesInline.lent'))
+    const w = mountRow({ tool: { ...emptyTool('circular'), sizeMm: 4, status: LENT }, inUseBy: 'Bonnet' })
+    expect(stateOf(w)).toEqual({ svg: iconSvg('state-lent'), label: t('tools.statusesInline.lent'), text: '' })
   })
   it('en simple étiquette (feuille de sélection), la ligne n’est pas un bouton et n’émet rien', async () => {
     const w = mountRow({ tool: { ...emptyTool('circular'), sizeMm: 4 }, as: 'span' })
@@ -63,7 +104,7 @@ describe('ToolRow', () => {
     const w = mountRow({ tool: { ...emptyTool('interchangeable'), kitSizes: [4], brand: 'KnitPro', line: 'Zing' }, sizeMm: 4, viaKit: true })
     expect(w.find('.trow__title').text()).toBe('KnitPro Zing · 4 mm · US 6')
     expect(w.find('.trow__meta').text()).toBe(t('tools.fromKit', { name: 'KnitPro Zing' }))
-    expect(w.find('.trow__status').text()).toBe(t('tools.statusesInline.available'))
+    expect(stateOf(w).svg).toBe(iconSvg('state-free'))
   })
   it('sous une taille, un kit de crochets se présente comme « crochets du kit », taille en échelle crochet', () => {
     const w = mountRow({ tool: { ...emptyTool('hookKit'), kitSizes: [4], brand: 'ChiaoGoo' }, sizeMm: 4, viaKit: true })
@@ -110,29 +151,40 @@ describe('ToolRow', () => {
     await w.get('button').trigger('click')
     expect(w.emitted('open')[0][0]).toEqual(tool)
   })
-  it('kit : tailles prises par les projets en cours, sans câble', () => {
+  it('kit dont toutes les tailles sont prises : rond à croix, tailles prises écrites, sans câble', () => {
     const kit = { ...emptyTool('interchangeable'), kitSizes: [4, 5], kitCables: [80], brand: 'KnitPro' }
     const w = mountRow({ tool: kit, kitTaken: [{ sizeMm: 4, projectName: 'Bonnet' }, { sizeMm: 5, projectName: 'Pull' }] })
     const list = [t('tools.kitTakenSize', { size: '4 mm', name: 'Bonnet' }), t('tools.kitTakenSize', { size: '5 mm', name: 'Pull' })].join(', ')
-    expect(w.find('.trow__status').text()).toBe(t('tools.inUseBy', { name: list }))
+    expect(stateOf(w)).toEqual({ svg: iconSvg('state-taken'), label: t('tools.inUse'), text: list })
     expect(w.find('.trow__sub').text()).not.toContain('80')
   })
-  it('kit sans taille prise : « disponible » ; l’état réel prime sur les tailles prises', () => {
-    const kit = { ...emptyTool('interchangeable'), kitSizes: [4, 5] }
-    expect(mountRow({ tool: kit, kitTaken: [] }).find('.trow__status').text()).toBe(t('tools.statusesInline.available'))
-    const lent = mountRow({ tool: { ...kit, status: 'lent' }, kitTaken: [{ sizeMm: 4, projectName: 'Bonnet' }] })
-    expect(lent.find('.trow__status').text()).toBe(t('tools.statusesInline.lent'))
+  it('kit dont une partie des tailles est prise : demi-rond nommé « en partie pris », tailles prises écrites', () => {
+    const kit = { ...emptyTool('interchangeable'), kitSizes: [3.5, 4, 5], brand: 'KnitPro' }
+    const w = mountRow({ tool: kit, kitTaken: [{ sizeMm: 4, projectName: 'Pull' }] })
+    expect(stateOf(w)).toEqual({ svg: iconSvg('state-partial'), label: t('tools.inUsePartly'), text: t('tools.kitTakenSize', { size: '4 mm', name: 'Pull' }) })
   })
-  it('kit lié en entier (lien ancien) : le projet sans taille, avant les tailles prises', () => {
+  it('le nom du demi-rond (kit en partie pris) est le texte relu, dans les 4 langues', () => {
+    expect([fr, en, es, de].map((l) => l.tools.inUsePartly)).toEqual(['en partie pris', 'partly in use', 'parcialmente en uso', 'teilweise in Gebrauch'])
+  })
+  it('kit sans taille prise : rond coché ; l’état réel prime sur les tailles prises', () => {
+    const kit = { ...emptyTool('interchangeable'), kitSizes: [4, 5] }
+    expect(stateOf(mountRow({ tool: kit, kitTaken: [] }))).toEqual({ svg: iconSvg('state-free'), label: t('tools.statusesInline.available'), text: '' })
+    const lent = mountRow({ tool: { ...kit, status: LENT }, kitTaken: [{ sizeMm: 4, projectName: 'Bonnet' }] })
+    expect(stateOf(lent)).toEqual({ svg: iconSvg('state-lent'), label: t('tools.statusesInline.lent'), text: '' })
+  })
+  it('kit lié en entier (lien ancien) : pris en entier, le projet sans taille avant les tailles prises', () => {
     const kit = { ...emptyTool('interchangeable'), kitSizes: [4, 5] }
     const w = mountRow({ tool: kit, inUseBy: 'Châle', kitTaken: [{ sizeMm: 5, projectName: 'Pull' }] })
-    expect(w.find('.trow__status').text()).toBe(t('tools.inUseBy', { name: `Châle, ${t('tools.kitTakenSize', { size: '5 mm', name: 'Pull' })}` }))
+    expect(stateOf(w)).toEqual({ svg: iconSvg('state-taken'), label: t('tools.inUse'), text: `Châle, ${t('tools.kitTakenSize', { size: '5 mm', name: 'Pull' })}` })
   })
-  it('sous une taille, un kit ne dit que la prise de cette taille', () => {
-    const kit = { ...emptyTool('interchangeable'), kitSizes: [4, 5] }
+  it('sous une taille, un kit ne dit que la prise de cette taille, libre ou pris, jamais à moitié', () => {
+    const kit = { ...emptyTool('interchangeable'), kitSizes: [3.5, 4, 5] }
     const taken = [{ sizeMm: 4, projectName: 'Bonnet' }, { sizeMm: 5, projectName: 'Pull' }]
     const w = mountRow({ tool: kit, sizeMm: 5, viaKit: true, kitTaken: taken })
-    expect(w.find('.trow__status').text()).toBe(t('tools.inUseBy', { name: t('tools.kitTakenSize', { size: '5 mm', name: 'Pull' }) }))
+    expect(stateOf(w)).toEqual({ svg: iconSvg('state-taken'), label: t('tools.inUse'), text: t('tools.kitTakenSize', { size: '5 mm', name: 'Pull' }) })
+    expect(stateOf(mountRow({ tool: kit, sizeMm: 3.5, viaKit: true, kitTaken: taken })).svg).toBe(iconSvg('state-free'))
+    const pick = mountRow({ tool: kit, pick: { sizeMm: 4, cableCm: null }, kitTaken: taken })
+    expect(stateOf(pick).svg).toBe(iconSvg('state-taken'))
   })
   it('prise de kit (fiche projet) : marque, taille et câble en titre', () => {
     const kit = { ...emptyTool('interchangeable'), kitSizes: [4, 5], kitCables: [80], brand: 'KnitPro', line: 'Zing' }

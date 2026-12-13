@@ -41,7 +41,9 @@ const settings = useSettingsStore()
 const snackbar = useSnackbarStore()
 
 const seed = props.initial ? JSON.parse(JSON.stringify(props.initial)) : {}
-const form = reactive({ ...emptyPattern(), ...seed })
+// Création : la technique principale des Réglages est proposée d'office. Une fiche existante
+// garde la sienne (`seed.type`, placé APRÈS, l'emporte).
+const form = reactive({ ...emptyPattern(), type: settings.defaultTechnique, ...seed })
 // Empreinte de chaque champ À L'OUVERTURE, sérialisée tout de suite : `form` partage ses
 // tableaux avec `seed` (spread superficiel), un `push` dans la galerie modifie les deux.
 // Sert à `submit()` pour n'envoyer que les champs réellement modifiés.

@@ -10,6 +10,14 @@
 // centre tombe dans le cadre en sont exclues. Décoration
 // (image répétée, région vectorielle posée sur une photo) : exclue de toutes les passes
 // (1 à 3), quelle que soit la couverture.
+// Après le rangement, une copie agrandie du même diagramme dans la même section est écartée
+// (dup-images.js, règle 4).
+// Option { symbolZoneSections } ([{ page (1..n), id, titles }], cf. assemble.js) : l'image d'une
+// zone de police de symboles (`symbolFont`) devient le diagramme de la section de zone de sa page,
+// avant toute passe (Creamohne p5 à p7) ; les titres de cette section, lus sur sa page, la
+// rendent active pour les images qui suivent.
+
+import { findDuplicateKeys } from './dup-images'
 
 const ANCHOR_MAX_GAP = 140 // points PDF : au-delà, l'image n'illustre plausiblement plus la ligne
 const MIN_MATCH_LEN = 8 // longueur mini d'une sous-chaîne pour valider un « contient »
@@ -123,7 +131,7 @@ function continuity(stepText, anchorIdx, linesOfPage, fold) {
 // ACTIVE à l'endroit d'une image (cf. activeSectionIndex), pour scoper le repli
 // « chiffres neutralisés ». Renvoyé trié en ordre de lecture (page croissant,
 // y décroissant = haut → bas de page).
-export function buildTitleEvents(outSections, pages) {
+export function buildTitleEvents(outSections, pages, symbolZoneSections = []) {
   const events = []
   outSections.forEach((sec, secIdx) => {
     const titleNorm = norm(sec.title)
@@ -134,8 +142,37 @@ export function buildTitleEvents(outSections, pages) {
       })
     })
   })
+  // Section de zone de police de symboles (Creamohne p5 à p7) : son titre réunit plusieurs titres
+  // de diagramme (« Chart-E · Chart-D »), qu'aucune ligne ne porte telle quelle. Chacun de ces
+  // titres, lu sur la page de la zone, la situe.
+  for (const { secIdx, page, titles } of zoneTitleSets(outSections, symbolZoneSections)) {
+    for (const l of pages[page - 1] || []) {
+      if (titles.has(norm(l.text))) events.push({ page: page - 1, y: l.y ?? 0, secIdx })
+    }
+  }
   events.sort((a, b) => a.page - b.page || b.y - a.y)
   return events
+}
+
+// Sections de zone présentes : { secIdx, page (1..n), titles: Set des titres normalisés }.
+function zoneTitleSets(outSections, symbolZoneSections) {
+  const out = []
+  for (const z of Array.isArray(symbolZoneSections) ? symbolZoneSections : []) {
+    const secIdx = z?.id ? outSections.findIndex((s) => s.id === z.id) : -1
+    if (secIdx < 0 || !Number.isInteger(z.page)) continue
+    out.push({ secIdx, page: z.page, titles: new Set((z.titles || []).map(norm).filter(Boolean)) })
+  }
+  return out
+}
+
+// Vrai si l'image d'une zone de police de symboles est rangée par la pré-passe de associateImages
+// dans la section de zone de sa page. Partagé avec l'orchestrateur (index.js), qui n'assemble
+// que les zones dont l'image sera rangée. Écartées : la page 1 (la couverture la montre déjà,
+// aucune section de zone n'y est créée, cf. assemble.js) et la décoration répétée. PAS
+// `regionOverPhoto` : la boîte d'une zone couvre souvent toute la page, une photo dessous ne fait
+// pas du diagramme en police de symboles un rendu de cette photo.
+export function placesZoneImage(image) {
+  return !!image?.symbolFont && !image.repeated && (image.page || 1) > 1
 }
 
 // Index de la section active en (imagePageIdx, imageY) : le dernier titre en
@@ -222,7 +259,7 @@ function inBox(image, box) {
   return cx >= box.x0 && cx <= box.x1 && cy >= box.y0 && cy <= box.y1
 }
 
-export function associateImages(sections, imagesWithPos, linesByPage, { coverShown = false, coverBox = null } = {}) {
+export function associateImages(sections, imagesWithPos, linesByPage, { coverShown = false, coverBox = null, symbolZoneSections = [] } = {}) {
   const imgs = Array.isArray(imagesWithPos) ? imagesWithPos : []
   const pages = Array.isArray(linesByPage) ? linesByPage : []
   const secList = Array.isArray(sections) ? sections : []
@@ -232,13 +269,39 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
     steps: (sec.steps || []).map((st) => ({ ...st })),
   }))
   const consumed = new Set()
-  const titleEvents = buildTitleEvents(outSections, pages)
+  const attached = [] // { key, section, hash, w, h, st } pour le dédoublonnage (règle 4)
+  const zoneSets = zoneTitleSets(outSections, symbolZoneSections)
+  const titleEvents = buildTitleEvents(outSections, pages, symbolZoneSections)
 
   function attach(sec, st, image, idx) {
     if (!Array.isArray(st.imgs)) st.imgs = []
     st.imgs.push(image.src)
     consumed.add(idx)
+    attached.push({ key: idx, section: sec, hash: image.hash, w: image.w, h: image.h, st })
   }
+
+  // Couverture affichée (rendu de la page 1 en tête de la visu) : la page 1 s'y voit déjà en
+  // entier, ses images n'entrent pas dans le fil, par aucune passe. La décoration (image
+  // répétée : logo, en-tête ; région posée sur une photo : cadre et légendes d'une photo
+  // extraite à part) n'illustre pas le patron : galerie aussi.
+  const excluded = (image) => {
+    const pageIdx = (image.page || 1) - 1
+    return (pageIdx === 0 && (coverShown || inBox(image, coverBox))) || image.repeated || regionOverPhoto(image, imgs)
+  }
+
+  // Image d'une zone de police de symboles (Creamohne p5 à p7) : diagramme de la section de zone
+  // de sa page, sous la forme d'une image nue en section {chart} (étape diagramme en tête, comme
+  // promote-grids.js et le parseur Rowtine-MD). Faite AVANT les passes : l'étape ajoutée en tête
+  // décale les index d'étapes, calculés juste après.
+  imgs.forEach((image, idx) => {
+    if (!placesZoneImage(image)) return
+    const zone = zoneSets.find((z) => z.page === (image.page || 1))
+    const sec = zone && outSections[zone.secIdx]
+    if (!sec || sec.chart) return
+    sec.chart = { rows: 0, cols: 0, img: image.src, repeat: '', readDir: '', builtinLegend: false }
+    sec.steps.unshift({ chart: true })
+    consumed.add(idx)
+  })
 
   // Normalisations des steps calculées une fois (texte brut et chiffres neutralisés).
   const stepNorms = outSections.map((sec) =>
@@ -292,6 +355,8 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
       // diffèrent que par un chiffre) ; à défaut, repli chiffres neutralisés en préférant
       // la section active si plusieurs titres repliés coïncident, sinon la première.
       let ti = lineNorm ? titleNorms.indexOf(lineNorm) : -1
+      // Titre de diagramme d'une section de zone, lu sur la page de cette zone.
+      if (ti < 0 && lineNorm) ti = zoneSets.find((z) => z.page === flat[j].page + 1 && z.titles.has(lineNorm))?.secIdx ?? -1
       if (ti < 0) {
         const foldedMatches = []
         titleKeys.forEach((tk, si) => {
@@ -356,11 +421,8 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
   let last = null
   imgs.forEach((image, idx) => {
     const pageIdx = (image.page || 1) - 1
-    // Couverture affichée (rendu de la page 1 en tête de la visu) : la page 1 s'y voit
-    // déjà en entier, ses images n'entrent pas dans le fil, par aucune passe. La
-    // décoration (image répétée : logo, en-tête ; région posée sur une photo : cadre et
-    // légendes d'une photo extraite à part) n'illustre pas le patron : galerie aussi.
-    if ((pageIdx === 0 && (coverShown || inBox(image, coverBox))) || image.repeated || regionOverPhoto(image, imgs)) return
+    // Déjà rangée (image de zone, ci-dessus), couverture ou décoration (cf. `excluded`).
+    if (consumed.has(idx) || excluded(image)) return
     const linesOfPage = pages[pageIdx] || []
     const secIdx = activeSectionIndex(titleEvents, pageIdx, image.y ?? 0)
     let target = placeByAnchor(image, linesOfPage, secIdx)
@@ -378,6 +440,16 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
     attach(outSections[target.si], outSections[target.si].steps[target.k], image, idx)
     last = { pageIdx, target }
   })
+
+  // Règle 4 : copie agrandie d'un diagramme rangée deux fois dans la même section. Écartée
+  // (ni étape ni galerie : c'est le même dessin), seulement avec deux empreintes.
+  const dups = findDuplicateKeys(attached)
+  for (const e of attached) {
+    if (!dups.has(e.key)) continue
+    const k = e.st.imgs.indexOf(imgs[e.key].src)
+    if (k >= 0) e.st.imgs.splice(k, 1)
+    if (!e.st.imgs.length) delete e.st.imgs
+  }
 
   const gallery = imgs
     .filter((_, idx) => !consumed.has(idx))

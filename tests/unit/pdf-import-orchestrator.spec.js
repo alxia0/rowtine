@@ -184,14 +184,16 @@ describe('parsePdfLocally', () => {
 describe('parsePdfLocally avec pages choisies', () => {
   const TWO = [NOMINAL[0], NOMINAL[0]]
 
-  // Protège : sans sélection, aucun argument nouveau ne part vers l'extraction.
+  // Protège : sans sélection, aucune sélection de pages ne part vers l'extraction (seul le tableau
+  // des zones de symboles est transmis à extractPages).
   it('sans pages : appels inchangés', async () => {
     extractPages.mockResolvedValue(NOMINAL)
     extractImagesWithPos.mockResolvedValue([])
     await parsePdfLocally(FILE)
-    expect(extractPages.mock.calls[0]).toHaveLength(2)
+    expect(extractPages.mock.calls[0]).toHaveLength(3)
+    expect(extractPages.mock.calls[0][2]).toEqual({ symbolZones: [] })
     expect(extractImagesWithPos.mock.calls[0]).toHaveLength(2)
-    expect(extractVectorRegions.mock.calls[0][2]).toEqual({ rasterBoxes: [] })
+    expect(extractVectorRegions.mock.calls[0][2]).toEqual({ rasterBoxes: [], extraRegions: [] })
   })
 
   // Protège : l'extraction ne lit que les pages choisies, triées et sans doublon.
@@ -199,9 +201,9 @@ describe('parsePdfLocally avec pages choisies', () => {
     extractPages.mockResolvedValue(TWO)
     extractImagesWithPos.mockResolvedValue([])
     await parsePdfLocally(FILE, { pages: [7, 3, 7] })
-    expect(extractPages.mock.calls[0][2]).toEqual({ pageNumbers: [3, 7] })
+    expect(extractPages.mock.calls[0][2]).toEqual({ pageNumbers: [3, 7], symbolZones: [] })
     expect(extractImagesWithPos.mock.calls[0][2]).toEqual({ pageNumbers: [3, 7] })
-    expect(extractVectorRegions.mock.calls[0][2]).toEqual({ rasterBoxes: [], pageNumbers: [3, 7] })
+    expect(extractVectorRegions.mock.calls[0][2]).toEqual({ rasterBoxes: [], extraRegions: [], pageNumbers: [3, 7] })
   })
 
   // Protège : la couverture est la première page choisie, pas la page 1 du recueil.
@@ -220,5 +222,103 @@ describe('parsePdfLocally avec pages choisies', () => {
     const out = await parsePdfLocally(FILE, { pages: [3, 7] })
     const pagesInGallery = out.pattern.gallery.map((g) => g.page)
     expect(pagesInGallery).toContain(7)
+  })
+})
+
+// Creamohne p5 à p7 (câblage APP) : la zone de police de symboles relevée par extractPages (page
+// RÉELLE du PDF) devient une section de diagramme, et son image (région `symbolFont` de
+// extractVectorRegions) en devient le diagramme, y compris sur une partie du PDF (pages 1..k).
+describe('parsePdfLocally : zone de police de symboles', () => {
+  const PAGES = [
+    [L('Pull Exemple', { size: 22 }), L('Corps', { bold: true, y: 700 }), L('Rang 1 : tricoter toutes les mailles à l’endroit.', { y: 680 })],
+    [L('Chart-E', { y: 444 }), L('Chart-D', { y: 344 }), L('Copyright 2015. This work is licensed under Creative Commons.', { size: 6, y: 47 })],
+  ]
+  const ZONE = { x0: 40, y0: 300, x1: 760, y1: 527 }
+
+  it('la section de zone porte l’image de sa zone', async () => {
+    extractPages.mockImplementation(async (_f, _cb, { pageNumbers, symbolZones }) => {
+      symbolZones.push({ page: pageNumbers ? pageNumbers[1] : 2, ...ZONE })
+      return PAGES
+    })
+    extractImagesWithPos.mockResolvedValue([])
+    extractVectorRegions.mockImplementation(async (_f, _cb, { pageNumbers }) => [
+      { src: 'data:zone', page: pageNumbers ? pageNumbers[1] : 2, x: 40, y: 527, w: 960, h: 303, kind: 'reference', symbolFont: true },
+    ])
+    for (const opts of [{}, { pages: [4, 9] }]) {
+      const out = await parsePdfLocally(FILE, opts)
+      const sec = out.reader.sections.find((s) => s.title === 'Chart-E · Chart-D')
+      expect(sec?.chart?.img).toBe('data:zone')
+      expect(out.symbolZoneSections).toBeUndefined()
+    }
+  })
+
+  // Knits-to-Wear p63 à p66 : une zone couverte par un regroupement de tracés gardé est écartée par
+  // mergeExtraRegions, aucune image `symbolFont` n'en sort. Le texte doit alors rester exactement
+  // celui d'avant ce chantier (titres et placement), comme sans zone.
+  it('une zone sans image symbolFont donne exactement la sortie sans zone', async () => {
+    extractImagesWithPos.mockResolvedValue([])
+    extractVectorRegions.mockResolvedValue([
+      { src: 'data:cluster', page: 2, x: 40, y: 527, w: 960, h: 303, kind: 'reference' },
+    ])
+    extractPages.mockImplementation(async () => PAGES)
+    const plain = await parsePdfLocally(FILE)
+    extractPages.mockImplementation(async (_f, _cb, { symbolZones }) => {
+      symbolZones.push({ page: 2, ...ZONE })
+      return PAGES
+    })
+    const zoned = await parsePdfLocally(FILE)
+    expect(zoned.reader.sections).toEqual(plain.reader.sections)
+    expect(zoned.reader.sections.map((s) => s.title)).not.toContain('Chart-E · Chart-D')
+  })
+
+  // Revue du lot : la boîte d'une zone couvre souvent la page entière. Une photo raster dont plus
+  // du quart tombe dedans ne doit pas faire écarter l'image de la zone (regionOverPhoto) : un
+  // diagramme en police de symboles n'est pas un rendu de la photo.
+  it('une photo raster sous la boîte de la zone n’écarte pas son image', async () => {
+    extractPages.mockImplementation(async (_f, _cb, { symbolZones }) => {
+      symbolZones.push({ page: 2, ...ZONE })
+      return PAGES
+    })
+    extractImagesWithPos.mockResolvedValue([
+      { src: 'data:photo', page: 2, x: 100, y: 500, w: 200, h: 150 },
+    ])
+    extractVectorRegions.mockResolvedValue([
+      { src: 'data:zone', page: 2, x: 40, y: 527, w: 960, h: 303, kind: 'reference', symbolFont: true },
+    ])
+    const out = await parsePdfLocally(FILE)
+    const sec = out.reader.sections.find((s) => s.title === 'Chart-E · Chart-D')
+    expect(sec?.chart?.img).toBe('data:zone')
+  })
+
+  // Revue du lot : pas de section de zone en page 1 (la couverture en montre déjà l'image).
+  it('une zone en page 1 ne donne pas de section : sortie identique à celle sans zone', async () => {
+    const one = [[...PAGES[1], ...PAGES[0]]]
+    extractImagesWithPos.mockResolvedValue([])
+    extractVectorRegions.mockResolvedValue([
+      { src: 'data:zone', page: 1, x: 40, y: 527, w: 960, h: 303, kind: 'reference', symbolFont: true },
+    ])
+    extractPages.mockImplementation(async () => one)
+    const plain = await parsePdfLocally(FILE)
+    extractPages.mockImplementation(async (_f, _cb, { symbolZones }) => {
+      symbolZones.push({ page: 1, ...ZONE })
+      return one
+    })
+    const zoned = await parsePdfLocally(FILE)
+    expect(zoned.reader.sections).toEqual(plain.reader.sections)
+  })
+
+  // L'assemblage pose `consumed` sur des lignes (auteur, glossaire en colonnes). Refait sans les
+  // zones sans image, il doit repartir de lignes neuves : aucun assemblage ne modifie les pages lues.
+  it('les pages lues ne sont jamais modifiées par l’assemblage, refait ou non', async () => {
+    const pages = [[L('Pull Exemple', { size: 22 }), L('Design: Jane Doe', { y: 760 }), ...PAGES[0].slice(1)], PAGES[1]]
+    extractImagesWithPos.mockResolvedValue([])
+    extractVectorRegions.mockResolvedValue([])
+    extractPages.mockImplementation(async (_f, _cb, { symbolZones }) => {
+      symbolZones.push({ page: 2, ...ZONE })
+      return pages
+    })
+    const out = await parsePdfLocally(FILE)
+    expect(out.pattern.author).toBe('Jane Doe')
+    expect(pages.flat().filter((l) => 'consumed' in l)).toEqual([])
   })
 })

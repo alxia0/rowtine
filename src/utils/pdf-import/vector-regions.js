@@ -1,7 +1,13 @@
 // Cœur PUR : regroupe les boîtes de tracés vectoriels (minMax transformés) en régions
 // de diagramme. Aucune dépendance pdfjs/DOM. Coordonnées en points PDF, y vers le haut.
 
-const DEFAULTS = { gap: 24, minW: 150, minH: 40, minPaths: 8, dedupIoU: 0.5, fullPageRatio: 0.9, dust: 2 }
+const DEFAULTS = {
+  gap: 24, minW: 150, minH: 40, minPaths: 8, dedupIoU: 0.5, fullPageRatio: 0.9, dust: 2,
+  // Petite région (mini-tableau de symboles, ex. Boot Socks ~130 x 35 pt) : plus petite que
+  // minW/minH mais avec la structure d'un tableau. `thin` : épaisseur max d'un filet ;
+  // `ruleSpan` : part de la taille de la région qu'un filet doit traverser.
+  smallMinW: 60, smallMinH: 20, smallHRules: 2, smallVRules: 3, thin: 2, ruleSpan: 0.5,
+}
 
 // Calcule l'intersection sur l'union (IoU) entre deux boîtes.
 function iou(a, b) {
@@ -28,7 +34,54 @@ function union(a, b) {
     x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0),
     x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1),
     count: (a.count || 1) + (b.count || 1),
+    hw: [...(a.hw || []), ...(b.hw || [])], // filets horizontaux : { pos: y, len: largeur }
+    vh: [...(a.vh || []), ...(b.vh || [])], // filets verticaux : { pos: x, len: hauteur }
   }
+}
+
+// Nombre de niveaux (y des filets horizontaux, x des verticaux) dont les segments cumulent au moins
+// `span`. Les niveaux voisins (tol, en pt) fusionnent : un filet tracé case par case compte pour un.
+function countRuleLevels(rules, span, tol = 1.5) {
+  const levels = []
+  for (const r of [...(rules || [])].sort((a, b) => a.pos - b.pos)) {
+    const last = levels[levels.length - 1]
+    if (last && r.pos - last.pos <= tol) last.len += r.len
+    else levels.push({ pos: r.pos, len: r.len })
+  }
+  return levels.filter((l) => l.len >= span).length
+}
+
+// Vrai si plus de la moitié de l'aire de `a` tombe dans l'une des boîtes `others` de la même page.
+function coveredByAny(a, others) {
+  const area = (a.x1 - a.x0) * (a.y1 - a.y0)
+  if (!(area > 0)) return false
+  return others.some((b) => {
+    if (b.page !== a.page) return false
+    const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)
+    const h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)
+    return w > 0 && h > 0 && (w * h) / area > 0.5
+  })
+}
+
+// Fusionne les zones de police de symboles (points PDF, y vers le haut) avec les régions
+// regroupées par clusterPathBoxes. Le plafond `max` ne vaut que pour les clusters : les zones
+// sont toutes gardées (leur nombre est borné par les pages lues, et en couper une perdrait son
+// diagramme). Recouvrement dans les deux sens, toujours mesuré sur l'aire propre de la boîte :
+// une zone couverte à plus de 50 % par un cluster gardé avant ce chantier (les `max` premiers)
+// est écartée, le cluster garde son rôle ; un cluster couvert à plus de 50 % par une zone gardée
+// reste, marqué `gridOnly` : le rendu n'en émet que les blocs classés grille (une grille suivable
+// coexiste avec l'image de la zone, sans doublon d'image fixe). Il compte dans le plafond `max`.
+// Recouvrement mesuré boîte par boîte, sans union : la fusion suppose au plus une zone de
+// symboles par page (splitSymbolFont rend une seule boîte par page).
+export function mergeExtraRegions(clustered, extra, max) {
+  const kept0 = clustered.slice(0, max)
+  const zones = (extra || [])
+    .filter((z) => !coveredByAny(z, kept0))
+    .map((z) => ({ ...z, small: true, symbolFont: true }))
+  const clustersKept = clustered
+    .map((c) => (coveredByAny(c, zones) ? { ...c, gridOnly: true } : c))
+    .slice(0, max)
+  return [...zones, ...clustersKept]
 }
 
 export function clusterPathBoxes(boxes, opts = {}) {
@@ -45,7 +98,9 @@ export function clusterPathBoxes(boxes, opts = {}) {
     const pa = (o.pageArea && o.pageArea[b.page]) || 0
     if (pa > 0 && w * h > o.fullPageRatio * pa) continue // tracé pleine-page (fond/cadre)
     if (!byPage.has(b.page)) byPage.set(b.page, [])
-    byPage.get(b.page).push({ ...b, count: 1 })
+    const hw = h <= o.thin && w > o.thin ? [{ pos: b.y0, len: w }] : []
+    const vh = w <= o.thin && h > o.thin ? [{ pos: b.x0, len: h }] : []
+    byPage.get(b.page).push({ ...b, count: 1, hw, vh })
   }
   const regions = []
   for (const [, pageBoxes] of byPage) {
@@ -74,11 +129,19 @@ export function clusterPathBoxes(boxes, opts = {}) {
     for (const c of clusters) {
       const w = c.x1 - c.x0
       const h = c.y1 - c.y0
-      if (w < o.minW || h < o.minH) continue
-      if ((c.count || 0) < o.minPaths) continue
+      const { hw, vh, ...region } = c
+      let small = false
+      if (w < o.minW || h < o.minH) {
+        if (w < o.smallMinW || h < o.smallMinH) { o.onReject?.(region, 'size'); continue }
+        const hRules = countRuleLevels(hw, o.ruleSpan * w)
+        const vRules = countRuleLevels(vh, o.ruleSpan * h)
+        if (hRules < o.smallHRules || vRules < o.smallVRules) { o.onReject?.(region, 'small-no-grid'); continue }
+        small = true
+      }
+      if ((c.count || 0) < o.minPaths) { o.onReject?.(region, 'density'); continue }
       const raster = (o.rasterBoxes || []).filter((r) => r.page === c.page)
-      if (raster.some((r) => iou(c, r) >= o.dedupIoU)) continue
-      regions.push(c)
+      if (raster.some((r) => iou(c, r) >= o.dedupIoU)) { o.onReject?.(region, 'raster-dup'); continue }
+      regions.push(small ? { ...region, small: true } : region)
     }
   }
   return regions

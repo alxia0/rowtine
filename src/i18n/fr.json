@@ -47,8 +47,8 @@
     "lastProject": "Dernier projet",
     "noProjects": "Aucun projet pour l'instant. Importe un patron PDF ou crée ton premier projet pour commencer.",
     "createProject": "Créer un projet",
-    "importPdf": "Importer un patron PDF",
-    "importPdfHint": "Il sera rangé dans ta Bibliothèque de patrons",
+    "importPdf": "Importer un ou plusieurs patrons PDF",
+    "importPdfHint": "Ils seront rangés dans ta Bibliothèque de patrons",
     "importPdfShort": "Importer un PDF",
     "seeAll": "Tout voir",
     "collapse": "Réduire",
@@ -687,7 +687,7 @@
   "pattern": {
     "all": "Tous",
     "add": "Ajouter un patron",
-    "importPdf": "Importer un patron PDF",
+    "importPdf": "Importer un ou plusieurs patrons PDF",
     "importRowtine": "Importer un fichier Rowtine",
     "importRowtineHint": "Crée-le depuis l'ordinateur sur {site}, puis copie-le sur ton téléphone.",
     "importing": "Lecture du PDF…",
@@ -787,6 +787,7 @@
     "caveatTitle": "Relis le patron avant de commencer",
     "caveatBody": "L'import n'est jamais parfait : vérifie les chiffres, les tailles et les répétitions.",
     "doneHowToFix": "Comment corriger ?",
+    "pdfDiagramLead": "Un diagramme manque ? Ajoute-le depuis le PDF du patron.",
     "viewPattern": "Voir le patron",
     "warnings": "{n} point(s) à vérifier",
     "blockTitle": "Import risqué",
@@ -810,6 +811,31 @@
     "title": "Un patron importé se relit",
     "body": "L'app lit ton PDF toute seule. Elle se trompe parfois : un rang sauté, deux tailles mélangées, un tableau mal découpé. Relis toujours le patron importé avant de le suivre. Tout se corrige dans l'app.",
     "howToFix": "Comment corriger"
+  },
+  "importBatch": {
+    "title": "Importer plusieurs PDF",
+    "lead": "Les PDF sont analysés un par un, sur ton appareil. Chaque patron réussi rejoint ta bibliothèque.",
+    "progress": "Patron {n} sur {total}",
+    "cancel": "Arrêter l'import",
+    "overLimit": "Tu as choisi {chosen} fichiers. Un import en prend {max} au plus : les {max} premiers sont importés, choisis les autres ensuite.",
+    "doneTitle": "Bilan de l'import",
+    "doneCount": "Aucun patron importé sur {total} fichiers | {n} patron importé sur {total} fichiers | {n} patrons importés sur {total} fichiers",
+    "filesLabel": "Fichiers de l'import",
+    "openPattern": "Voir la fiche",
+    "backLibrary": "Retour à la bibliothèque",
+    "line": {
+      "imported": "Importé",
+      "scanned": "Refusé : PDF scanné, sans texte à lire.",
+      "notPattern": "Refusé : ce n'est pas un patron de tricot ou de crochet.",
+      "multiPattern": "Recueil de plusieurs patrons : à importer seul, pour en choisir les pages.",
+      "rejected": "Refusé.",
+      "columns": "En pause : mise en page en colonnes. À importer seul, pour décider.",
+      "paused": "En pause : à importer seul, pour décider.",
+      "notPdf": "Fichier Rowtine ou archive : à importer seul.",
+      "failed": "Échec : l'analyse n'a pas abouti.",
+      "cancelled": "Non traité : import arrêté.",
+      "overLimit": "Non traité : au-delà de {max} fichiers."
+    }
   },
   "importZip": {
     "noMd": "Ce fichier ne contient aucun patron (.md). Vérifie le fichier.",
@@ -840,6 +866,11 @@
     "insertIntoText": "Insérer dans le texte",
     "galleryInsertHint": "Pour insérer une image dans le texte, pose d'abord le curseur sur une étape du texte.",
     "galleryInsertTarget": "Insertion sous l'étape : « {step} »",
+    "pdfDiagramAdd": "Ajouter un diagramme du PDF",
+    "pdfDiagramHint": "Pose d'abord le curseur sur l'étape du diagramme : l'image ira juste dessous.",
+    "pdfDiagramInserted": "Image ajoutée sous l'étape « {step} »",
+    "pdfDiagramInsertedNoStep": "Image ajoutée sous l'étape du curseur",
+    "pdfDiagramToGallery": "Image ajoutée aux photos du patron : pose le curseur sur une étape, puis « Insérer dans le texte ».",
     "chartMenuIneligible": "Seule la première image de la section peut devenir un diagramme",
     "brokenDiagramLabel": "Diagramme incomplet",
     "brokenDiagramHint": "Marquée comme diagramme, mais sans image ni grille exploitable — probablement une image perdue.",
@@ -969,8 +1000,14 @@
     "deleted": "Photo supprimée.",
     "change": "Changer la photo",
     "share": "Partager la photo",
+    "cropPhoto": "Recadrer la photo",
+    "cropped": "Photo recadrée.",
     "heicNotSupported": "Ce format de photo (HEIC) n'est pas pris en charge sur cet appareil. Essaie une autre photo, ou change le réglage de format de ton appareil photo.",
-    "importFailed": "Cette photo n'a pas pu être importée : essaies-en une autre."
+    "importFailed": "Cette photo n'a pas pu être importée : essaies-en une autre.",
+    "adding": "Ajout : {done} sur {total}",
+    "addedN": "1 photo ajoutée. | {n} photos ajoutées.",
+    "addFailedN": "{n} photo n'a pas pu être ajoutée. | {n} photos n'ont pas pu être ajoutées.",
+    "addTruncated": "Tu as choisi {chosen} photos : les {max} premières sont ajoutées, choisis les autres ensuite."
   },
   "settings": {
     "profile": "Profil",
@@ -1504,6 +1541,7 @@
       "notATable": "Bloc « {block} » : contenu non reconnu (table attendue), conservé en notes",
       "unrecognizedLine": "Bloc « {block} » : « {line} » n'est pas reconnu ici, conservé en notes"
     },
+    "import": { "workInReference": "Le bloc {block} contient {count} ligne(s) d'instructions qui ne sont pas dans les étapes : vérifie-les dans le patron d'origine." },
     "blockName": {
       "abbr": "Abréviations",
       "sizeTable": "Tailles",
@@ -1753,6 +1791,7 @@
     "notFound": "Outil introuvable.",
     "inUse": "en cours",
     "inUseBy": "en cours : {name}",
+    "inUsePartly": "en partie pris",
     "kitTakenSize": "{size} ({name})",
     "kitPick": "{size} + {cable}",
     "kitCableTaken": "{cable}, {n} pris ({names})",
@@ -1833,5 +1872,23 @@
         "photos": "Photos et notes"
       }
     }
+  },
+  "partage": {
+    "saveToPhone": "Enregistrer sur le téléphone",
+    "saveToPhoneN": "Enregistrer sur le téléphone ({n})",
+    "savePhotoToPhone": "Enregistrer la photo sur le téléphone",
+    "badgeSaved": "Badge enregistré dans {folder}",
+    "photoSaved1": "1 photo enregistrée dans {folder}",
+    "photosSavedN": "{n} photos enregistrées dans {folder}",
+    "progress": "Enregistrement : {done} sur {total}",
+    "noFolder": "Le dossier de Rowtine n'est plus accessible. Choisis-le de nouveau pour enregistrer sur le téléphone.",
+    "chooseFolder": "Choisir le dossier",
+    "failed": "L'enregistrement sur le téléphone a échoué : {error}",
+    "androidOnly": "L'enregistrement sur le téléphone se fait depuis l'appli Android.",
+    "select": "Sélectionner",
+    "selectAll": "Tout sélectionner",
+    "selectNone": "Tout désélectionner",
+    "cancelSelection": "Annuler",
+    "selectPhoto": "Sélectionner la photo {n}"
   }
 }

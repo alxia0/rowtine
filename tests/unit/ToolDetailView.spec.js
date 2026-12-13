@@ -274,6 +274,64 @@ describe('ToolDetailView : projets liés', () => {
   })
 })
 
+// Protège l'état de la fiche (décision du 18/11) : pictogramme de la liste, suivi de l'état en entier,
+// projets en cours compris. AppIcon est remplacé par un bouchon qui garde son nom d'icône.
+describe('ToolDetailView : état avec son pictogramme', () => {
+  const tk = i18n.global.t
+  const stateOf = (w) => {
+    const dd = w.get('[data-test="tool-state"]')
+    const icon = dd.find('app-icon-stub')
+    return { icon: icon.exists() ? icon.attributes('name') : null, text: dd.text() }
+  }
+  const iconLabel = (w) => w.get('[data-test="tool-state"] app-icon-stub').attributes('label') || ''
+  it('kit en partie pris : le demi-rond est nommé « en partie pris » (son texte est celui d’un kit pris) ; ailleurs l’icône est décorative', async () => {
+    const { w } = await mountView({ ...ZING, status: 'available' }, { projects: (id) => [{ name: 'Pull', status: 'wip', kitPicks: [{ toolId: id, sizeMm: 4, cableCm: null }] }] })
+    expect(iconLabel(w)).toBe(tk('tools.inUsePartly'))
+    const { w: free } = await mountView({ ...CIRC, status: 'available' })
+    expect(iconLabel(free)).toBe('')
+  })
+  const ZING = { category: 'kit', type: 'interchangeable', kitSizes: [3.5, 4, 5], kitCables: [80], brand: 'KnitPro' }
+
+  it('les statuts écrits ci-dessous sont ceux de la constante réelle', async () => {
+    const { TOOL_STATUSES } = await import('@/constants/tools')
+    for (const s of ['available', 'lent', 'replace', 'lost', 'damaged']) expect(TOOL_STATUSES).toContain(s)
+  })
+  it('disponible : rond coché puis « Disponible »', async () => {
+    const { w } = await mountView({ ...CIRC, status: 'available' })
+    expect(stateOf(w)).toEqual({ icon: 'state-free', text: fr.tools.statuses.available })
+  })
+  it('pris par un projet en cours : rond à croix puis l’état en entier avec le nom du projet', async () => {
+    const { w } = await mountView({ ...CIRC, status: 'available' }, { projects: (id) => [{ name: 'Bonnet Nuage', status: 'wip', toolIds: [id] }] })
+    const text = tk('tools.inUseBy', { name: 'Bonnet Nuage' })
+    expect(stateOf(w)).toEqual({ icon: 'state-taken', text: text.charAt(0).toUpperCase() + text.slice(1) })
+  })
+  it('un projet terminé ne prend pas l’outil', async () => {
+    const { w } = await mountView({ ...CIRC, status: 'available' }, { projects: (id) => [{ name: 'Fini', status: 'done', toolIds: [id] }] })
+    expect(stateOf(w).icon).toBe('state-free')
+  })
+  it('kit en partie pris : demi-rond puis les tailles prises', async () => {
+    const { w } = await mountView({ ...ZING, status: 'available' }, { projects: (id) => [{ name: 'Pull', status: 'wip', kitPicks: [{ toolId: id, sizeMm: 4, cableCm: null }] }] })
+    const text = tk('tools.inUseBy', { name: tk('tools.kitTakenSize', { size: '4 mm', name: 'Pull' }) })
+    expect(stateOf(w)).toEqual({ icon: 'state-partial', text: text.charAt(0).toUpperCase() + text.slice(1) })
+  })
+  it('kit dont toutes les tailles sont prises : rond à croix', async () => {
+    const { w } = await mountView({ ...ZING, kitSizes: [4], status: 'available' }, { projects: (id) => [{ name: 'Pull', status: 'wip', kitPicks: [{ toolId: id, sizeMm: 4, cableCm: null }] }] })
+    expect(stateOf(w).icon).toBe('state-taken')
+  })
+  it('prêté prime sur le projet en cours : flèches d’échange puis « Prêté » ; à remplacer : flèches en cercle', async () => {
+    const { w } = await mountView({ ...CIRC, status: 'lent' }, { projects: (id) => [{ name: 'Bonnet', status: 'wip', toolIds: [id] }] })
+    expect(stateOf(w)).toEqual({ icon: 'state-lent', text: fr.tools.statuses.lent })
+    const { w: w2 } = await mountView({ ...CIRC, status: 'replace' })
+    expect(stateOf(w2)).toEqual({ icon: 'state-replace', text: fr.tools.statuses.replace })
+  })
+  it('perdu, abîmé : le mot seul, sans pictogramme', async () => {
+    for (const status of ['lost', 'damaged']) {
+      const { w } = await mountView({ ...CIRC, status })
+      expect(stateOf(w)).toEqual({ icon: null, text: fr.tools.statuses[status] })
+    }
+  })
+})
+
 // Protège les prises de kit sur la fiche du kit : taille prise nommée par son projet, câble pris compté.
 describe('ToolDetailView : tailles et câbles pris d’un kit', () => {
   const ZING = { category: 'kit', type: 'interchangeable', kitSizes: [4, 5], kitCables: [80, 80, 100], brand: 'KnitPro' }

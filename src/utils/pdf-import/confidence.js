@@ -14,13 +14,19 @@
 // chantier (dénominateur propre + calibration sur la rétention du banc) est reporté
 // post-1.0. Détail : étude reproductible dans
 // tools/corpus/measure/proto-row-gaps*.mjs.
-export function computeConfidence({ stats, warnings = [] }) {
+//
+// `workInReference` (Croissant Sweater, 09/12/2026) : un bloc de référence a avalé de vrais
+// rangs (cf. assemble.js). L'avertissement `import.workInReference` est déjà dans `warnings`
+// (il compte dans `validScore`, donc le score global baisse) ; en plus, le niveau est plafonné
+// à « medium » : un import qui a rangé des instructions hors des étapes n'est pas « haut ».
+export function computeConfidence({ stats, warnings = [], workInReference = false }) {
   const s = stats || {}
   const secScore = s.sectionsTotal ? s.sectionsKnown / s.sectionsTotal : 0
   const stepScore = s.totalLines ? s.structuredLines / s.totalLines : 0
   const vecScore = s.vectorsSeen ? s.vectorsOk / s.vectorsSeen : 1
   const validScore = Math.max(0, 1 - warnings.length / 10)
   const global = Math.round(100 * (0.3 * secScore + 0.3 * stepScore + 0.2 * vecScore + 0.2 * validScore))
-  const level = stepScore === 0 ? 'low' : global >= 70 ? 'high' : global >= 40 ? 'medium' : 'low'
+  let level = stepScore === 0 ? 'low' : global >= 70 ? 'high' : global >= 40 ? 'medium' : 'low'
+  if (workInReference && level === 'high') level = 'medium'
   return { global, level, bySection: s.bySection || {} }
 }

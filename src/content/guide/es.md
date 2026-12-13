@@ -78,7 +78,7 @@ Al abrir la app encuentras:
   botón **Importar un PDF**, que abre tu **Biblioteca de patrones** directamente
   en la opción de añadir un patrón.
 - Al principio, mientras la app solo contiene los ejemplos, el inicio va a lo
-  esencial: una tarjeta **Importar un patrón en PDF** ocupa el lugar de la ficha
+  esencial: una tarjeta **Importar uno o varios patrones en PDF** ocupa el lugar de la ficha
   Continuar y del resumen. Vuelven en cuanto creas tu primer proyecto o importas
   tu primer patrón.
 - Por último, **el menú arriba a la derecha** te lleva en todo momento al
@@ -140,6 +140,25 @@ nunca puede tener un precio propio.
   completa: entonces puedes hacer zoom (pellizcar con dos dedos o doble
   toque) para estudiar un detalle del punto, desplazarte por la imagen
   ampliada, y cerrarla con el botón ×.
+  Para añadir fotos, toca **Añadir una foto**: eliges entre tu galería y la
+  cámara. En la galería puedes marcar hasta 20 fotos de una vez: se añaden sin
+  recortar (una foto de la galería suele estar ya recortada), con el avance
+  «Añadiendo: 3 de 8» y luego «8 fotos añadidas.». La cámara siempre te propone
+  recortar la foto al hacerla. Para recortar una foto más tarde, ábrela a pantalla
+  completa y toca el botón de las dos escuadras: el mensaje «Foto recortada.» que aparece
+  después ofrece **Deshacer** si el resultado no te convence.
+  Para guardar fotos en tu teléfono, toca **Seleccionar** encima de las
+  fotos, marca las que quieras (o **Seleccionar todo**) y luego **Guardar en
+  el teléfono** abajo de la pantalla. Van a la carpeta **Partage** de tu
+  carpeta {app}, la única que muestra la galería de tu teléfono: ahí las
+  encuentras para compartirlas cuando quieras, desde cualquier app. Guardar
+  otra vez la misma foto sustituye la imagen, sin duplicados. Una foto abierta
+  a pantalla completa también se guarda sola, con el botón de flecha hacia abajo.
+
+![La pestaña Fotos del Gorro de invierno en modo Seleccionar: «Seleccionar todo» y «Cancelar» sobre tres fotos (un gorro de trenzas, una bufanda, un bolso granny), la primera y la tercera marcadas, y abajo el botón «Guardar en el teléfono (2)»](images/es/02d-photos-selection.webp)
+
+*La pestaña Fotos en modo Seleccionar: marcas las fotos que quieres y un solo botón las guarda en la carpeta Partage.*
+
 - **Sesiones**: el historial de tus sesiones de punto o ganchillo, con
   la duración de cada una, y la posibilidad de
   añadir una sesión manualmente (si tejiste sin la app abierta). La sesión en
@@ -236,6 +255,11 @@ El botón **Compartir**, arriba de la pantalla, genera la imagen, la guarda en l
 **Fotos** del proyecto y luego abre el menú de compartir de tu teléfono. Puedes cerrarlo
 sin enviar nada: la insignia se queda en las fotos. Y si cambias un ajuste y vuelves a
 compartir, la insignia anterior de esa misma apertura se sustituye, no se duplica.
+
+Justo debajo, **Guardar en el teléfono** genera la misma imagen y la guarda en la carpeta
+**Partage** de tu carpeta {app}, visible en la galería de tu teléfono: la compartes más
+tarde, a tu ritmo. Las demás fotos de {app} (proyectos, patrones, lanas, herramientas)
+siguen fuera de la galería.
 
 ## 3. El patrón que se adapta a ti: el lector interactivo
 
@@ -548,6 +572,21 @@ que ajustar: es la misma pantalla, simplemente más cómoda.
   que quieres, sin olvidar sus páginas comunes (material, abreviaturas). Cuando
   la app reconoce por sí misma una recopilación, te propone directamente elegir
   las páginas.
+  **Varios PDF a la vez**: en «+ Añadir un patrón», la opción **Importar uno
+  o varios patrones en PDF** acepta varios archivos, cada uno un patrón por sí solo (5
+  como máximo por importación). La app los lee uno tras otro, mostrando
+  «Patrón 2 de 5» y el nombre del archivo en curso; «Detener la importación»
+  deja de lado los archivos aún no leídos. Al final, un resumen enumera cada
+  archivo: importado, con un botón **Ver la ficha**, o dejado de lado con su
+  motivo (PDF escaneado, no es un patrón, recopilación, maquetado en
+  columnas). Una recopilación o un PDF en columnas se importa después solo,
+  para elegir sus páginas o decidir. Cada patrón importado se relee, igual que
+  tras una importación única.
+
+![El resumen de una importación de varios PDF: «2 patrones importados de 3 archivos», el recordatorio «Relee el patrón antes de empezar», luego bonnet.pdf y echarpe.pdf importados, cada uno con un botón «Ver la ficha», y scan-recu.pdf rechazado («PDF escaneado, sin texto que leer»)](images/es/04f-import-plusieurs-pdf.webp)
+
+*El resumen de una importación de varios PDF: dos patrones importados y un archivo dejado de lado con su motivo.*
+
 - **Importar un archivo {app}**: en «+ Añadir un patrón», esta opción
   acepta un archivo **.rowtine**, es decir, un patrón ya preparado
   en el formato de {app} (su texto y sus imágenes). Entra tal cual en tu
@@ -710,14 +749,22 @@ corregir un tipo mal adivinado) y un botón **Solo una imagen** para volver a
 una simple foto, práctico si el import se ha saltado un diagrama, o al
 revés, si quieres que una simple foto siga siendo una simple foto.
 
-**Añadir imágenes: tres puertas.** En las fotos de un patrón, desde su
+**Añadir imágenes: dos puertas.** En las fotos de un patrón, desde su
 ficha o desde el editor de corrección, el botón **Añadir una imagen**
-ofrece tres fuentes: **Cámara o galería** (una hoja te deja elegir entre
-hacer una foto y escoger entre tus imágenes), **Buscar archivos** (el
-selector de tu dispositivo, para una imagen guardada en otro sitio), y
-**Desde el PDF del patrón** cuando existe: allí eliges la página, y la app
-te la hace recortar, la única fuente que pasa por ese recorte. Cada
-imagen se une a las fotos del patrón, lista para insertarse o seguirse.
+ofrece dos fuentes: una hoja que te deja **Elegir de la galería** (se abre el selector de tu dispositivo, para una
+imagen guardada en otro sitio) o **Tomar una foto**, y **Desde el PDF del patrón** cuando existe: allí
+eliges la página, y la app te la hace recortar, la única fuente que pasa
+por ese recorte. Cada imagen se une a las fotos del patrón, lista para
+insertarse o seguirse.
+
+**Añadir un diagrama del PDF, de un solo gesto.** Cuando el patrón tiene un
+PDF, el botón **Añadir un diagrama del PDF** está en el editor de
+corrección, encima del texto. Primero pon el cursor en el paso que debe
+llevar el diagrama. Luego pulsa el botón: eliges la página del PDF, recortas
+el diagrama, y la imagen se coloca bajo ese paso. Si el cursor no está en
+ningún paso, la imagen se une a las fotos del patrón, lista para
+insertarse más tarde. La pantalla que aparece al final de una importación
+lleva directamente allí, con una línea y un botón, sin pasar por las fotos.
 
 **El menú de una imagen.** En el texto del editor, un toque sobre una
 imagen abre un pequeño menú inmediato: **seguirla como diagrama** si aún
@@ -942,13 +989,13 @@ La pantalla **Mis herramientas**, en el menú justo después del stock de lana, 
 - **Un juego de ganchillos** funciona igual: marcas los números de sus ganchillos, en la escala de ganchillos (4 mm · G-6). Marca **Ganchillos tunecinos intercambiables** para añadir sus cables; sin esa casilla, el juego no tiene cables. Para el número que falta en un proyecto, un juego de ganchillos cuenta solo para el ganchillo, y uno de agujas solo para el punto. Bajo un número, aparece como «ganchillos del juego».
 - **Por tipo o por número**: dos botones en la parte superior de la pantalla cambian la presentación. **Por tipo** ordena tus herramientas por familia (Agujas, Juegos, Ganchillos) y luego por tipo. **Por número** las agrupa número a número, mezclando todas las familias; los cables sueltos y las herramientas sin número van al final. Un juego aparece bajo cada uno de sus números, con una línea como «puntas del juego KnitPro»: así sabes enseguida que tu punta de 4 mm está en el juego. La app recuerda tu elección en este dispositivo.
 - **Las pastillas de número**: bajo esos dos botones hay una pastilla por cada número que tienes. Toca una para ver solo las herramientas de ese número; tócala otra vez para quitar el filtro. El campo de búsqueda, justo debajo, busca en la marca, la gama, las notas y el lugar donde las guardas. Si nada coincide, **Borrar la búsqueda y el número** lo devuelve todo.
-- **La ficha de una herramienta**: un toque en una herramienta la abre. Reúne todo lo que anotaste y tus fotos; un toque en la estrella elige la foto de portada. En la lista, cada herramienta ocupa dos líneas: la primera empieza por la marca y la gama, y luego el número; la segunda da el tipo, el largo, el material, la cantidad si hay varias, y termina siempre con el estado (disponible, prestado, perdido…), para que una aguja prestada o perdida no te pille por sorpresa.
+- **La ficha de una herramienta**: un toque en una herramienta la abre. Reúne todo lo que anotaste y tus fotos; un toque en la estrella elige la foto de portada. En la lista, cada herramienta ocupa dos líneas: la primera empieza por la marca y la gama, y luego el número; la segunda da el tipo, el largo, el material, la cantidad si hay varias, y termina siempre con el estado (un pictograma, o la palabra para perdido y dañado), para que una aguja prestada o perdida no te pille por sorpresa.
 - **Editar, duplicar o eliminar** una herramienta desde el menú **Acciones** (icono vertical de tres puntos) en la parte superior de su ficha. **Duplicar** abre el formulario ya relleno, con todo salvo las fotos: útil para la misma aguja en otro número. **Eliminar** la manda a la papelera. **Deshacer**, justo después, la devuelve a su sitio, y la papelera de los ajustes la guarda hasta que la vacíes.
 - **Tus herramientas van en la copia de seguridad**: se copian en la carpeta {app} con todo lo demás, y sus fotos en una subcarpeta llamada **Outils**. Una restauración te las devuelve tal cual.
 - **Exportación a hoja de cálculo**: el botón **Mis herramientas**, en la sección de exportación de los Ajustes, exporta tu stock de herramientas a una hoja de cálculo (CSV), igual que tu lana. Cada ficha ocupa una fila, con su equivalencia de tamaño, su precio y su moneda.
 - **Número que falta en tu stock**: en la ficha de un proyecto, bajo la casilla Agujas (o Ganchillo), una línea discreta señala cada número pedido que no está en tus herramientas. Solo aparece si ya tienes al menos una herramienta.
-- **Vincular tus herramientas a un proyecto**: en la ficha de un proyecto, pestaña **Detalles**, la casilla **Mis herramientas** muestra las herramientas que vinculaste, y **Elegir herramientas** abre la lista para marcar, primero las de los números del proyecto. Una herramienta vinculada a un proyecto En curso muestra «en uso:» seguido del nombre del proyecto en **Mis herramientas** y en la lista para marcar, y su ficha nombra los proyectos que la usan. Como el aviso de número, la casilla solo aparece si tienes al menos una herramienta. Cuando pones un proyecto en pausa, la app te propone liberar sus herramientas para otro proyecto; al retomarlo, te propone recuperar las que siguen libres.
-- **Tomar un número de un juego**: en la lista para marcar, un juego no tiene casilla propia; se despliega en sus números, primero los del proyecto. Marca el número que tomas; si el juego tiene cables, elige también un cable, o **sin cable**. Solo ese número queda ocupado, no todo el juego: en **Mis herramientas**, la línea del juego dice «en uso: 4 mm (Gorro)» o «disponible». Un número o un cable que ya usa otro proyecto En curso se puede marcar igualmente, con la mención «en uso:» seguida del nombre del proyecto, para pasar una punta de un proyecto a otro. La ficha del juego nombra el proyecto de cada número tomado y cuenta los cables en uso («80 cm ×2, 1 en uso (Gorro)»); la casilla del proyecto muestra «KnitPro Zing · 4 mm + 80 cm». Un juego vinculado entero antes de esta versión conserva su casilla **Juego completo (enlace anterior)**: desmárcala, o marca un número para sustituirlo.
+- **Vincular tus herramientas a un proyecto**: en la ficha de un proyecto, pestaña **Detalles**, la casilla **Mis herramientas** muestra las herramientas que vinculaste, y **Elegir herramientas** abre la lista para marcar, primero las de los números del proyecto. En **Mis herramientas** y en la lista para marcar, el estado de una herramienta se lee de un vistazo: una marca verde significa disponible; una cruz roja, en uso por un proyecto En curso, cuyo nombre se escribe al lado; dos flechas opuestas, prestada; dos flechas en círculo, por reemplazar. Perdida y dañada se quedan escritas con palabras. La ficha de una herramienta escribe su estado completo y nombra los proyectos que la usan. Como el aviso de número, la casilla solo aparece si tienes al menos una herramienta. Cuando pones un proyecto en pausa, la app te propone liberar sus herramientas para otro proyecto; al retomarlo, te propone recuperar las que siguen libres.
+- **Tomar un número de un juego**: en la lista para marcar, un juego no tiene casilla propia; se despliega en sus números, primero los del proyecto. Marca el número que tomas; si el juego tiene cables, elige también un cable, o **sin cable**. Solo ese número queda ocupado, no todo el juego: en **Mis herramientas**, la línea del juego muestra un semicírculo naranja, con el número tomado escrito al lado («4 mm (Gorro)»), mientras queden números libres; una cruz roja cuando todos sus números están tomados, y una marca verde cuando no hay ninguno. Un número o un cable que ya usa otro proyecto En curso se puede marcar igualmente, con la mención «en uso:» seguida del nombre del proyecto, para pasar una punta de un proyecto a otro. La ficha del juego nombra el proyecto de cada número tomado y cuenta los cables en uso («80 cm ×2, 1 en uso (Gorro)»); la casilla del proyecto muestra «KnitPro Zing · 4 mm + 80 cm». Un juego vinculado entero antes de esta versión conserva su casilla **Juego completo (enlace anterior)**: desmárcala, o marca un número para sustituirlo.
 
 Mientras no tengas ninguna herramienta, la pantalla muestra una línea de ejemplo, una aguja circular de bambú de 4 mm: nunca se guarda.
 

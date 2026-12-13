@@ -11,7 +11,8 @@ import { useSettingsStore } from '@/stores/settings'
 const { t, locale } = useI18n()
 const settings = useSettingsStore()
 
-const technique = ref('knitting') // 'knitting' | 'crochet'
+// Technique principale des Réglages d'office ('knitting' | 'crochet'), modifiable à la main.
+const technique = ref(settings.defaultTechnique)
 // S'applique au carré de l'échantillon (10x10cm ou 4x4po) — pas à la taille
 // d'aiguilles, toujours exprimée en mm quel que soit ce choix. Pré-rempli d'après le
 // système d'unités choisi (revue finale) : une utilisatrice en impérial ne doit

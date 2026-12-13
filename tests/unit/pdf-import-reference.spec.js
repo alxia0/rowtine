@@ -3041,3 +3041,204 @@ describe('extractReference — Bug 2 : filet de sécurité, aucune ligne ne disp
     expect(notes).toContain('[ ] voir le diagramme page 3')
   })
 })
+
+// Croissant Sweater (07/12/2026) : mesures finies en DOUBLE unité « 91.5 (101, 110.5) … cm /
+// 36 (39.75, 43.5) … ” », valeurs groupées entre parenthèses, lignes coupées en deux comme dans
+// le PDF. Lignes et y réels de la page 2 (9 pt, rien en gras), couverture en tête.
+describe('mesures finies en double unité (Croissant Sweater)', () => {
+  const T = (text, y) => ({ text, size: 9, bold: false, y })
+  const pagesCroissant = () => [
+    [{ text: 'CROISSANT SWEATER', size: 24, bold: true, y: 800 }],
+    [
+      { text: 'Croissant Sweater', size: 20.8, bold: false, y: 796.7 },
+      T('Sizes:', 756.6),
+      T('XS (S, M) (L, XL, 2XL) (3XL, 4XL, 5XL)', 742.3),
+      T('Finished garment measurements:', 713.8),
+      T('Bust circumference: 91.5 (101, 110.5) (123, 135.5, 146) (154.5, 163, 173) cm / 36 (39.75, 43.5) (48.5, 53.25,', 699.5),
+      T('57.5) (60.75, 64.25, 68)”.', 685.2),
+      T('Body length from underarm to hem: 33 (33, 33) (36.5, 36.5, 36.5) (40, 40, 40) cm / 13 (13, 13) (14.5, 14.5,', 670.9),
+      T('14.5) (15.75, 15.75, 15.75)” (or desired length).', 656.6),
+      T('Sleeve length underarm to cuff: 45 cm / 19.75” all sizes (or desired length).', 642.4),
+      T('Upper sleeve circumference: 38 (38.5, 39) (39, 53.5, 54) (54, 54, 54.5) cm / 15 (15.25, 15.5) (15.5, 21,', 628.1),
+      T('21.25) (21.25, 21.25, 21.5)”.', 613.8),
+      T('Sleeve cuff circumference: 19 (19, 19) (19, 26, 26) (26, 26, 26) cm / 7.5 (7.5, 7.5) (7.5, 10.25, 10.25) (10.25,', 599.5),
+      T('10.25, 10.25)”.', 585.2),
+      T('The Croissant Sweater is designed to have 10-20 cm / 4-8” of positive ease.', 556.7),
+      T('Sample in size S, Kika has a bust of approx. 87 cm / 34.75“.', 542.4),
+    ],
+  ]
+  const tableOf = (reader) =>
+    reader.reference.tabs.flatMap((t) => t.blocks).find((b) => b.sizeTable)?.sizeTable
+  const rowOf = (tab, label) => tab.rows.find((r) => r.label === label)
+
+  it('9 colonnes de tailles ; la moitié métrique est lue, la moitié en pouces ignorée', () => {
+    const { reader } = buildReaderFromPages(pagesCroissant())
+    expect(reader.sizeLabels).toEqual(['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'])
+    const tab = tableOf(reader)
+    expect(tab).toBeTruthy()
+    expect(rowOf(tab, 'Bust circumference').values).toEqual(
+      ['91.5', '101', '110.5', '123', '135.5', '146', '154.5', '163', '173'])
+    expect(rowOf(tab, 'Body length from underarm to hem').values).toEqual(
+      ['33', '33', '33', '36.5', '36.5', '36.5', '40', '40', '40'])
+    expect(rowOf(tab, 'Upper sleeve circumference').values).toEqual(
+      ['38', '38.5', '39', '39', '53.5', '54', '54', '54', '54.5'])
+    expect(rowOf(tab, 'Sleeve cuff circumference').values).toEqual(
+      ['19', '19', '19', '19', '26', '26', '26', '26', '26'])
+    // Aucune ligne fantôme issue de la moitié en pouces (« cm / ») ni d'une phrase.
+    expect(tab.rows.every((r) => r.values.length === 9)).toBe(true)
+    expect(tab.rows.some((r) => /^cm\s*\//.test(r.label) || /^There are/i.test(r.label))).toBe(false)
+  })
+
+  it('« 45 cm / 19.75” all sizes » : la même valeur 45 pour chaque taille', () => {
+    const tab = tableOf(buildReaderFromPages(pagesCroissant()).reader)
+    expect(rowOf(tab, 'Sleeve length underarm to cuff').values).toEqual(Array(9).fill('45'))
+  })
+
+  // Suite réelle de la page 2 (lignes 13 à 41). Après assemblage, UNE section « Sizes »
+  // (ref mesures) porte toutes ces lignes : mesures, Gauge, Needles, Notions, Suggested yarn,
+  // quantités de fil par taille (vecteurs de 9 valeurs). Test posé au niveau d'extractReference,
+  // sur la forme exacte que la section a en entrant (un test par pages ne la reproduit pas : la
+  // segmentation y ouvre « Gauge » en section propre).
+  const TAILLES9 = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL']
+  const lignesMesures = [
+    'Bust circumference: 91.5 (101, 110.5) (123, 135.5, 146) (154.5, 163, 173) cm / 36 (39.75, 43.5) (48.5, 53.25,',
+    '57.5) (60.75, 64.25, 68)”.',
+    'Sleeve length underarm to cuff: 45 cm / 19.75” all sizes (or desired length).',
+  ]
+  const lignesSuite = [
+    'Gauge:',
+    '19 sts x 24 rows/rnds = 10 x 10 cm / 4 x 4” on 4.5 mm / US 7 needles in Stockinette stitch, after blocking.',
+    'Needles:',
+    '4.5 mm / US 7: circular needles 40-60 cm / 16-24” for sleeves and 80-100 cm / 32-40” for body.',
+    'Notions:',
+    '16 stitch markers, stitch wire or scrap yarn, DPN or cable needle, tapestry needle.',
+    'Suggested yarn:',
+    'The sweater can be worked with one strand of fingering weight yarn held together with two strands of',
+    'lace weight yarn, or with two strands of fingering weight yarn, or with one strand of DK weight yarn.',
+    'You’ll need approx:',
+    '1 strand fingering + 2 strands lace / 2 strands of fingering',
+    '1100 (1150, 1250) (1350, 1500, 1575) (1700, 1800 1900) m /',
+    '1200 (1260, 1370) (1480, 1640, 1720) (1860, 1970, 2080) yds of each yarn.',
+    'Sample knitted with yarns:',
+    '250 (275, 300) (325, 350, 375) (400, 425, 450) g of Filcolana Arwetta (80% wool, 20% nylon - 210 m / 230',
+    'yds / 50 g) in color 101 together with',
+    '150 (165, 180) (200, 210, 225) (240, 255, 265) g of Filcolana Alva (100% alpaca - 175 m / 191 yds / 25 g) in',
+    'color 101 together with',
+  ]
+  const reference = (lignes) =>
+    extractReference([sec('Sizes', 'mesures', lignes)], { n: 9, sizeLabels: TAILLES9 }).reference
+  const rowsOf = (ref) =>
+    ref.tabs.find((t) => t.id === 'tailles')?.blocks.flatMap((b) => b.sizeTable?.rows || []) || []
+
+  it('les quantités de fil par taille après Notions/Suggested yarn ne sont pas des rangées du tableau', () => {
+    const ref = reference([...lignesMesures, ...lignesSuite])
+    expect(rowsOf(ref).map((r) => r.label)).toEqual(['Bust circumference', 'Sleeve length underarm to cuff'])
+    // Le Matériel existe et contient la ligne des accessoires.
+    expect(JSON.stringify(ref.tabs.filter((t) => t.id !== 'tailles'))).toMatch(/16 stitch markers/)
+  })
+
+  // Croissant Sweater (07/12/2026), bug 4 : « Suggested yarn: », « You’ll need approx: » et
+  // « Sample knitted with yarns: » ne sont pas des étiquettes connues, donc leurs lignes
+  // tombaient dans Matériel au lieu de Fil. Chemin RÉEL : section « Sizes » (mesures) qui porte
+  // tout le bloc de référence.
+  const blocsMateriel = (ref) => ref.tabs.find((t) => t.id === 'materiel')?.blocks || []
+  const texteDe = (blocs, re) =>
+    blocs.filter((b) => re.test(b.h3 || '')).flatMap((b) => b.p || []).join('\n')
+  const lignesFil = [
+    'Notions:',
+    '16 stitch markers, stitch wire or scrap yarn, DPN or cable needle, tapestry needle.',
+    'Suggested yarn:',
+    'The sweater can be worked with one strand of fingering weight yarn held together with two strands of',
+    'lace weight yarn, or with two strands of fingering weight yarn, or with one strand of DK weight yarn.',
+    'You’ll need approx:',
+    '1 strand fingering + 2 strands lace / 2 strands of fingering',
+    '1100 (1150, 1250) (1350, 1500, 1575) (1700, 1800 1900) m /',
+    '1200 (1260, 1370) (1480, 1640, 1720) (1860, 1970, 2080) yds of each yarn.',
+    'Sample knitted with yarns:',
+    '250 (275, 300) (325, 350, 375) (400, 425, 450) g of Filcolana Arwetta (80% wool, 20% nylon - 210 m / 230',
+    'yds / 50 g) in color 101 together with',
+  ]
+  it('sous « Sizes » : les rubriques fil rangent leurs lignes dans Fil, le Matériel garde les accessoires', () => {
+    const blocs = blocsMateriel(reference([...lignesMesures, ...lignesFil]))
+    const fil = texteDe(blocs, /fil|yarn/i)
+    const materiel = texteDe(blocs, /mat[ée]riel|materials/i)
+    expect(fil).toContain('Filcolana Arwetta')
+    expect(fil).toContain('fingering weight yarn')
+    expect(materiel).toContain('16 stitch markers')
+    expect(materiel).toContain('tapestry needle')
+    expect(materiel).not.toContain('Filcolana')
+    expect(materiel).not.toContain('fingering weight yarn')
+  })
+
+  it('« You’ll need: » sans « approx » ouvre une liste de matériel, pas le bloc fil', () => {
+    const blocs = blocsMateriel(reference([
+      ...lignesMesures,
+      'You\'ll need: 4 mm circular needles, stitch markers, tapestry needle',
+      'Hold the yarn in front: slip 1 stitch purlwise.',
+    ]))
+    expect(texteDe(blocs, /fil|yarn/i)).toBe('')
+  })
+
+  // Garde du bloc fil ouvert sous « Sizes » : une rangée de mesures non étiquetée par « : »
+  // qui suit un « Yarn: » vide ne doit pas être avalée par Fil.
+  it.each([
+    'Bust 90 (100, 110) (120, 130, 140) (150, 160, 170)',
+    'Bust 90 100 110 120 130 140 150 160 170',
+  ])('« Yarn: » vide puis « %s » sous Sizes : la rangée reste dans le tableau', (rangee) => {
+    const ref = reference([...lignesMesures, 'Yarn:', rangee])
+    expect(texteDe(blocsMateriel(ref), /fil|yarn/i)).not.toContain('Bust 90')
+    expect(rowsOf(ref).find((r) => r.label === 'Bust')?.values).toHaveLength(9)
+  })
+
+  it.each([
+    'Colour A: 2 (2, 3) (3, 4, 4) (5, 5, 6) (6, 7, 7) skeins',
+    'Filcolana Arwetta 250 (275, 300) (325, 350, 375) (400, 425, 450) g',
+  ])('« Yarn: » vide puis « %s » : la ligne de fil reste dans Fil', (ligne) => {
+    const ref = reference([...lignesMesures, 'Yarn:', ligne])
+    expect(texteDe(blocsMateriel(ref), /fil|yarn/i)).toContain(ligne.slice(0, 12))
+    expect(rowsOf(ref).map((r) => r.label)).not.toContain(ligne.slice(0, 8))
+  })
+
+  // Contrepartie : une mesure à libellé connu placée APRÈS « Needles: » dans la section
+  // Tailles reste une rangée du tableau (l'étiquette rompt le bloc needles).
+  it('une mesure étiquetée après « Needles: » reste dans le tableau', () => {
+    const ref = reference([
+      ...lignesMesures,
+      'Needles:',
+      '4.5 mm / US 7: circular needles 40-60 cm / 16-24”.',
+      'Chest circumference: 80 (90, 100) (110, 120, 130) (140, 150, 160) cm',
+    ])
+    expect(rowsOf(ref).find((r) => r.label === 'Chest circumference')?.values).toEqual(
+      ['80', '90', '100', '110', '120', '130', '140', '150', '160'])
+  })
+
+  // Corpus : la ligne de tailles qui ouvre la section Tailles répète `sizes:` ; consommée
+  // seulement si ses marqueurs sont exactement les libellés du patron.
+  it('la ligne de tailles identique aux libellés du patron est consommée, une autre reste', () => {
+    const entete = sec('Sizes', 'mesures', ['XS (S, M) (L, XL, 2XL) (3XL, 4XL, 5XL)', ...lignesMesures])
+    extractReference([entete], { n: 9, sizeLabels: TAILLES9 })
+    expect(entete.lines[0].consumed).toBe(true)
+    const autre = sec('Sizes', 'mesures', ['XS (S, M) (L, XL)', ...lignesMesures])
+    extractReference([autre], { n: 9, sizeLabels: TAILLES9 })
+    expect(autre.lines[0].consumed).toBeFalsy()
+  })
+
+  // Corpus (10/12), reste du lot Croissant : la ligne de tailles seule (« S/M (L/XL) », « S (M, L, XL, XXL) »)
+  // sous un titre Tailles, sans rien derrière (ash-knit-wrist-warmers, tipsy-cowl, olga-shirt), ne doit
+  // pas rester en paragraphe orphelin ; suivie de données (Poncho Kristen : tableau de pelotes) elle reste.
+  it('une ligne de tailles seule en fin de section est consommée, suivie de données ou d\u2019une taille inconnue elle reste', () => {
+    const tipsy = sec('STORLEK', 'mesures', ['S/M (L/XL)'])
+    extractReference([tipsy], { n: 2, sizeLabels: ['S/M', 'L/XL'] })
+    expect(tipsy.lines[0].consumed).toBe(true)
+    // `sizes:` mal lu avec des libellés en trop : tous les marqueurs de la ligne y figurent, rien ne se perd
+    const olga = sec('Størrelse', 'mesures', ['S (M, L, XL, XXL)'])
+    extractReference([olga], { n: 7, sizeLabels: ['S', 'M', 'L', 'XL', 'XXL', 'M', 'l'] })
+    expect(olga.lines[0].consumed).toBe(true)
+    const poncho = sec('Pelotes', 'mesures', ['S/M L/XL', 'Aantal bollen in Kilie', '12 15 Mer noire 11061'])
+    extractReference([poncho], { n: 2, sizeLabels: ['S/M', 'L/XL'] })
+    expect(poncho.lines[0].consumed).toBeFalsy()
+    const autre = sec('STORLEK', 'mesures', ['S (M, XXL)'])
+    extractReference([autre], { n: 2, sizeLabels: ['S/M', 'L/XL'] })
+    expect(autre.lines[0].consumed).toBeFalsy()
+  })
+})

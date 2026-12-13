@@ -10,6 +10,20 @@
 // espagnole, même réserve que les traductions d'interface des 29/07 et 31/07.
 export const RELEASE_NOTES_ES = [
   {
+    version: '1.5.2',
+    notes: [
+      'Puedes elegir hasta 5 patrones PDF de una vez. Se analizan uno a uno, con un resumen archivo por archivo al final.',
+      'Se ha mejorado el motor de importación de PDF.',
+      'En el editor, un botón «Añadir un diagrama del PDF» recupera un diagrama que la importación no recogió.',
+      'En horizontal, el lector da al diagrama todo el ancho de la pantalla.',
+      'La pestaña Fotos añade hasta 20 fotos de una vez. Puedes recortar una foto después desde el visor, con posibilidad de deshacer.',
+      'Puedes guardar la insignia y las fotos de un proyecto en el teléfono, en {app}/Partage. Aparecen en la galería.',
+      'La técnica principal elegida en los Ajustes viene preseleccionada para un proyecto o patrón nuevo, en el memo de puntos y en la calculadora de agujas.',
+      'Se han añadido pictogramas de disponibilidad de las herramientas en la vista «Mis herramientas».',
+      'El dólar australiano se suma a la lista de monedas, y Australia lo propone por defecto. Los cuatro botones de exportación a hoja de cálculo quedan apilados.',
+    ],
+  },
+  {
     version: '1.5.1',
     notes: [
       'Las fotos de tu carpeta de copia de seguridad ya no aparecen en la galería del teléfono ni en Google Fotos. Para las que ya se veían, puede ser necesario reiniciar el teléfono antes de que desaparezcan de la galería.',

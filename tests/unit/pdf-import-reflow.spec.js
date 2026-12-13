@@ -2032,3 +2032,43 @@ describe('reflowLines — un rang coupé juste après « m. » (abréviation tri
     ])).toHaveLength(2)
   })
 })
+
+// Croissant Sweater (07/12) : trois phrases coupées par la colonne que le moteur laissait en deux éléments.
+describe('reflowLines — phrase coupée avant « rows 1-4 », « Rows flat » ou « / 230 yds »', () => {
+  const sizes = (s) => ({ text: s, y: 0, size: 9, bold: false })
+  const join = (a, b) => reflowLines([{ ...sizes(a), y: 700 }, { ...sizes(b), y: 685 }]).map((l) => l.text)
+  it('recolle « Yoke is » + « complete. »', () => {
+    expect(join('Rnds 7-12: Continue in the same manner: complete Chart B and D rows 7-8 once, and then rows 1-4 once. Yoke is', 'complete.')).toHaveLength(1)
+  })
+  it('recolle « German Short » + « Rows flat. » (Rows capitalisé, sans chiffre)', () => {
+    const out = join('on each side of the four raglan seams in the round, but first the neckline is shaped by working German Short', 'Rows flat.')
+    expect(out).toEqual(['on each side of the four raglan seams in the round, but first the neckline is shaped by working German Short Rows flat.'])
+  })
+  it('recolle « 210 m » + « / 230 yds / 25 g) in color 416. »', () => {
+    const out = join('125 (140, 150) (165, 175, 190) (200, 215, 225) g of Gepard Kid Seta (70% Super Kid Mohair, 30% silk - 210 m', '/ 230 yds / 25 g) in color 416.')
+    expect(out).toHaveLength(1)
+  })
+  it('garde-fou Amelia : « / 37½… » après une parenthèse FERMÉE reste une ligne à part', () => {
+    expect(join('/ 37½ (41¼, 45¼, 49¼)” – to be worn with 18 – 20 cm', '/ 7 – 8” ease')).toHaveLength(2)
+  })
+  it('recolle « and then » + « rows 1-4 once. Yoke is complete. » (rows en minuscule après une phrase non terminée)', () => {
+    const out = join('Rnds 7-20: Continue in the same manner: complete Chart B and D rows 7-8 once, then rows 1-8 once, and then', 'rows 1-4 once. Yoke is complete.')
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatch(/and then rows 1-4 once\. Yoke is complete\.$/)
+  })
+  it('garde-fou : « rows 1-4 » en minuscule après une phrase terminée par un point reste un élément à part', () => {
+    expect(join('Work the chart once.', 'rows 1-4: k all sts.')).toHaveLength(2)
+  })
+  it('garde-fou : « rows 1-4: » après une ligne sans ponctuation (titre sans deux-points) reste un élément à part', () => {
+    expect(join('Work the chart as follows with the large needles', 'rows 1-4: k all sts.')).toHaveLength(2)
+    expect(join('Body', 'rows 1-4 k all sts')).toHaveLength(2)
+  })
+  it('garde-fou : « German Short » suivi d\'un vrai « Rows 1-2: » ou « Row 1 (RS): » reste deux éléments', () => {
+    expect(join('Work the German Short', 'Rows 1-2: k all sts.')).toHaveLength(2)
+    expect(join('Work the German Short', 'Row 1 (RS): k all sts.')).toHaveLength(2)
+  })
+  it('garde-fou : « Rows » capitalisé suivi d\'un chiffre ou « Short » seul ne se recolle pas', () => {
+    expect(join('Work the chart in the round with the larger needles and then', 'Rows 1-4: k all sts.')).toHaveLength(2)
+    expect(join('Pattern note about Short', 'Stitches are worked flat.')).toHaveLength(2)
+  })
+})

@@ -676,8 +676,8 @@ function fmtDate(iso) {
 .mt { margin-top: var(--sp-3); }
 .mt2 { margin-top: var(--sp-2); }
 .small { font-size: 12.5px; }
-.exports { display: flex; gap: var(--sp-2); margin-top: var(--sp-1); }
-.exports .btn { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.exports { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-1); }
+.exports .btn { width: 100%; min-width: 0; }
 .muted { color: var(--ink-55); }
 .toggle { display: flex; gap: var(--sp-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 4px; }
 .toggle__opt { flex: 1; border: none; background: transparent; color: var(--ink-55); font-weight: 600; padding: 9px; border-radius: var(--r-pill); }

@@ -79,7 +79,9 @@ test('parcours complet : ajout, kit, filtre par taille, duplication, corbeille',
   await expect(page.locator('.tlist .trow')).toHaveCount(1)
   // Ligne 1 : la marque, puis la taille ; ligne 2 : type, longueur, matière, puis l'état.
   await expect(page.locator('.tlist .trow').first().locator('.trow__title')).toHaveText('ChiaoGoo · 4 mm · US 6')
-  await expect(page.locator('.tlist .trow').first().locator('.trow__sub')).toHaveText('circ. 80 cm · bambou · disponible')
+  // État « disponible » : un pictogramme nommé, sans mot ni « · » (décision du 18/11).
+  await expect(page.locator('.tlist .trow').first().locator('.trow__sub')).toHaveText('circ. 80 cm · bambou')
+  await expect(page.locator('.tlist .trow').first().getByRole('img', { name: 'disponible' })).toBeVisible()
 
   // 3. Un kit KnitPro Zing : 3,5 / 4 / 5 mm et câbles 60 / 80 cm.
   await addKit(page)
@@ -222,11 +224,15 @@ test('lier une circulaire à un projet en cours, « en cours » dans Mes outils,
   await expect(tile.locator('.trow')).toHaveCount(1)
   await expect(tile.locator('.trow')).toContainText('ChiaoGoo')
 
-  // « Mes outils » : la circulaire porte « en cours : » et le nom du projet, le crochet « disponible ».
+  // « Mes outils » : la circulaire porte le pictogramme « en cours » et le nom du projet, le crochet
+  // le pictogramme « disponible » seul (décision du 18/11).
   await page.goto('/tools')
   const circRow = page.locator('.tlist .trow').filter({ hasText: 'ChiaoGoo' })
-  await expect(circRow.locator('.trow__status')).toHaveText('en cours : Bonnet rayé')
-  await expect(page.locator('.tlist .trow').filter({ hasText: 'crochet' }).locator('.trow__status')).toHaveText('disponible')
+  await expect(circRow.locator('.trow__status')).toHaveText('Bonnet rayé')
+  await expect(circRow.locator('.trow__status').getByRole('img', { name: 'en cours' })).toBeVisible()
+  const hookStatus = page.locator('.tlist .trow').filter({ hasText: 'crochet' }).locator('.trow__status')
+  await expect(hookStatus).toHaveText('')
+  await expect(hookStatus.getByRole('img', { name: 'disponible' })).toBeVisible()
 
   // Fiche de la circulaire : le projet, qui ouvre sa fiche.
   await circRow.click()
@@ -282,11 +288,16 @@ test('prendre 4 mm et le câble 80 cm d’un kit pour un projet en cours', async
 
   await page.goto('/tools')
   const kitRow = page.locator('.tlist .trow').filter({ hasText: 'KnitPro Zing' })
-  await expect(kitRow.locator('.trow__status')).toHaveText('en cours : 4 mm (Bonnet rayé)')
+  // Une taille prise sur trois : demi-rond « en partie pris », la taille prise écrite à côté.
+  await expect(kitRow.locator('.trow__status')).toHaveText('4 mm (Bonnet rayé)')
+  await expect(kitRow.locator('.trow__status').getByRole('img', { name: 'en partie pris' })).toBeVisible()
   await expect(kitRow).not.toContainText('80')
 
   await kitRow.click()
   await page.waitForURL(/\/tools\/\d+$/)
+  // Fiche : le pictogramme puis l'état en entier.
+  await expect(page.locator('[data-test="tool-state"]')).toHaveText('En cours : 4 mm (Bonnet rayé)')
+  await expect(page.locator('[data-test="tool-state"]')).toHaveAttribute('data-state', 'partial')
   await expect(page.locator('[data-test="kit-size"]').nth(1)).toHaveText(/^4 mm .*\(Bonnet rayé\)$/)
   await expect(page.locator('[data-test="kit-cable"]').nth(1)).toHaveText('80 cm, 1 pris (Bonnet rayé)')
   await expect(page.locator('[data-test="tool-project"]')).toHaveText('Bonnet rayé')
@@ -317,7 +328,7 @@ test('prendre 4 mm et le câble 80 cm L d’un kit qui a aussi un 80 cm S', asyn
 
   await page.goto('/tools')
   const kitRow = page.locator('.tlist .trow').filter({ hasText: 'KnitPro Zing' })
-  await expect(kitRow.locator('.trow__status')).toHaveText('en cours : 4 mm (Bonnet rayé)')
+  await expect(kitRow.locator('.trow__status')).toHaveText('4 mm (Bonnet rayé)')
   await expect(kitRow).not.toContainText('80')
   await kitRow.click()
   await page.waitForURL(/\/tools\/\d+$/)
@@ -353,8 +364,10 @@ test.describe('ligne d’outil à 360 px', () => {
 
     await page.goto('/tools')
     const row = page.locator('.tlist .trow').first()
-    await expect(row.locator('.trow__status')).toHaveText(`en cours : ${project}`)
+    await expect(row.locator('.trow__status')).toHaveText(project)
     const m = await row.evaluate((el) => {
+      const text = el.querySelector('.trow__status-text')
+      const icon = el.querySelector('.trow__status svg')
       const box = (sel) => el.querySelector(sel).getBoundingClientRect()
       const body = el.querySelector('.trow__body')
       const sub = el.querySelector('.trow__sub')
@@ -367,9 +380,14 @@ test.describe('ligne d’outil à 360 px', () => {
         subHeight: [box('.trow__sub').height, lineHeight('.trow__sub')],
         statusInRow: box('.trow__status').right <= box('.trow__body').right + 0.5,
         statusWidth: box('.trow__status').width,
+        // Pictogramme (18/11) : il garde ses 16 px ; c'est le nom du projet qui est coupé.
+        iconWidth: icon.getBoundingClientRect().width,
+        nameCut: text.scrollWidth > text.clientWidth && getComputedStyle(text).textOverflow === 'ellipsis',
         page: [document.documentElement.scrollWidth, window.innerWidth],
       }
     })
+    expect(m.iconWidth).toBe(16)
+    expect(m.nameCut).toBe(true)
     expect(m.body[0]).toBeLessThanOrEqual(m.body[1])
     expect(m.sub[0]).toBeLessThanOrEqual(m.sub[1])
     // Une seule ligne de texte chacune : la hauteur ne dépasse pas une hauteur de ligne et demie.

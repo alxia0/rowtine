@@ -4,7 +4,7 @@
 // Pages choisies : cf. page-subset.js.
 import { extractPages, extractDocMetaTitle, renderPdfPageToDataUrl, extractImagesWithPos, extractVectorRegions, readFileAsDataUrl } from '@/utils/pdf'
 import { buildReaderFromPages } from './assemble'
-import { associateImages } from './associate'
+import { associateImages, placesZoneImage } from './associate'
 import { coverCropBox } from './cover-crop'
 import { normalizePageSelection, toSubsetPages, toRealPages } from './page-subset'
 import { promoteGridSections } from './promote-grids'
@@ -78,14 +78,19 @@ function rejectedResult(rejected) {
 }
 
 export async function parsePdfLocally(file, { onProgress, pages: wanted } = {}) {
-  // Import d'une partie du PDF (spec 2026-10-04) : numéros du PDF complet. Vide = tout le PDF,
-  // et alors AUCUN argument de plus ne part vers l'extraction (comportement d'avant inchangé).
+  // Import d'une partie du PDF (spec 2026-10-04) : numéros du PDF complet. Vide = tout le PDF :
+  // aucun `pageNumbers` ne part alors vers l'extraction, qui lit toutes les pages. Le tableau
+  // `symbolZones` (ci-dessous) part, lui, dans tous les cas.
   const pageNumbers = normalizePageSelection(wanted)
   const subset = pageNumbers.length ? { pageNumbers } : null
   onProgress?.({ phase: 'extract', page: 0, total: 0 })
+  // Zones de police de symboles (diagrammes écrits en texte) : extractPages les relève et retire
+  // leurs glyphes des lignes ; elles repartent plus bas comme régions à rasteriser. Numéros de page
+  // RÉELS du PDF, comme les filtres de extractVectorRegions (la réduction 1..k se fait sur le résultat).
+  const symbolZones = []
   let pages
   try {
-    pages = await extractPages(file, (page, total) => onProgress?.({ phase: 'extract', page, total }), ...(subset ? [subset] : []))
+    pages = await extractPages(file, (page, total) => onProgress?.({ phase: 'extract', page, total }), { ...(subset || {}), symbolZones })
   } catch {
     // Repli : extraction impossible (worker indispo…) → patron au nom du
     // fichier, reader vide mais valide, confiance basse. Le PDF est quand même
@@ -114,7 +119,18 @@ export async function parsePdfLocally(file, { onProgress, pages: wanted } = {}) 
   } catch {
     docMetaTitle = ''
   }
-  const out = buildReaderFromPages(pages, { fileName: file?.name || '', docMetaTitle })
+  // Zones de police de symboles en numéros 1..k (document réduit) : chacune devient une section de
+  // diagramme, où son image sera rangée (Creamohne p5 à p7). Assemblage refait plus bas sans les
+  // zones qui ne donnent aucune image (cf. `imagedZones`). Chaque assemblage reçoit des lignes
+  // neuves : il pose `consumed` sur certaines (auteur, glossaire), un second assemblage ne doit
+  // pas hériter de ces marques, et les pages lues servent encore aux images plus bas.
+  const build = (zones) => buildReaderFromPages(pages.map((page) => page.map((l) => ({ ...l }))), {
+    fileName: file?.name || '',
+    docMetaTitle,
+    symbolZones: zones,
+  })
+  const subsetZones = toSubsetPages(symbolZones, pageNumbers)
+  let { symbolZoneSections, ...out } = build(subsetZones)
 
   onProgress?.({ phase: 'images', page: 0, total: 0 })
   // Rétention du PDF (best-effort, comme les images de page).
@@ -138,9 +154,23 @@ export async function parsePdfLocally(file, { onProgress, pages: wanted } = {}) 
       page: im.page, x0: im.x, y0: im.y - im.h * 72 / 96, x1: im.x + im.w * 72 / 96, y1: im.y,
     }))
     const res = await extractVectorRegions(file, (page, total) =>
-      onProgress?.({ phase: 'images', page, total }), { rasterBoxes, ...(subset || {}) })
+      onProgress?.({ phase: 'images', page, total }), { rasterBoxes, extraRegions: symbolZones, ...(subset || {}) })
     vecRegions = Array.isArray(res) ? res : []
   } catch { vecRegions = [] }
+
+  // Texte et images doivent s'accorder (Knits-to-Wear p63 à p66) : mergeExtraRegions écarte une zone
+  // couverte par un regroupement de tracés gardé, et un rendu peut échouer. Une zone sans image
+  // `symbolFont` ne donne pas de section : l'assemblage est refait sans elle, sortie identique à
+  // celle d'avant les sections de zone (titres et placement). Rare : sinon, un seul assemblage.
+  // « Image » = image que la pré-passe de associateImages rangera vraiment (placesZoneImage,
+  // même prédicat), en numéros 1..k comme les zones.
+  const imagedPages = new Set(toSubsetPages(vecRegions, pageNumbers).filter(placesZoneImage).map((r) => r.page))
+  const imagedZones = subsetZones.filter((z) => imagedPages.has(z.page))
+  if (imagedZones.length !== subsetZones.length) {
+    const pdf = out.pattern.pdf
+    ;({ symbolZoneSections, ...out } = build(imagedZones))
+    out.pattern.pdf = pdf
+  }
 
   // Le cœur pur indexe les pages par position : on lui présente le document réduit 1..k.
   imagesWithPos = toSubsetPages(imagesWithPos, pageNumbers)
@@ -183,10 +213,11 @@ export async function parsePdfLocally(file, { onProgress, pages: wanted } = {}) 
   const { sections, gallery } = associateImages(out.reader.sections, orderedImages, pages, {
     coverShown: !coverBox && out.pattern.photos.length > 0 && pages.length > 1,
     coverBox,
+    symbolZoneSections,
   })
   out.reader.sections = sections
   out.pattern.gallery = toRealPages(gallery, pageNumbers)
-  out.reader = promoteGridSections(out.reader, gridRegions, pages)
+  out.reader = promoteGridSections(out.reader, gridRegions, pages, { symbolZoneSections })
 
   // Option B : diagramme page-entière SEULEMENT en repli (aucune région vectorielle ni image-grille détectée).
   if (vecRegions.length === 0 && imageGrids.length === 0) {

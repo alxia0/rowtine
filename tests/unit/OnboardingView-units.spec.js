@@ -59,6 +59,14 @@ describe('OnboardingView — unités et devise', () => {
     expect(w.find('[data-test="onb-currency"]').element.value).toBe('GBP')
   })
 
+  it('pré-sélectionne le dollar australien, libellé « AUD ($) », sur un appareil australien', async () => {
+    const w = await mountOnboarding('en-AU')
+    expect(w.find('[data-test="onb-units-metric"]').classes()).toContain('toggle__opt--on')
+    const select = w.find('[data-test="onb-currency"]')
+    expect(select.element.value).toBe('AUD')
+    expect(select.findAll('option').map((o) => o.text())).toContain('AUD ($)')
+  })
+
   it('la pré-sélection reste modifiable, et le choix est persisté', async () => {
     const w = await mountOnboarding('en-US')
     await w.find('[data-test="onb-units-metric"]').trigger('click')

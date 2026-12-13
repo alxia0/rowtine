@@ -19,6 +19,8 @@ import BadgePhotoPicker from '@/components/BadgePhotoPicker.vue'
 import { COLOR_PALETTE } from '@/constants/swatch'
 import { resolveCover } from '@/utils/project-cover'
 import { shareImageDataUrl } from '@/utils/share-badge'
+import { usePartageSave } from '@/composables/usePartageSave'
+import { partageBadgeName } from '@/backup/partage'
 import { debounce } from '@/utils/debounce'
 import { clamp } from '@/utils/badge-calendar'
 import { isProjectVegan } from '@/utils/yarn-usage'
@@ -1042,10 +1044,27 @@ watch(zoomScale, () => {
 // qui remplace l'entrée précédente au lieu d'empiler) → partage OS de l'image pleine
 // définition renvoyée par `generate()` (la galerie garde la version plafonnée).
 async function confirmShare() {
+  if (sharing.value) return
   sharing.value = true
   try {
     const url = await generate()
     if (url) await shareImageDataUrl(url, { title: props.project.name, filename: `badge-${props.project.id}.jpg` })
+  } finally {
+    sharing.value = false
+  }
+}
+
+// « Enregistrer sur le téléphone » (intent du 29/11) : même génération que le partage (le badge
+// rejoint aussi les photos du projet, même historique de couleurs), puis la même image pleine
+// définition part dans `Partage/` du dossier de sauvegarde, visible dans la galerie. Le partage
+// direct reste à côté. `sharing` couvre les deux gestes : jamais deux générations à la fois.
+const partage = usePartageSave()
+async function saveBadgeToPhone() {
+  if (sharing.value) return
+  sharing.value = true
+  try {
+    const url = await generate()
+    if (url) await partage.save([{ name: partageBadgeName(props.project.name, url), dataUrl: url }], { kind: 'badge' })
   } finally {
     sharing.value = false
   }
@@ -1100,6 +1119,16 @@ async function confirmShare() {
       @click="confirmShare"
     >
       {{ t('project.stats.badge.share') }}
+    </button>
+    <button
+      type="button"
+      class="bdg__save-btn"
+      data-test="badge-save-to-phone"
+      :disabled="sharing"
+      @click="saveBadgeToPhone"
+    >
+      <AppIcon name="import" :size="18" />
+      <span>{{ t('partage.saveToPhone') }}</span>
     </button>
 
     <p v-if="resultUrl" class="bdg__saved-banner" data-test="badge-saved-banner">
@@ -1394,6 +1423,30 @@ async function confirmShare() {
 .bdg__share-btn:disabled {
   opacity: 0.6;
 }
+/* « Enregistrer sur le téléphone » : sous « Partager », aligné à droite. Pas sur la même ligne :
+   à 360 px, la croix, ce libellé (le plus long en allemand) et « Partager » ne tiennent pas
+   côte à côte. Même matière que « Partager », en plus discret (fond de surface). */
+.bdg__save-btn {
+  position: absolute;
+  top: calc(max(var(--sp-3), var(--sa-top)) + 52px);
+  right: max(var(--sp-3), var(--sa-right));
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  max-width: calc(100% - 2 * var(--sp-3));
+  padding: 10px var(--sp-4);
+  border: none;
+  border-radius: var(--r-pill);
+  background: #fff;
+  color: var(--brand);
+  font-weight: 600;
+  box-shadow: var(--e-2);
+}
+.bdg__save-btn:disabled {
+  opacity: 0.6;
+}
 /* `position: sticky` dans `.bdg__drawer-body` (seul `overflow-y: auto` du tiroir, cf. son
    propre commentaire) : reste collé en haut pendant qu'on fait défiler le contenu de l'onglet
    en dessous (chips de stats, palette, langues…), au lieu de défiler lui-même hors de vue —
@@ -1615,7 +1668,9 @@ async function confirmShare() {
 }
 .bdg__saved-banner {
   position: absolute;
-  top: max(64px, calc(var(--sa-top) + 56px));
+  /* Sous les deux boutons de droite (« Partager », puis « Enregistrer sur le téléphone ») et
+     sous la barre de messages du composeur (SnackBar embedded), qui s'affiche au même moment. */
+  top: max(176px, calc(var(--sa-top) + 168px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 2;

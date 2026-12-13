@@ -27,6 +27,10 @@ vi.mock('@/utils/photo', () => ({ pickImage: vi.fn() }))
 // `shareImageDataUrl` : plugin natif Capacitor Share/Filesystem, hors de portée ici — on
 // vérifie seulement qu'il est APPELÉ avec la bonne image, pas son comportement natif réel.
 vi.mock('@/utils/share-badge', () => ({ shareImageDataUrl: vi.fn().mockResolvedValue(true) }))
+// « Enregistrer sur le téléphone » (lot 1.5.2) : l'écriture dans Partage/ est couverte par
+// partage.spec.js ; ici, on vérifie seulement QUELLE image part et sous quel nom.
+const saveToPartageMock = vi.hoisted(() => vi.fn())
+vi.mock('@/backup/backup-service', () => ({ saveToPartage: (...a) => saveToPartageMock(...a) }))
 
 const src = () => readFileSync(resolve(process.cwd(), 'src/components/BadgeComposer.vue'), 'utf8')
 const styleCss = () => {
@@ -386,6 +390,23 @@ describe('BadgeComposer', () => {
   // Retour direct (16/09) : le badge doit rester modifiable après une première génération.
   // Une re-génération dans la MÊME ouverture de la feuille REMPLACE l'entrée précédente
   // (pas de doublon), le bouton Partager reste donc toujours actif.
+  it('« Enregistrer sur le téléphone » : génère le badge et envoie l’image pleine définition dans Partage/, le partage reste', async () => {
+    stubCanvas()
+    saveToPartageMock.mockReset()
+    saveToPartageMock.mockResolvedValue({ ok: true, written: 1 })
+    const { wrapper, projectsStore } = mountComposer({ id: 21, name: 'Pull Torsadé', photos: [] })
+    projectsStore.update = vi.fn().mockResolvedValue(undefined)
+    expect(wrapper.find('[data-test="badge-share"]').exists()).toBe(true)
+    const save = wrapper.find('[data-test="badge-save-to-phone"]')
+    expect(save.text()).toBe('Enregistrer sur le téléphone')
+    await save.trigger('click')
+    await flushPromises()
+    expect(projectsStore.update).toHaveBeenCalledTimes(1)
+    expect(saveToPartageMock).toHaveBeenCalledTimes(1)
+    expect(saveToPartageMock.mock.calls[0][0]).toEqual([{ name: 'badge-pull-torsade.jpg', dataUrl: 'data:image/jpeg;base64,BADGE' }])
+    expect(useSnackbarStore().message).toBe('Badge enregistré dans Rowtine/Partage')
+  })
+
   it('reste modifiable après génération : une re-génération remplace, n’ajoute pas de doublon', async () => {
     stubCanvas()
     const { wrapper, projectsStore } = mountComposer({ id: 9, name: 'X', photos: [] })

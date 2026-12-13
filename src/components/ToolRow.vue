@@ -6,8 +6,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '@/components/AppIcon.vue'
-import { TOOL_TYPES } from '@/constants/tools'
-import { toolSizeText, cableLabel, cents } from '@/utils/tool-list'
+import { TOOL_TYPES, TOOL_STATE_ICONS } from '@/constants/tools'
+import { toolSizeText, cableLabel } from '@/utils/tool-list'
+import { toolState } from '@/utils/tool-links'
 import { formatDecimalText } from '@/utils/decimal'
 
 const props = defineProps({
@@ -66,26 +67,31 @@ const details = computed(() => {
   return [typePart, material, count].filter(Boolean).join(' · ')
 })
 
-// Toujours un état. L'état réel prime : une aiguille prêtée reste « prêtée », même liée à un
-// projet en cours. Libellés en minuscules (`statusesInline`) : ils suivent un « · » en milieu de ligne.
+// Toujours un état, calculé par `toolState` (même règle que la fiche détail). Depuis le 18/11,
+// un pictogramme le dit (TOOL_STATE_ICONS) : seul pour libre, prêté, à remplacer ; suivi du nom
+// du projet ou des tailles prises pour un outil pris ou un kit en partie pris. Perdu et abîmé
+// gardent leur mot. Le pictogramme porte le texte d'état existant comme nom accessible
+// (`statusesInline`, `inUse`) ; jamais le nom du projet, déjà écrit à côté.
 // Un kit range ses tailles prises après un éventuel lien ancien au kit entier (projet sans
 // taille) ; rangé sous une taille (ou ligne d'une prise), il ne dit que celle-là.
-const takenParts = computed(() => {
-  const only = props.pick?.sizeMm ?? props.sizeMm
-  return props.kitTaken
-    .filter((s) => only == null || cents(s.sizeMm) === cents(only))
-    .map((s) => {
-      const size = t('tools.sizeMm', { mm: num(s.sizeMm) })
-      return s.projectName ? t('tools.kitTakenSize', { size, name: s.projectName }) : size
-    })
+const state = computed(() => toolState(props.tool, { inUseBy: props.inUseBy, kitTaken: props.kitTaken, onlyMm: props.pick?.sizeMm ?? props.sizeMm }))
+const stateIcon = computed(() => TOOL_STATE_ICONS[state.value.kind] || null)
+const stateLabel = computed(() => {
+  const k = state.value.kind
+  if (k === 'taken') return t('tools.inUse')
+  if (k === 'partial') return t('tools.inUsePartly')
+  return t(`tools.statusesInline.${k}`)
 })
-const status = computed(() => {
-  const s = props.tool.status
-  if (s && s !== 'available') return t(`tools.statusesInline.${s}`)
-  const parts = [props.inUseBy, ...takenParts.value].filter(Boolean)
-  if (parts.length) return t('tools.inUseBy', { name: parts.join(', ') })
-  if (props.inUseBy != null) return t('tools.inUse')
-  return t('tools.statusesInline.available')
+// Texte écrit à côté du pictogramme (ou seul, sans pictogramme).
+const statusText = computed(() => {
+  const { kind, inUseBy, taken } = state.value
+  if (!stateIcon.value) return stateLabel.value
+  if (kind !== 'taken' && kind !== 'partial') return ''
+  const sizes = taken.map((s) => {
+    const size = t('tools.sizeMm', { mm: num(s.sizeMm) })
+    return s.projectName ? t('tools.kitTakenSize', { size, name: s.projectName }) : size
+  })
+  return [inUseBy, ...sizes].filter(Boolean).join(', ')
 })
 const isButton = computed(() => props.as === 'button')
 function onClick() {
@@ -100,7 +106,7 @@ function onClick() {
       <span class="trow__title">{{ title }}</span>
       <!-- Le résumé cède la place ; l'état garde la sienne (voir .trow__status). -->
       <span class="trow__sub">
-        <span v-if="details" class="trow__meta">{{ details }}</span><span v-if="details" class="trow__sep">{{ ' · ' }}</span><span class="trow__status">{{ status }}</span>
+        <span v-if="details" class="trow__meta">{{ details }}</span><span v-if="details && !stateIcon" class="trow__sep">{{ ' · ' }}</span><span class="trow__status" :class="{ 'trow__status--icon': stateIcon, 'trow__status--after': details && stateIcon }" :data-state="state.kind"><AppIcon v-if="stateIcon" class="trow__state" :class="`trow__state--${stateIcon.tone}`" :name="stateIcon.icon" :size="16" :label="stateLabel" /><span v-if="statusText" class="trow__status-text">{{ statusText }}</span></span>
       </span>
     </span>
   </component>
@@ -121,4 +127,14 @@ function onClick() {
 /* L'état ne rétrécit pas : c'est le résumé qui cède. Un nom de projet très long s'arrête à 60 %
    de la ligne, coupé à son tour par une ellipse. */
 .trow__status { flex: 0 0 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+/* Pictogramme d'état (18/11) : l'icône ne rétrécit jamais, le texte qui la suit (projet, tailles
+   prises) porte l'ellipse. Pas de « · » devant : l'icône sépare déjà du résumé. */
+.trow__status--icon { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.trow__status--after { margin-left: var(--sp-2); }
+.trow__status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Couleur doublant la forme, par les jetons sémantiques (clair et sombre). */
+.trow__state--success { color: var(--success); }
+.trow__state--danger { color: var(--danger); }
+.trow__state--warning { color: var(--warning); }
+.trow__state--neutral { color: var(--ink-55); }
 </style>

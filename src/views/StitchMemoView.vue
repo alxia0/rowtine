@@ -3,14 +3,17 @@
 // Rien n'est stocké ; seul l'état d'affichage (technique, recherche, fiches dépliées) vit ici.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useSettingsStore } from '@/stores/settings'
 import AppHeader from '@/components/AppHeader.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { CRAFTS } from '@/content/stitch-memo/catalog'
 import { stitchesByGroup, matchesQuery, usUkTerms } from '@/content/stitch-memo'
 
 const { t, locale } = useI18n()
+const settings = useSettingsStore()
 
-const tab = ref('knitting')
+// Onglet d'ouverture = technique principale des Réglages (lue une fois, modifiable à la main).
+const tab = ref(settings.defaultTechnique)
 const query = ref('')
 const open = ref(new Set())
 

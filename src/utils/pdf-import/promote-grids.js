@@ -29,9 +29,10 @@ function gridSection(id, title, img) {
 
 // Insère une section-diagramme par région `kind:'grid'`, en ordre de lecture (page, y),
 // après la section géométriquement active à la position de la grille (repli : fin du patron
-// si indéterminable). Ids uniques dédupliqués. Renvoie un NOUVEAU reader (sections d'origine
+// si indéterminable). Ids uniques dédupliqués. `symbolZoneSections` (cf. associate.js) : les titres
+// d'une section de zone de police de symboles la situent sur sa page. Renvoie un NOUVEAU reader (sections d'origine
 // intactes, référence conservée s'il n'y a aucune grille).
-export function promoteGridSections(reader, gridRegions, pages) {
+export function promoteGridSections(reader, gridRegions, pages, { symbolZoneSections = [] } = {}) {
   const secs = Array.isArray(reader?.sections) ? reader.sections : []
   const grids = (Array.isArray(gridRegions) ? gridRegions : []).filter(
     (r) => r && r.kind === 'grid' && r.src,
@@ -42,7 +43,7 @@ export function promoteGridSections(reader, gridRegions, pages) {
   const ordered = [...grids].sort((a, b) => (a.page || 0) - (b.page || 0) || (b.y ?? 0) - (a.y ?? 0))
 
   const used = new Set(secs.map((s) => s && s.id).filter(Boolean))
-  const titleEvents = buildTitleEvents(secs, Array.isArray(pages) ? pages : [])
+  const titleEvents = buildTitleEvents(secs, Array.isArray(pages) ? pages : [], symbolZoneSections)
 
   const inserts = ordered.map((r, i) => {
     const title = `Diagramme ${i + 1}`

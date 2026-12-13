@@ -16,6 +16,7 @@ import { MAX_COPIES } from '@/utils/section-copies.js'
 import { ICONS } from '@/utils/icons'
 import { reservedKey, REF_TAG_TO_KEY, isTableSep, splitCells, isPipeLine } from '@/utils/pattern-md/refblocks.js'
 import { kindToFr } from '@/utils/pattern-md/dialect.js'
+import { boldTitleOf } from '@/utils/note-title.js'
 import { recheckCaretMargin } from '@/utils/keyboard-avoidance.js'
 import { trapTabFocus } from '@/composables/useFocusTrap'
 import fr from '@/i18n/fr.json'
@@ -1264,6 +1265,16 @@ function addLineMaskDecorations(builder, line, imageMap, view, labels, imageActi
   if (type === 'note') {
     const r = noteMaskRange(line)
     if (r) builder.push(Decoration.replace({}).range(r.from, r.to))
+    // Titre sauvé par l'import (`> **Chart-E**`, Creamohne p5 à p7) : astérisques masqués,
+    // texte en gras. Le document, lui, garde les astérisques.
+    const body = line.text.slice(r ? r.to - line.from : 0)
+    if (boldTitleOf(body)) {
+      const start = line.from + (r ? r.to - line.from : 0) + (body.length - body.trimStart().length)
+      const end = line.to - (body.length - body.trimEnd().length)
+      builder.push(Decoration.replace({}).range(start, start + 2))
+      if (end - 2 > start + 2) builder.push(Decoration.mark({ class: 'md-note-title' }).range(start + 2, end - 2))
+      builder.push(Decoration.replace({}).range(end - 2, end))
+    }
     return
   }
   if (type === 'image') {

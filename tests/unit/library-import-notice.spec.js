@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Le rappel de prévention d'import (fichiers multi-patrons / livres / >2 colonnes non
-// reconnus) a d'abord vécu en petit sous le bouton « Importer un patron PDF » de la
+// reconnus) a d'abord vécu en petit sous le bouton « Importer un ou plusieurs patrons PDF » de la
 // feuille d'ajout. Il a été retiré le 17/08 : le cas réel est
 // maintenant couvert au bon moment par le bloc « Import risqué » de l'écran d'import
 // (LocalPdfImportView.vue), qui dit la même chose quand ça arrive vraiment, pas en
@@ -21,7 +21,7 @@ const router = createTestRouter([
 describe("LibraryView — la feuille d’ajout n’affiche plus le rappel de prévention", () => {
   beforeEach(() => setActivePinia(createPinia()))
 
-  it("la feuille d’ajout n’affiche plus le rappel sous « Importer un patron PDF »", async () => {
+  it("la feuille d’ajout n’affiche plus le rappel sous « Importer un ou plusieurs patrons PDF »", async () => {
     const w = mount(LibraryView, {
       global: {
         plugins: [createPinia(), i18n, router],

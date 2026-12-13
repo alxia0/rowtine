@@ -78,12 +78,13 @@ describe('ToolParkingDialog', () => {
     expect(boxes[2].element.checked).toBe(false)
     expect(boxes[2].element.disabled).toBe(true)
     expect(boxes[0].element.disabled).toBe(false)
-    // Un seul libellé : « en cours : … » de ToolRow, sans second « pris par ».
-    const taken = w.findAll('.tpd__row')[2].text()
-    expect(taken).toContain(tk('tools.inUseBy', { name: 'Bonnet, Pull' }))
-    expect(taken.match(/Bonnet/g)).toHaveLength(1)
+    // Un seul libellé : l'état de ToolRow (pictogramme « pris » puis les noms), sans second « pris par ».
+    const takenRow = w.findAll('.tpd__row')[2]
+    expect(takenRow.get('.trow__status').text()).toBe('Bonnet, Pull')
+    expect(takenRow.get('.trow__status').attributes('data-state')).toBe('taken')
+    expect(takenRow.text().match(/Bonnet/g)).toHaveLength(1)
     expect(w.findAll('.tpd__taken')).toHaveLength(0)
-    expect(w.findAll('.tpd__row')[0].text()).not.toContain(tk('tools.inUseBy', { name: '' }).split(':')[0])
+    expect(w.findAll('.tpd__row')[0].get('.trow__status').attributes('data-state')).toBe('available')
   })
 
   it('reprise : « Reprendre » émet les clés cochées, décocher une case l’exclut', async () => {

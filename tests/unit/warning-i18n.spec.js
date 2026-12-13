@@ -344,3 +344,31 @@ describe('rendu réel vue-i18n (toutes les phrases du catalogue, pas juste leurs
     }
   })
 })
+
+// Croissant Sweater (09/12/2026) : import.workInReference, un bloc de référence qui contient des
+// instructions. Rendu RÉEL (vue-i18n) dans les 4 langues, valeurs fournies présentes.
+describe('import.workInReference : phrase réelle dans les 4 langues', () => {
+  for (const [name, dict] of [['fr', fr], ['en', en], ['de', de], ['es', es]]) {
+    it(`${name} : phrase non vide, distincte du code, avec le bloc et le nombre`, () => {
+      const i18n = createI18n({ legacy: false, locale: name, messages: { [name]: dict } })
+      const txt = warningText(W('import.workInReference', { blockKey: 'needles', count: 7 }), i18n.global.t)
+      expect(txt.length).toBeGreaterThan(10)
+      expect(txt).not.toBe('import.workInReference')
+      expect(txt).not.toContain('warnings.')
+      expect(txt).toContain('7')
+      expect(txt).toContain(i18n.global.t('warnings.blockName.needles'))
+    })
+  }
+})
+
+// Le banc mdedit affiche les avertissements du moteur via formatWarningFr : un objet structuré
+// ne doit jamais ressortir « [object Object] » (import.workInReference est le premier code que
+// l'import PDF y pousse).
+describe('banc mdedit : renderStatusStrip rend import.workInReference en phrase', () => {
+  it('phrase française lisible, pas « [object Object] »', async () => {
+    const { renderStatusStrip } = await import('../../tools/mdedit/status-strip.js')
+    const html = renderStatusStrip({ warnings: [W('import.workInReference', { blockKey: 'needles', count: 2 })] })
+    expect(html).not.toContain('[object Object]')
+    expect(html).toContain("Le bloc Aiguilles contient 2 ligne(s) d'instructions")
+  })
+})

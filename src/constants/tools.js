@@ -26,6 +26,16 @@ export const TOOL_TYPE_ORDER = ['straight', 'circular', 'dpn', 'flexible', 'tips
 export const MATERIALS = ['wood', 'bamboo', 'aluminium', 'steel', 'brass', 'nickel', 'carbon', 'plastic', 'glass', 'other']
 export const HANDLES = ['classic', 'ergonomic', 'rubber', 'beaded']
 export const TOOL_STATUSES = ['available', 'lent', 'lost', 'damaged', 'replace']
+// Pictogramme de chaque état montré (`toolState`, décision du 18/11) : la forme porte le sens,
+// la couleur (`tone`, un jeton sémantique) le double. `taken` et `partial` ne sont pas des statuts
+// enregistrés : ils viennent des projets en cours. Perdu et abîmé gardent leur mot, sans icône.
+export const TOOL_STATE_ICONS = {
+  available: { icon: 'state-free', tone: 'success' },
+  taken: { icon: 'state-taken', tone: 'danger' },
+  partial: { icon: 'state-partial', tone: 'warning' },
+  lent: { icon: 'state-lent', tone: 'neutral' },
+  replace: { icon: 'state-replace', tone: 'neutral' },
+}
 export const STRAIGHT_LENGTHS_CM = [25, 30, 35, 40]
 export const CIRCULAR_LENGTHS_CM = [40, 50, 60, 80, 100, 120, 150]
 // Câble seul et câbles d'un kit : la longueur écrite sur l'étiquette de la marque (câble seul

@@ -17,7 +17,7 @@ vi.mock('@/utils/pdf', () => ({
   ]),
 }))
 
-import { extractVectorRegions } from '@/utils/pdf'
+import { extractPages, extractVectorRegions } from '@/utils/pdf'
 import { parsePdfLocally } from '@/utils/pdf-import'
 
 const FILE = { name: 'x.pdf', arrayBuffer: async () => new ArrayBuffer(8) }
@@ -58,6 +58,31 @@ describe('parsePdfLocally — option B (régions vs page-entière)', () => {
     const asImage =
       out.pattern.gallery.some((g) => g.src === 'data:image/jpeg;base64,REF') ||
       out.reader.sections.some((s) => s.steps.some((st) => (st.imgs || []).includes('data:image/jpeg;base64,REF')))
+    expect(asImage).toBe(true)
+  })
+
+  it('zone de police de symboles : extractPages la dépose, extractVectorRegions la reçoit en extraRegions', async () => {
+    const zone = { page: 2, x0: 50, y0: 400, x1: 300, y1: 600 }
+    vi.mocked(extractPages).mockImplementationOnce(async (_f, _cb, opts) => {
+      opts.symbolZones.push(zone)
+      return [
+        [
+          { text: 'Rang 1 : tricoter toutes les mailles à l’endroit du début à la fin du rang.', y: 700 },
+          { text: 'Rang 2 : tricoter toutes les mailles à l’envers du début à la fin du rang.', y: 690 },
+        ],
+        [{ text: 'Diagramme dos', y: 500 }],
+      ]
+    })
+    vi.mocked(extractVectorRegions).mockClear()
+    vi.mocked(extractVectorRegions).mockResolvedValueOnce([
+      { src: 'data:image/jpeg;base64,SYM', page: 2, x: 50, y: 600, w: 250, h: 200, kind: 'reference' },
+    ])
+    const out = await parsePdfLocally(FILE)
+    const opts = vi.mocked(extractVectorRegions).mock.calls[0][2]
+    expect(opts.extraRegions).toEqual([zone])
+    const asImage =
+      out.pattern.gallery.some((g) => g.src === 'data:image/jpeg;base64,SYM') ||
+      out.reader.sections.some((s) => s.steps.some((st) => (st.imgs || []).includes('data:image/jpeg;base64,SYM')))
     expect(asImage).toBe(true)
   })
 

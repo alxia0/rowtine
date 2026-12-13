@@ -176,4 +176,10 @@ export function imageAnchorStepText(md, cursorLine) {
     .trim()
 }
 
+// Texte d'étape raccourci pour un message ou une phrase d'aide : au plus `max` caractères,
+// « … » compris (coupe à max - 1 puis retire l'espace de fin).
+export function truncateStepText(text, max = 60) {
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text
+}
+
 export { h2Title }

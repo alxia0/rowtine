@@ -6,9 +6,11 @@
 // build déjà utilisé côté Node par pdf-import/node.mjs, pour la même raison.
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
-import { itemsToLines } from './pdf-import/lines'
+import { pageToLines } from './pdf-import/blocks'
+import { readPageText } from './pdf-import/symbol-font'
 import { filterGalleryImages } from './pdf-import/gallery'
-import { clusterPathBoxes, splitRegionGuarded, classifyGridStrict, classifyRasterGrid } from './pdf-import/vector-regions'
+import { averageHash } from './pdf-import/dup-images'
+import { mergeExtraRegions, clusterPathBoxes, splitRegionGuarded, classifyGridStrict, classifyRasterGrid } from './pdf-import/vector-regions'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -35,17 +37,22 @@ async function releasePdf(task) {
 
 // Extraction structurée : une liste de lignes typées { text, size, bold, y } par page.
 // Base de l'import local (segmentation par mise en page).
-export async function extractPages(file, onPage, { pageNumbers } = {}) {
+// Le texte d'une police de symboles (diagramme écrit en texte) est retiré des lignes ; si
+// `symbolZones` (tableau fourni par l'appelant) est donné, il reçoit { page, x0, y0, x1, y1 }
+// (points PDF, y vers le haut) pour chaque page à zone, `page` étant le numéro réel du PDF.
+export async function extractPages(file, onPage, { pageNumbers, symbolZones } = {}) {
   const data = await file.arrayBuffer()
   const task = openPdf(data)
   try {
     const doc = await task.promise
     const list = selectedPageNumbers(doc.numPages, pageNumbers)
     const pages = []
+    const cache = new Map()
     for (let i = 0; i < list.length; i++) {
       const page = await doc.getPage(list[i])
-      const content = await page.getTextContent()
-      pages.push(itemsToLines(content.items, content.styles, { pageWidth: page.view?.[2] || 595 }))
+      const { items, styles, zone } = await readPageText(page, cache)
+      if (zone && symbolZones) symbolZones.push({ page: list[i], ...zone })
+      pages.push(pageToLines(items, styles, { pageWidth: page.view?.[2] || 595 }))
       onPage?.(i + 1, list.length)
     }
     return pages
@@ -586,9 +593,13 @@ export async function extractImagesWithPos(file, onPage, { pageNumbers } = {}) {
           // calibré de classifyGridStrict, puis second essai pour les filets gris clair.
           // Best-effort : image non classable → reste une image simple.
           let kind
+          let hash = ''
           try {
             const rgba = imageObjectToRGBA(img)
             if (rgba && classifyRasterGrid(rgba.data, rgba.width, { x0: 0, y0: 0, x1: rgba.width, y1: rgba.height })) kind = 'grid'
+            // Empreinte moyenne 8x8 pour la règle 4 (copie agrandie d'un diagramme) : calculée sur
+            // les pixels déjà décodés ci-dessus, aucun décodage de plus.
+            if (rgba) hash = averageHash(rgba.data, rgba.width, rgba.height)
           } catch { /* best-effort : image non classée reste une image simple */ }
           candidates.push({
             src,
@@ -598,6 +609,7 @@ export async function extractImagesWithPos(file, onPage, { pageNumbers } = {}) {
             w: Math.round(disp.w), // taille AFFICHÉE (px CSS), pas la résolution intrinsèque
             h: Math.round(disp.h),
             ...(kind ? { kind } : {}),
+            ...(hash ? { hash } : {}),
           })
         } catch {
           /* image illisible : on ignore */
@@ -776,7 +788,7 @@ export async function extractVectorRegions(file, onPage, opts = {}) {
       }
     }).filter((r) => r.src)
   }
-  const { pageNumbers, ...clusterOpts } = opts
+  const { pageNumbers, extraRegions = [], ...clusterOpts } = opts
   let task
   try {
     const data = await file.arrayBuffer()
@@ -796,7 +808,10 @@ export async function extractVectorRegions(file, onPage, opts = {}) {
       onPage?.(idx + 1, list.length)
     }
     const pageArea = Object.fromEntries(Object.entries(pageDims).map(([p, d]) => [p, d.w * d.h]))
-    const regions = clusterPathBoxes(allBoxes, { ...clusterOpts, pageArea }).slice(0, REGION_MAX)
+    // Zones de police de symboles : seulement celles des pages réellement lues (pageDims), rendues
+    // même sans aucun tracé car la boucle byPage part de la liste fusionnée.
+    const zones = extraRegions.filter((z) => pageDims[z.page])
+    const regions = mergeExtraRegions(clusterPathBoxes(allBoxes, { ...clusterOpts, pageArea }), zones, REGION_MAX)
     const scale = 2 // « retina » nominal — borné PAR PAGE par renderPageCanvas (clampRenderScale)
     const out = []
     // Regrouper les régions par page pour ne rendre chaque page qu'une fois.
@@ -837,7 +852,9 @@ export async function extractVectorRegions(file, onPage, opts = {}) {
             x0: Math.max(0, Math.floor(Math.min(ax, bx))), y0: Math.max(0, Math.floor(Math.min(ay, by))),
             x1: Math.min(rendered.width, Math.ceil(Math.max(ax, bx))), y1: Math.min(rendered.height, Math.ceil(Math.max(ay, by))),
           }
-          const blocks = splitRegionGuarded(measureData, rendered.width, regionPx, PXOPTS)
+          // Petite région (mini-tableau) : rastérisée telle quelle. Le découpage par gouttières
+          // et la classification de grille (regMin 10 lignes) sont calibrés pour de grandes grilles.
+          const blocks = r.small ? [regionPx] : splitRegionGuarded(measureData, rendered.width, regionPx, PXOPTS)
           for (const cell of blocks) {
             // Pixels → points page (convention y = bord HAUT).
             const [px0, py0] = rendered.viewport.convertToPdfPoint(cell.x0, cell.y1) // bas-gauche
@@ -852,7 +869,10 @@ export async function extractVectorRegions(file, onPage, opts = {}) {
             // classifyGridStrict a été calibré (11/11) sur les crops non masqués : on lui donne ces mêmes pixels.
             // PAS de 4ᵉ arg : le classifieur utilise ses propres défauts calibrés (GRID_STRICT, lineCov 0.5,
             // cvMax 0.4) — DÉCOUPLÉ de PXOPTS (config de découpage dont lineCov diffère selon la voie).
-            const isGrid = classifyGridStrict(rendered.data, rendered.width, { x0: cell.x0, y0: cell.y0, x1: cell.x1, y1: cell.y1 })
+            const isGrid = r.small ? false : classifyGridStrict(rendered.data, rendered.width, { x0: cell.x0, y0: cell.y0, x1: cell.x1, y1: cell.y1 })
+            // Cluster recouvert par une zone de police de symboles (mergeExtraRegions) : l'image fixe
+            // vient de la zone, on ne garde du cluster que ses grilles suivables.
+            if (r.gridOnly && !isGrid) continue
             const src = (globalThis.__cropCanvasStub || cropCanvas)(rendered.canvas, cell, isGrid ? GRID_CROP_PAD_FRAC : 0) // crop depuis l'ORIGINE
             if (!src) continue
             out.push({
@@ -861,6 +881,8 @@ export async function extractVectorRegions(file, onPage, opts = {}) {
               w: Math.round((rx1 - rx0) * PT2CSS),
               h: Math.round((ryTop - ry0) * PT2CSS),
               kind: isGrid ? 'grid' : 'reference',
+              // Zone de police de symboles : son image va dans la section de zone de sa page (associate.js).
+              ...(r.symbolFont ? { symbolFont: true } : {}),
             })
           }
         } catch { /* région illisible : ignorée */ }

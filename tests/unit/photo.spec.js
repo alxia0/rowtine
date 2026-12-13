@@ -41,8 +41,12 @@ vi.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: (...args) => isNativeMock(...args) },
 }))
 const pickAndDecodeGalleryImageMock = vi.hoisted(() => vi.fn())
+const pickGalleryImageUrisMock = vi.hoisted(() => vi.fn())
+const decodeGalleryUriMock = vi.hoisted(() => vi.fn())
 vi.mock('@/native/image-decode', () => ({
   pickAndDecodeGalleryImage: (...args) => pickAndDecodeGalleryImageMock(...args),
+  pickGalleryImageUris: (...args) => pickGalleryImageUrisMock(...args),
+  decodeGalleryUri: (...args) => decodeGalleryUriMock(...args),
 }))
 const snackbarShowMock = vi.hoisted(() => vi.fn())
 vi.mock('@/stores/snackbar', () => ({
@@ -50,7 +54,7 @@ vi.mock('@/stores/snackbar', () => ({
 }))
 vi.mock('@/i18n', () => ({ default: { global: { t: (key) => key } } }))
 
-import { fileToDataUrl, pickImage } from '@/utils/photo'
+import { fileToDataUrl, pickImage, pickPhotosForGallery } from '@/utils/photo'
 
 // Stub de l'input fichier, au motif du stub canvas d'image-resize.spec.js : createElement
 // espionné ne remplace QUE l'input — le rendu Vue (et tout autre createElement) continue
@@ -90,6 +94,8 @@ beforeEach(() => {
   askSourceMock.mockReset()
   isNativeMock.mockReset().mockReturnValue(false)
   pickAndDecodeGalleryImageMock.mockReset()
+  pickGalleryImageUrisMock.mockReset()
+  decodeGalleryUriMock.mockReset()
   snackbarShowMock.mockClear()
   vi.stubGlobal('FileReader', FakeFileReader)
 })
@@ -338,3 +344,261 @@ describe('fileToDataUrl — lecture du File en data URL (seam DOM du chemin gale
     await expect(fileToDataUrl(file)).resolves.toBe('data:image/png;base64,ORIG')
   })
 })
+
+describe('pickPhotosForGallery', () => {
+  const nativeGallery = () => {
+    askSourceMock.mockResolvedValue('gallery')
+    isNativeMock.mockReturnValue(true)
+  }
+
+  it('natif : 3 URI, 3 décodages → 3 photos dans l’ordre, progression 0/3 d’emblée puis 1/3, 2/3, 3/3', async () => {
+    nativeGallery()
+    pickGalleryImageUrisMock.mockResolvedValue(['u1', 'u2', 'u3'])
+    decodeGalleryUriMock.mockImplementation(async (u) => `data:${u}`)
+    const onProgress = vi.fn()
+
+    const res = await pickPhotosForGallery(null, { onProgress })
+
+    expect(res).toEqual({ photos: ['data:u1', 'data:u2', 'data:u3'], failed: 0, truncated: 0 })
+    expect(onProgress.mock.calls.map((c) => c[0])).toEqual([
+      // Avant le premier décodage : la progression s'affiche tout de suite, pas au bout d'une photo.
+      { done: 0, total: 3 },
+      { done: 1, total: 3 },
+      { done: 2, total: 3 },
+      { done: 3, total: 3 },
+    ])
+  })
+
+  it('feuille fermée → null, aucun sélecteur', async () => {
+    askSourceMock.mockResolvedValue(null)
+    await expect(pickPhotosForGallery(null)).resolves.toBeNull()
+    expect(pickGalleryImageUrisMock).not.toHaveBeenCalled()
+  })
+
+  it('sélecteur natif annulé (liste vide) → null', async () => {
+    nativeGallery()
+    pickGalleryImageUrisMock.mockResolvedValue([])
+    await expect(pickPhotosForGallery(null)).resolves.toBeNull()
+    expect(decodeGalleryUriMock).not.toHaveBeenCalled()
+  })
+
+  it('la 2e photo rejette → 2 photos dans l’ordre, failed 1', async () => {
+    nativeGallery()
+    pickGalleryImageUrisMock.mockResolvedValue(['u1', 'u2', 'u3'])
+    decodeGalleryUriMock.mockImplementation(async (u) => {
+      if (u === 'u2') throw new Error('illisible')
+      return `data:${u}`
+    })
+    const onProgress = vi.fn()
+
+    const res = await pickPhotosForGallery(null, { onProgress })
+
+    expect(res).toEqual({ photos: ['data:u1', 'data:u3'], failed: 1, truncated: 0 })
+    expect(onProgress).toHaveBeenCalledTimes(4)
+  })
+
+  it('25 URI → 20 décodées seulement, truncated 5', async () => {
+    nativeGallery()
+    pickGalleryImageUrisMock.mockResolvedValue(Array.from({ length: 25 }, (_, i) => `u${i}`))
+    decodeGalleryUriMock.mockImplementation(async (u) => `data:${u}`)
+
+    const res = await pickPhotosForGallery(null)
+
+    expect(pickGalleryImageUrisMock).toHaveBeenCalledWith(20)
+    expect(decodeGalleryUriMock).toHaveBeenCalledTimes(20)
+    expect(res.photos).toHaveLength(20)
+    expect(res.truncated).toBe(5)
+    expect(res.failed).toBe(0)
+  })
+
+  it('appareil photo : une photo puis cropFn(photo)', async () => {
+    askSourceMock.mockResolvedValue('camera')
+    const cropFn = vi.fn().mockResolvedValue('data:image/jpeg;base64,CROPPED')
+
+    const res = await pickPhotosForGallery(cropFn)
+
+    expect(cropFn).toHaveBeenCalledWith('data:image/jpeg;base64,RESIZED')
+    expect(res).toEqual({ photos: ['data:image/jpeg;base64,CROPPED'], failed: 0, truncated: 0 })
+    expect(pickGalleryImageUrisMock).not.toHaveBeenCalled()
+  })
+
+  it('appareil photo : recadrage annulé → null', async () => {
+    askSourceMock.mockResolvedValue('camera')
+    const cropFn = vi.fn().mockResolvedValue(null)
+    await expect(pickPhotosForGallery(cropFn)).resolves.toBeNull()
+  })
+
+  it('web : input multiple, chaque fichier via resizeDataUrl, HEIC compté dans failed', async () => {
+    askSourceMock.mockResolvedValue('gallery')
+    const { fake, listeners } = stubFileInput([
+      { name: 'a.jpg', type: 'image/jpeg' },
+      { name: 'b.heic', type: 'image/heic' },
+      { name: 'c.png', type: 'image/png' },
+    ])
+    const onProgress = vi.fn()
+
+    const promise = pickPhotosForGallery(null, { onProgress })
+    await flushPromises()
+    expect(fake.multiple).toBe(true)
+    expect(fake.click).toHaveBeenCalledTimes(1)
+    listeners.change()
+    const res = await promise
+
+    expect(res).toEqual({
+      photos: ['data:image/jpeg;base64,RESIZED', 'data:image/jpeg;base64,RESIZED'],
+      failed: 1,
+      truncated: 0,
+    })
+    expect(resizeDataUrlMock).toHaveBeenCalledTimes(2)
+    expect(resizeDataUrlMock).toHaveBeenCalledWith('data:image/png;base64,ORIG', 1280, 0.8)
+    expect(onProgress.mock.calls.map((c) => c[0])).toEqual([
+      { done: 0, total: 3 },
+      { done: 1, total: 3 },
+      { done: 2, total: 3 },
+      { done: 3, total: 3 },
+    ])
+  })
+
+  it('web : sélecteur annulé → null', async () => {
+    askSourceMock.mockResolvedValue('gallery')
+    const { listeners } = stubFileInput([])
+    const promise = pickPhotosForGallery(null)
+    await flushPromises()
+    listeners.cancel()
+    await expect(promise).resolves.toBeNull()
+  })
+
+  it('natif : échec du sélecteur (autre qu’UNSUPPORTED_API) → null ET message, comme pickImage', async () => {
+    nativeGallery()
+    pickGalleryImageUrisMock.mockRejectedValue(new Error('sélecteur indisponible'))
+    await expect(pickPhotosForGallery(null)).resolves.toBeNull()
+    expect(snackbarShowMock).toHaveBeenCalledWith('photo.importFailed')
+    expect(decodeGalleryUriMock).not.toHaveBeenCalled()
+  })
+
+  it('natif : sélecteur annulé (liste vide) → aucun message', async () => {
+    nativeGallery()
+    pickGalleryImageUrisMock.mockResolvedValue([])
+    await expect(pickPhotosForGallery(null)).resolves.toBeNull()
+    expect(snackbarShowMock).not.toHaveBeenCalled()
+  })
+
+  // Android 7 et 8 : seul chemin possible, le pont natif rejette avant d'ouvrir un sélecteur.
+  it('natif : rejet UNSUPPORTED_API (Android 7/8) → repli sur l’input fichier, les photos reviennent, sans message', async () => {
+    nativeGallery()
+    const err = new Error('décodage indisponible sous Android 9 (API 25)')
+    err.code = 'UNSUPPORTED_API'
+    pickGalleryImageUrisMock.mockRejectedValue(err)
+    const { fake, listeners } = stubFileInput([
+      { name: 'a.jpg', type: 'image/jpeg' },
+      { name: 'b.png', type: 'image/png' },
+    ])
+    const onProgress = vi.fn()
+
+    const promise = pickPhotosForGallery(null, { onProgress })
+    await flushPromises()
+    expect(fake.multiple).toBe(true)
+    expect(fake.click).toHaveBeenCalledTimes(1)
+    listeners.change()
+    const res = await promise
+
+    expect(res).toEqual({
+      photos: ['data:image/jpeg;base64,RESIZED', 'data:image/jpeg;base64,RESIZED'],
+      failed: 0,
+      truncated: 0,
+    })
+    expect(decodeGalleryUriMock).not.toHaveBeenCalled()
+    expect(snackbarShowMock).not.toHaveBeenCalled()
+    expect(onProgress).toHaveBeenLastCalledWith({ done: 2, total: 2 })
+  })
+})
+
+// WebView Chromium avant 113 (Android 7 et 8 non mis à jour) : pas d'événement `cancel` sur
+// l'input fichier. Sans repli, annuler laissait la promesse pendante et le bouton « Ajouter une
+// photo » désactivé. Repli : la fenêtre reprend le focus au retour du sélecteur ; sans fichier
+// une seconde plus tard, c'est une annulation.
+describe('pickPhotosForGallery, web : annulation sans événement cancel', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    askSourceMock.mockResolvedValue('gallery')
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function track(promise) {
+    const state = { settled: false, value: undefined }
+    promise.then((v) => {
+      state.settled = true
+      state.value = v
+    })
+    return state
+  }
+
+  it('la fenêtre reprend le focus et aucun fichier n’arrive : null au bout d’une seconde', async () => {
+    stubFileInput([])
+    const res = track(pickPhotosForGallery(null))
+    await flushPromises()
+    window.dispatchEvent(new Event('blur'))
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(900)
+    expect(res.settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(res.settled).toBe(true)
+    expect(res.value).toBeNull()
+  })
+
+  it('chemin normal : le fichier arrive après le retour du focus, avant le délai → les photos reviennent', async () => {
+    const { listeners } = stubFileInput([{ name: 'a.jpg', type: 'image/jpeg' }])
+    const promise = pickPhotosForGallery(null)
+    await flushPromises()
+    window.dispatchEvent(new Event('blur'))
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(300)
+    listeners.change()
+    await vi.advanceTimersByTimeAsync(2000)
+    await expect(promise).resolves.toEqual({ photos: ['data:image/jpeg;base64,RESIZED'], failed: 0, truncated: 0 })
+  })
+
+  // Autre signal possible du sélecteur ouvert puis refermé : la page passe cachée puis visible.
+  it('la page redevient visible (sans focus de la fenêtre) et aucun fichier n’arrive : null au bout d’une seconde', async () => {
+    let visibility = 'visible'
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+    stubFileInput([])
+    const res = track(pickPhotosForGallery(null))
+    await flushPromises()
+    visibility = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(res.settled).toBe(false)
+    visibility = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(res.settled).toBe(true)
+    expect(res.value).toBeNull()
+  })
+
+  it('un focus sans perte de focus préalable (sélecteur pas encore ouvert) ne vaut pas annulation', async () => {
+    stubFileInput([])
+    const res = track(pickPhotosForGallery(null))
+    await flushPromises()
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(res.settled).toBe(false)
+  })
+
+  it('une fois le choix fait, les écouteurs de la fenêtre et de la page sont retirés', async () => {
+    const { listeners } = stubFileInput([{ name: 'a.jpg', type: 'image/jpeg' }])
+    const remove = vi.spyOn(window, 'removeEventListener')
+    const removeDoc = vi.spyOn(document, 'removeEventListener')
+    const promise = pickPhotosForGallery(null)
+    await flushPromises()
+    listeners.change()
+    await promise
+    const removed = remove.mock.calls.map((c) => c[0])
+    expect(removed).toContain('focus')
+    expect(removed).toContain('blur')
+    expect(removeDoc.mock.calls.map((c) => c[0])).toContain('visibilitychange')
+  })
+})
+

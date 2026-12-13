@@ -7,7 +7,7 @@
 // Chaque ligne routée est CONSOMMÉE (l.consumed) pour ne pas réapparaître dans le travail.
 import { buildReference } from '../reader-reference'
 import { findSizeVectors, sizeLineTokens, hasAgeUnitWord, toPaperNotation } from './sizes'
-import { looksLikeTableRow, ROW_START_RE } from './segment'
+import { looksLikeTableRow, ROW_START_RE, isSizeOnlyLine } from './segment'
 import { foldEszett } from './text-norm'
 import { hasActionableVerb } from './actionable-prose'
 // Retour d'usage — `slug` (accents + casse repliés, déjà utilisé pour la même
@@ -626,7 +626,10 @@ const LABELS = [
   // Harlow_Sweater_FR, corpus réel) : divergence avec KIND_KEYWORDS de segment.js (kind
   // 'fil', \blaine\b|\bwool\b déjà présents ligne ~23) comblée ici, jamais couverte côté
   // étiquettes en ligne jusqu'ici.
-  ['yarn', /^(?:fils?|yarn|garn(?:et)?|lanka|hilo|lana|laine|wool|filato|garen|w[łl][óo]czka|qualit[ée]s?|fibras?)$/i],
+  // Croissant Sweater (07/12) : « Suggested yarn(s) », « Yarn used », « You’ll need approx »,
+  // « Sample knitted with yarn(s) » ouvrent le bloc Fil. Liste fermée, ancrée sur la clé entière :
+  // une phrase qui contient seulement « yarn » n'est pas une étiquette.
+  ['yarn', /^(?:fils?|yarns?|(?:suggested|recommended) yarns?|yarns? used|you['’]ll need approx\.?|sample knitted with yarns?|garn(?:et)?|lanka|hilo|lana|laine|wool|filato|garen|w[łl][óo]czka|qualit[ée]s?|fibras?)$/i],
   ['needles', /^(?:aiguilles?|needles?|hook|crochets?|nadel(?:n)?|stricknadeln?|h[äa]kelnadel|(?:strikke)?pinde|h[æe]klen[åa]l|n[åa]l(?:er)?|stickor|virkn[åa]l|puikot|virkkuukoukku|koukku|agujas?|ganchillo|ferri|uncinetto|(?:brei|haak)?naald(?:en)?|druty|szyde[łl]ko)$/i],
   // « Notions » (EN) — aide-mémoire, Juice_Sweater_by_Kutovakika (corpus réel) :
   // « Notions: 16 stitch markers » est une étiquette en ligne, jamais reconnue jusqu'ici.
@@ -943,6 +946,13 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
     else if (field === 'needles') { if (needles.length < 6) needles.push(text) }
     else if (field === 'materials') materials.push(text)
   }
+  // Croissant Sweater (07/12/2026) : « 45 cm / 19.75” all sizes » donne la mesure en double
+  // unité : métrique « / » pouces. Retire la moitié en pouces SEULEMENT quand elle suit
+  // immédiatement la valeur métrique (barre, nombre, guillemet ou « in »), pour que la règle
+  // « aucun second chiffre » des valeurs uniques ne la prenne pas pour un taux. Ne doit PAS
+  // attraper : « 28 mailles pour 10 cm », « 45 cm / 2 rangs » (pas d'unité pouce).
+  const stripImperialHalf = (tail) =>
+    tail.replace(/^\s*\/\s*\d+(?:[.,]\d+)?\s*(?:”|"|″|in\b|inch(?:es)?\b)/i, '')
   // Renvoie true SEULEMENT si une vraie valeur de mesure a été captée (sert au
   // point d'appel « measure-row » à ne consommer la ligne que si elle est bien une
   // mesure — sinon « Tour de diminution: … » (un rang de tricot) matcherait le label
@@ -966,7 +976,7 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
       // immédiatement après le nombre, et AUCUN second chiffre ensuite dans `rest` — un
       // taux (« 28 mailles pour 10 cm ») ou un décompte (« 132 br ») ne matche donc jamais.
       const single = /^(\d+(?:[.,]\d+)?)\s*(?:cm|mm|in\b|inch(?:es)?\b|po\b)/i.exec(rest)
-      if (single && !/\d/.test(rest.slice(single[0].length))) {
+      if (single && !/\d/.test(stripImperialHalf(rest.slice(single[0].length)))) {
         sizeTable.push({ label, values: Array(n).fill(single[1]) })
         return true
       }
@@ -1134,6 +1144,11 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
             !lab.value &&
             (lab.field === 'yarn' || lab.field === 'needles') &&
             sec.ref &&
+            // Croissant Sweater (07/12) : « Suggested yarn: » sous une section « mesures » ouvre un
+            // bloc classique (continuation plus bas), pas un bloc nu validé par le contenu : la
+            // prose « The sweater can be worked with… » et les quantités « 1100 (1150…) m / »
+            // n'ont pas de mot de fibre et fermaient le bloc nu. Aiguilles inchangées.
+            !(lab.field === 'yarn' && sec.ref === 'mesures') &&
             (sec.ref === 'echantillon' || isNonWorkSection(sec)) &&
             (lab.field === 'yarn' ? !hasYarnSec : !hasNeedleSec)
           ) {
@@ -1497,7 +1512,23 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
           // sizeTable : contenu perdu des deux côtés, en silence.
           if (kv2) { if (pushMeasure(kv2[1].trim(), kv2[2].trim())) line.consumed = true; continue }
           block = null
-        } else if (block && !sec.ref) {
+        // Garde Croissant (revue) : sous « mesures », une ligne qui commence par un LIBELLÉ (lettre) et
+        // porte n valeurs de taille est une rangée de tableau, pas du fil : elle ferme le bloc fil.
+        // Les quantités du Croissant (« 1100 (1150, …) m / ») commencent par un chiffre.
+        // Exception : une ligne qui porte une quantité de fil (g, m, pelotes) ou un coloris reste du fil.
+        } else if (block === 'yarn' && sec.ref === 'mesures' && n > 1 && /^\p{L}/u.test(t) &&
+          !/[\d)]\s*(?:g|m|yds?)\b|skeins?|balls?|pelotes?|ovillos?/i.test(t) && !COLORWAY_RE.test(t) &&
+          (findSizeVectors(t).some((x) => x.values.length === n) ||
+            (t.match(/\d+(?:[.,]\d+)?/g) || []).length === n)) {
+          block = null
+        // Croissant Sweater (07/12/2026) : la section « Sizes » ne s'arrête plus à une fausse ligne
+        // de titre, elle court jusqu'au grand titre suivant et traverse « Notions: », « Suggested
+        // yarn: », « Sample knitted with yarns: » : leurs lignes (quantités par taille comprises)
+        // doivent suivre leur bloc au lieu de devenir des rangées du tableau des tailles. Ne
+        // concerne QUE yarn/materials/needles ouverts par une étiquette dans CETTE section ; gauge
+        // garde sa branche dédiée plus bas, et une ligne étiquetée (mesure, taille) rompt le bloc
+        // avant d'arriver ici (le `labelFor` ci-dessus passe d'abord).
+        } else if (block && (!sec.ref || (sec.ref === 'mesures' && (block === 'yarn' || block === 'materials' || block === 'needles')))) {
           // Repli Matériel quand le plafond a fait échouer le push — MÊME idiome
           // avant/après que la branche « étiquette réelle » plus haut (~l.1160). yarn et
           // needles sont les deux seuls champs plafonnés (pushYarn : 8 qualités / 16 au
@@ -1634,6 +1665,26 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
           if (yarns.length === before) materials.push(text)
         }
       }
+    }
+    // Corpus (09/12) : la ligne de tailles (« XS (S) M (L) XL ») qui ouvre une section Tailles
+    // n'est plus un titre ; elle répète le front-matter `sizes:` et resterait en paragraphe
+    // orphelin en tête de patron. Consommée SEULEMENT si ses marqueurs sont exactement les
+    // libellés de taille du patron, dans l'ordre, ou si elle est la dernière ligne vivante de la
+    // section et que chacun de ses marqueurs est un libellé connu (rien ne se perd : `sizes:` les
+    // porte).
+    if (sec.ref === 'mesures' && n > 1 && sizeLabels.length === n) {
+      const SEP = /[\s,()/\u2013-]+/
+      const wanted = sizeLabels.map((l) => String(l).trim().toUpperCase()).join(' ')
+      const known = new Set(sizeLabels.flatMap((l) => String(l).trim().toUpperCase().split(SEP)).filter(Boolean))
+      // Dernière ligne vivante de la section : une ligne de tailles suivie de données (Poncho Kristen :
+      // en-tête d'un tableau de pelotes) reste, celle qui ferme la section (ash-knit-wrist-warmers,
+      // tipsy-cowl : « S/M (L/XL) » sous « Storlek ») n'apporte rien de plus que `sizes:`.
+      const last = sec.lines.findLastIndex((l) => !l.consumed)
+      sec.lines.forEach((line, i) => {
+        if (line.consumed || !isSizeOnlyLine(line.text)) return
+        const toks = line.text.trim().split(SEP).filter(Boolean).map((x) => x.toUpperCase())
+        if (toks.join(' ') === wanted || (i === last && toks.every((x) => known.has(x)))) line.consumed = true
+      })
     }
     if (sec.ref === 'mesures' && n > 1) {
       for (let i = 0; i < sec.lines.length - 1; i++) {
@@ -1937,6 +1988,11 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
             // même ligne (ci-dessus) porte toujours son propre libellé intercalé,
             // jamais celui de la ligne d'avant.
             if (!label && last === 0 && pendingMeasureLabel) { label = pendingMeasureLabel; usedPending = true }
+            // Croissant Sweater (07/12/2026) : « … 173 cm / 36 (39.75, 43.5) … 68” » porte la
+            // même mesure en pouces après « cm / » : ce second vecteur (libellé intercalé réduit
+            // à « cm / ») n'est pas une rangée du tableau, la moitié métrique suffit. Ne doit
+            // PAS attraper un vrai libellé (« Longueur manche ») ni les numéros de taille de Mia.
+            if (last > 0 && /^(?:cm|mm)\s*\/$/i.test(label)) { last = v.end; continue }
             if (label) { sizeTable.push({ label, values: v.values }); pushed = true }
             last = v.end
           }
@@ -2034,7 +2090,7 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
             // dans ce fichier) et du mécanisme plus bas : une vraie unité de longueur
             // immédiatement après le nombre, aucun second chiffre ensuite dans le reste.
             const single = /^(\d+(?:[.,]\d+)?)\s*(?:cm|mm|in\b|inch(?:es)?\b|po\b)/i.exec(kvComma[2])
-            if (single && !/\d/.test(kvComma[2].slice(single[0].length))) {
+            if (single && !/\d/.test(stripImperialHalf(kvComma[2].slice(single[0].length)))) {
               sizeTable.push({ label: kvComma[1].trim(), values: Array(n).fill(single[1]) })
               continue
             }

@@ -13,6 +13,9 @@ import android.util.Base64;
 
 import androidx.activity.result.ActivityResult;
 
+import android.content.ClipData;
+
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -21,6 +24,8 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 // Sélection ET décodage d'une image de galerie côté natif, en repli du chemin
 // <input type="file"> (utils/photo.js) qui livre les octets d'origine à la WebView :
@@ -83,46 +88,111 @@ public class ImageDecodePlugin extends Plugin {
         getBridge().execute(() -> decodeAndResolve(call, uri));
     }
 
+    @PluginMethod
+    public void pickImages(PluginCall call) {
+        // Mêmes garde-fous que pickAndDecode : rejet avant Android 9.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            call.reject("décodage indisponible sous Android 9 (API " + Build.VERSION.SDK_INT + ")", "UNSUPPORTED_API");
+            return;
+        }
+        int max = call.getInt("max", 1);
+        Intent intent;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent = new Intent(MediaStore.ACTION_PICK_IMAGES);
+            intent.setType("image/*");
+            // EXTRA_PICK_IMAGES_MAX n'accepte que >= 2 (sinon IllegalArgumentException) et
+            // est plafonné par le système. Aucune permission de manifeste requise.
+            if (max >= 2) {
+                intent.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, Math.min(max, MediaStore.getPickImagesMaxLimit()));
+            }
+        } else {
+            intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("image/*");
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        }
+        startActivityForResult(call, intent, "imagesPicked");
+    }
+
+    @ActivityCallback
+    private void imagesPicked(PluginCall call, ActivityResult result) {
+        Intent data = result.getData();
+        List<String> uris = new ArrayList<>();
+        if (data != null) {
+            ClipData clip = data.getClipData();
+            if (clip != null) {
+                for (int i = 0; i < clip.getItemCount(); i++) {
+                    Uri u = clip.getItemAt(i).getUri();
+                    if (u != null) uris.add(u.toString());
+                }
+            } else if (data.getData() != null) {
+                uris.add(data.getData().toString());
+            }
+        }
+        // Annulation : liste vide, jamais un rejet.
+        JSArray arr = new JSArray();
+        for (String u : uris) arr.put(u);
+        JSObject ret = new JSObject();
+        ret.put("uris", arr);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void decodeUri(PluginCall call) {
+        String uriStr = call.getString("uri");
+        if (uriStr == null) {
+            call.reject("uri manquante");
+            return;
+        }
+        // Hors du fil appelant : le décodage est lourd (cf. imagePicked).
+        getBridge().execute(() -> decodeAndResolve(call, Uri.parse(uriStr)));
+    }
+
+    // Décode et normalise (≤1280 px, JPEG fond blanc) une image désignée par son URI.
+    // Lève une exception si l'image est illisible.
+    private String decodeToDataUrl(Uri uri) throws Exception {
+        ImageDecoder.Source source = ImageDecoder.createSource(getContext().getContentResolver(), uri);
+        Bitmap decoded = ImageDecoder.decodeBitmap(source, (decoder, info, src) -> {
+            // Sous-échantillonnage AU DÉCODAGE plutôt qu'après : évite de matérialiser
+            // un bitmap plein format en mémoire avant de le réduire (une photo
+            // moderne peut dépasser 12 Mpx).
+            int w = info.getSize().getWidth();
+            int h = info.getSize().getHeight();
+            int sample = 1;
+            while (Math.max(w, h) / (sample * 2) >= MAX_DIM) sample *= 2;
+            if (sample > 1) decoder.setTargetSampleSize(sample);
+            // Allocation LOGICIELLE obligatoire : par défaut ImageDecoder rend un
+            // bitmap Config.HARDWARE, que canvas.drawBitmap() refuse sur un Canvas
+            // logiciel (IllegalArgumentException). Sans cette ligne, l'import échoue
+            // pour presque toutes les photos réelles, HEIC ou non.
+            decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+        });
+
+        double scale = Math.min(1.0, (double) MAX_DIM / Math.max(decoded.getWidth(), decoded.getHeight()));
+        int outW = Math.max(1, (int) Math.round(decoded.getWidth() * scale));
+        int outH = Math.max(1, (int) Math.round(decoded.getHeight() * scale));
+
+        Bitmap out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        // Fond blanc AVANT le dessin : même règle que resizeDataUrl (image-resize.js)
+        // et PhotoCropper.confirm() : un JPEG n'a pas d'alpha, un canvas transparent
+        // composité sans remplissage devient noir. C'est l'ABSENCE de cette étape
+        // côté LegacyCameraFlow.java (plugin @capacitor/camera) qui avait produit le
+        // défaut PNG-transparent→noir du 04/09 ; on ne le répète pas ici.
+        canvas.drawColor(Color.WHITE);
+        canvas.drawBitmap(decoded, null, new Rect(0, 0, outW, outH), null);
+        decoded.recycle();
+
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        out.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, bos);
+        out.recycle();
+        return "data:image/jpeg;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+    }
+
     private void decodeAndResolve(PluginCall call, Uri uri) {
         try {
-            ImageDecoder.Source source = ImageDecoder.createSource(getContext().getContentResolver(), uri);
-            Bitmap decoded = ImageDecoder.decodeBitmap(source, (decoder, info, src) -> {
-                // Sous-échantillonnage AU DÉCODAGE plutôt qu'après : évite de matérialiser
-                // un bitmap plein format en mémoire avant de le réduire (une photo
-                // moderne peut dépasser 12 Mpx).
-                int w = info.getSize().getWidth();
-                int h = info.getSize().getHeight();
-                int sample = 1;
-                while (Math.max(w, h) / (sample * 2) >= MAX_DIM) sample *= 2;
-                if (sample > 1) decoder.setTargetSampleSize(sample);
-                // Allocation LOGICIELLE obligatoire : par défaut ImageDecoder rend un
-                // bitmap Config.HARDWARE, que canvas.drawBitmap() refuse sur un Canvas
-                // logiciel (IllegalArgumentException). Sans cette ligne, l'import échoue
-                // pour presque toutes les photos réelles, HEIC ou non.
-                decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-            });
-
-            double scale = Math.min(1.0, (double) MAX_DIM / Math.max(decoded.getWidth(), decoded.getHeight()));
-            int outW = Math.max(1, (int) Math.round(decoded.getWidth() * scale));
-            int outH = Math.max(1, (int) Math.round(decoded.getHeight() * scale));
-
-            Bitmap out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(out);
-            // Fond blanc AVANT le dessin : même règle que resizeDataUrl (image-resize.js)
-            // et PhotoCropper.confirm() : un JPEG n'a pas d'alpha, un canvas transparent
-            // composité sans remplissage devient noir. C'est l'ABSENCE de cette étape
-            // côté LegacyCameraFlow.java (plugin @capacitor/camera) qui avait produit le
-            // défaut PNG-transparent→noir du 04/09 ; on ne le répète pas ici.
-            canvas.drawColor(Color.WHITE);
-            canvas.drawBitmap(decoded, null, new Rect(0, 0, outW, outH), null);
-            decoded.recycle();
-
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            out.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, bos);
-            out.recycle();
-
             JSObject ret = new JSObject();
-            ret.put("dataUrl", "data:image/jpeg;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP));
+            ret.put("dataUrl", decodeToDataUrl(uri));
             call.resolve(ret);
         } catch (Exception e) {
             // Fichier choisi mais illisible (format non supporté même par l'OS, fichier

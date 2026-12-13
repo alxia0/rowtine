@@ -1478,11 +1478,16 @@ describe('fiche projet : outils liés', () => {
     const toolId = await db.tools.add(circ4)
     const w = await openInfos({ toolIds: [toolId] })
     await settle()
-    const inUse = tk('tools.inUseBy', { name: 'Pull torsadé' })
-    expect(w.get('[data-test="project-tools"] .trow__status').text()).toBe(inUse)
+    // Depuis le 18/11 : pictogramme « pris » nommé « en cours », puis le nom du projet.
+    const check = (status) => {
+      expect(status.text()).toBe('Pull torsadé')
+      expect(status.attributes('data-state')).toBe('taken')
+      expect(status.get('[role="img"]').attributes('aria-label')).toBe(tk('tools.inUse'))
+    }
+    check(w.get('[data-test="project-tools"] .trow__status'))
     await w.get('[data-test="project-tools-choose"]').trigger('click')
     await flushPromises()
-    expect(w.get('[data-test="tool-picker"] .trow__status').text()).toBe(inUse)
+    check(w.get('[data-test="tool-picker"] .trow__status'))
   })
 
   it('sans lien, la tuile le dit et propose de choisir des outils', async () => {

@@ -611,6 +611,9 @@ html[data-theme='dark'] .rte {
   border-left: 3px solid var(--mdc-note);
   background: rgba(138, 90, 0, 0.07);
 }
+.rte .cm-line.md-note .md-note-title {
+  font-weight: 700;
+}
 .rte .cm-line.md-section {
   border-left: 3px solid var(--mdc-section);
   background: rgba(95, 115, 88, 0.08);

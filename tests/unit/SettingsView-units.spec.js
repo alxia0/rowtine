@@ -57,10 +57,11 @@ describe('SettingsView — unités et devise', () => {
     expect(w.find('[role="dialog"]').exists()).toBe(false)
   })
 
-  it('affiche les 5 devises avec leur symbole', async () => {
+  it('affiche les 6 devises avec leur symbole, dont « AUD ($) »', async () => {
     const w = await mountSettings()
     const options = w.find('[data-test="currency-select"]').findAll('option')
-    expect(options.length).toBe(5)
+    expect(options.length).toBe(6)
+    expect(options.map((o) => o.text())).toContain('AUD ($)')
     expect(options.map((o) => o.text()).join(' ')).toContain('€')
     expect(options.map((o) => o.text()).join(' ')).toContain('$')
   })

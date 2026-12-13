@@ -73,7 +73,7 @@ Opening the app, you'll find:
   needle/hook helper, stitch techniques memo), the **+ Create a project** button and the **Import a
   PDF** button, which opens your **Pattern library** straight on adding a pattern.
 - At the very start, while the app only holds the examples, the home screen
-  keeps to the essentials: an **Import a PDF pattern** card takes the place of
+  keeps to the essentials: an **Import one or more PDF patterns** card takes the place of
   the Resume tile and the summary. They come back as soon as you create your
   first project or import your first pattern.
 - Finally, **the menu at the top right** takes you at any time to your yarn
@@ -132,6 +132,25 @@ patternless projects, so it can never have a price of its own.
   screen: you can then zoom (pinch with two fingers or double-tap) to
   study a stitch detail, pan around the zoomed image, then close it
   with the × button.
+  To add photos, tap **Add a photo**: you choose between your gallery and the
+  camera. In the gallery you can tick up to 20 photos at once: they are added
+  without cropping (a gallery photo is often already cropped), with the progress
+  "Adding: 3 of 8" and then "8 photos added." The camera always offers to crop the
+  photo as you take it. To crop a photo later, open it full screen and tap the button with the
+  two crossed corners: the "Photo cropped." message that follows offers **Undo** if the result
+  does not suit you.
+  To keep photos on your phone, tap **Select** above the photos, tick the ones
+  you want (or **Select all**), then **Save to phone** at the bottom of the
+  screen. They go to the **Partage** folder inside your {app} folder, the only
+  one your phone's gallery shows: you find them there to share whenever you like,
+  from any app. Saving the same photo again replaces the image, with no
+  duplicate. A photo opened full screen can also be saved on its own, with the
+  down arrow button.
+
+![The Photos tab of Winter Beanie in Select mode: "Select all" and "Cancel" above three photos (a cable-knit beanie, a scarf, a granny-square bag), the first and third ticked, and at the bottom the "Save to phone (2)" button](images/en/02d-photos-selection.webp)
+
+*The Photos tab in Select mode: tick the photos you want, then one button saves them to the Partage folder.*
+
 - **Sessions**: the history of your knitting/crochet sessions, with the
   length of each one, and the option to add a
   session manually (for time you spent without the app open). A session in
@@ -226,6 +245,11 @@ project's **Photos**, then opens your phone's share menu. You can close that men
 without sending anything: the badge stays in the photos. And if you change a setting
 then share again, the previous badge from that same visit to the composer is
 replaced, not duplicated.
+
+Just below, **Save to phone** generates the same image and puts it in the **Partage**
+folder inside your {app} folder, visible in your phone's gallery: you can share it
+later, at your own pace. {app}'s other photos (projects, patterns, yarns, tools) stay
+out of the gallery.
 
 ## 3. The pattern that adapts to you: the interactive reader
 
@@ -533,6 +557,20 @@ just more comfortable.
   without forgetting its shared pages (materials, abbreviations). When the app
   recognises a collection by itself, it offers you straight away to choose the
   pages.
+  **Several PDFs at once**: in "+ Add pattern", the **Import one or more PDF patterns**
+  option takes several files, each one a pattern on its own (5 at most per
+  import). The app reads them one after the other, showing "Pattern 2 of 5"
+  and the name of the current file; "Stop the import" leaves aside the files
+  not read yet. At the end, a summary lists each file: imported, with an
+  **Open the pattern** button, or left aside with its reason (scanned PDF, not
+  a pattern, collection, laid out in columns). A collection or a PDF in
+  columns is then imported on its own, to choose its pages or to decide. Each
+  imported pattern needs a read-through, just like after a single import.
+
+![The summary of an import of several PDFs: "2 patterns imported out of 3 files", the reminder "Read through the pattern before you start", then bonnet.pdf and echarpe.pdf imported, each with an "Open the pattern" button, and scan-recu.pdf refused ("scanned PDF, no text to read")](images/en/04f-import-plusieurs-pdf.webp)
+
+*The summary of an import of several PDFs: two patterns imported, one file left aside with its reason.*
+
 - **Import a {app} file**: in "+ Add pattern", this option takes a
   **.rowtine** file, that is a pattern already prepared in the
   {app} format (its text and images). It goes into your library as is,
@@ -691,14 +729,22 @@ same choice, to fix a wrongly guessed type) and a **Just an image** button
 to go back to a plain photo, handy if the import missed a chart or if
 you'd rather a plain photo stayed a plain photo.
 
-**Adding images: three doors.** In a pattern's photos, from its page or
-from the correction editor, the **Add an image** button offers three
-sources: **Camera or gallery** (a sheet lets you choose between taking a
-photo and picking one from your own images), **Browse files** (your device's
-picker, for an image stored elsewhere), and **From the pattern's PDF** when
-it exists: you pick the page there and the app has you crop it, the
-only source that goes through that cropping. Every image joins the pattern's
-photos, ready to be inserted or followed.
+**Adding images: two doors.** In a pattern's photos, from its page or
+from the correction editor, the **Add an image** button offers two
+sources: a sheet that lets you **Choose from gallery** (your device's picker
+opens, for an image stored elsewhere) or **Take a photo**, and **From the
+pattern's PDF** when it exists: you pick the page there and the app has you
+crop it, the only source that goes through that cropping. Every image joins
+the pattern's photos, ready to be inserted or followed.
+
+**Adding a diagram from the PDF, in one step.** When the pattern has a PDF,
+the **Add a diagram from the PDF** button sits in the correction editor,
+above the text. First put the cursor on the step that should carry the
+diagram. Then tap the button: you pick the page of the PDF, crop the
+diagram, and the image is placed under that step. If the cursor is on no
+step, the image joins the pattern's photos, ready to be inserted later. The
+screen shown at the end of an import leads straight there, with a line and a
+button, without going through the photos.
 
 **An image's menu.** In the editor's text, tapping an image opens a small
 immediate menu: **follow it as a chart** if it isn't one yet, or
@@ -914,13 +960,13 @@ The **My tools** screen, in the menu right after the yarn stash, keeps track of 
 - **A crochet hook set** works the same way: you tick the sizes of its hooks, on the hook size scale (4 mm · G-6). Tick **Interchangeable Tunisian hooks** to add its cables; without that box, the set has no cables. For a project's missing size, a hook set counts for crochet only, and a needle set for knitting only. Under a size, it shows as "hooks from the set".
 - **By type or by size**: two buttons at the top of the screen switch the layout. **By type** sorts your tools by family (Needles, Sets, Hooks), then by type. **By size** groups them size by size, all families together; loose cables and tools without a size come last. A set shows up under each of its sizes, with a line such as "tips from the KnitPro set", so you know straight away that your 4 mm tip is in the set. The app remembers your choice on this device.
 - **Size chips**: below those two buttons, there is one chip for each size you own. Tap a chip to show only the tools in that size; tap it again to clear the filter. The search field just below looks through brand, line, notes and storage place. If nothing matches, **Clear search and size** brings everything back.
-- **A tool's page**: tap a tool to open it. It gathers everything you noted, plus your photos; tap the star to choose the cover photo. In the list, each tool takes two rows: the first starts with the brand and product line, then the size; the second gives the type, length, material, the count when there are several, and always ends with the condition (available, lent, lost…), so a lent or lost needle won't catch you out.
+- **A tool's page**: tap a tool to open it. It gathers everything you noted, plus your photos; tap the star to choose the cover photo. In the list, each tool takes two rows: the first starts with the brand and product line, then the size; the second gives the type, length, material, the count when there are several, and always ends with the condition (a pictogram, or the word for lost and damaged), so a lent or lost needle won't catch you out.
 - **Edit, duplicate or delete** a tool from the **Actions** menu (vertical three-dot icon) at the top of its page. **Duplicate** opens the form already filled in with everything except the photos: handy for the same needle in another size. **Delete** moves the tool to the trash. **Undo**, right after, puts it back, and the trash in Settings keeps it until you empty it.
 - **Your tools are backed up**: they are copied to the {app} folder along with everything else, and their photos go into a subfolder named **Outils**. A restore gives them back exactly as they were.
 - **Spreadsheet export**: the **My tools** button, in the export section of Settings, exports your tool stock to a spreadsheet (CSV), just like your yarn stash. Each tool takes one row, with its size equivalent, its price and its currency.
 - **A size missing from your stock**: on a project page, under the Needles (or Hook) tile, a discreet line flags each requested size that is not in your tools. It only appears once you have at least one tool.
-- **Link your tools to a project**: on a project page, **Details** tab, the **My tools** tile lists the tools you linked to it, and **Choose tools** opens the checklist, starting with those in the project's sizes. A tool linked to an In progress project shows “in use:” followed by the project's name in **My tools** and in the checklist, and its page names the projects that use it. Like the size note, the tile only appears once you have at least one tool. When you pause a project, the app offers to free its tools for another project; when you resume it, it offers to take back the ones that are still free.
-- **Take one size from a set**: in the checklist, a set has no box of its own; it unfolds into its sizes, the project's sizes first. Tick the size you take; if the set has cables, also pick a cable, or **no cable**. Only that size is in use, not the whole set: in **My tools**, the set's row says "in use: 4 mm (Hat)" or "available". A size or cable already taken by another In progress project can still be ticked, marked "taken:" followed by the project's name, so you can move a tip from one project to another. The set's page names the project of each taken size and counts the taken cables ("80 cm ×2, 1 taken (Hat)"); the project tile shows "KnitPro Zing · 4 mm + 80 cm". A set linked as a whole before this version keeps its **Whole set (earlier link)** box: untick it, or tick a size to replace it.
+- **Link your tools to a project**: on a project page, **Details** tab, the **My tools** tile lists the tools you linked to it, and **Choose tools** opens the checklist, starting with those in the project's sizes. In **My tools** and in the checklist, a tool's condition reads at a glance: a green tick means available; a red cross, taken by an In progress project, whose name is written next to it; two opposite arrows, lent; two arrows in a circle, to replace. Lost and damaged stay written out in words. A tool's page spells its condition out in full and names the projects that use it. Like the size note, the tile only appears once you have at least one tool. When you pause a project, the app offers to free its tools for another project; when you resume it, it offers to take back the ones that are still free.
+- **Take one size from a set**: in the checklist, a set has no box of its own; it unfolds into its sizes, the project's sizes first. Tick the size you take; if the set has cables, also pick a cable, or **no cable**. Only that size is in use, not the whole set: in **My tools**, the set's row shows an orange half circle, with the size taken written next to it ("4 mm (Hat)"), as long as some sizes are still free; a red cross when all its sizes are taken, and a green tick when none is. A size or cable already taken by another In progress project can still be ticked, marked "taken:" followed by the project's name, so you can move a tip from one project to another. The set's page names the project of each taken size and counts the taken cables ("80 cm ×2, 1 taken (Hat)"); the project tile shows "KnitPro Zing · 4 mm + 80 cm". A set linked as a whole before this version keeps its **Whole set (earlier link)** box: untick it, or tick a size to replace it.
 
 Until you add your first tool, the screen shows a sample line, a 4 mm bamboo circular needle: it is never saved.
 

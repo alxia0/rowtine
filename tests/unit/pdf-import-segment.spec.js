@@ -1129,6 +1129,23 @@ describe('segmentSections — une entrée de glossaire n’est pas un titre', ()
   })
 })
 
+// Croissant Sweater (07/12/2026), bug 4 : rubriques fil écrites sans le mot « yarn » seul.
+describe('kindForTitle — rubriques fil du Croissant', () => {
+  it.each([
+    'Suggested yarn:', 'Suggested yarns:', 'Yarn used:',
+    'You’ll need approx:', 'You\'ll need approx:', 'Sample knitted with yarns:', 'Samples knitted with yarns (1)',
+  ])('« %s » est classée fil', (t) => {
+    expect(kindForTitle(t)).toBe('fil')
+  })
+  it('« Note About Substituting Yarns » n’est pas une rubrique fil', () => {
+    expect(kindForTitle('Note About Substituting Yarns')).not.toBe('fil')
+    expect(kindForTitle('Yarns')).toBe('fil')
+  })
+  it('« tapestry needle » seul n’est pas classé fil', () => {
+    expect(kindForTitle('tapestry needle')).not.toBe('fil')
+  })
+})
+
 describe('detectTitle', () => {
   it('prend la plus grande police des 2 premières pages', () => {
     const pages = [[{ text: 'petit', size: 9, bold: false, y: 0 }, { text: 'Stockholm Sweater', size: 26, bold: true, y: 0 }]]

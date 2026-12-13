@@ -81,7 +81,7 @@ Beim Öffnen der App findest du:
   Schaltfläche **PDF importieren**, die deine **Anleitungen** direkt beim
   Hinzufügen einer Anleitung öffnet.
 - Ganz am Anfang, solange die App nur die Beispiele enthält, beschränkt sich der
-  Start auf das Wesentliche: Eine Karte **PDF-Anleitung importieren** ersetzt die
+  Start auf das Wesentliche: Eine Karte **Eine oder mehrere PDF-Anleitungen importieren** ersetzt die
   Kachel Fortsetzen und die Übersicht. Beides kehrt zurück, sobald du dein erstes
   Projekt erstellt oder deine erste Anleitung importiert hast.
 - Und schließlich bringt dich **das Menü oben rechts** jederzeit zum
@@ -142,6 +142,27 @@ einen eigenen Preis haben.
   Vollbild: Du kannst dann zoomen (Zwei-Finger-Zoom oder Doppeltipp),
   dich im vergrößerten Bild verschieben, um ein Maschendetail zu
   studieren, und es mit dem ×-Button wieder schließen.
+  Um Fotos hinzuzufügen, tippe auf **Foto hinzufügen**: Du wählst zwischen deiner
+  Galerie und der Kamera. In der Galerie kannst du bis zu 20 Fotos auf einmal
+  anhaken: Sie werden ohne Zuschneiden hinzugefügt (ein Galeriefoto ist oft schon
+  zugeschnitten), mit dem Fortschritt „Hinzufügen: 3 von 8“ und danach „8 Fotos
+  hinzugefügt.“. Die Kamera bietet das Zuschneiden immer gleich bei der Aufnahme an.
+  Um ein Foto später zuzuschneiden, öffne es im Vollbild und tippe auf die Schaltfläche
+  mit den zwei Winkeln: Die Meldung „Foto zugeschnitten.“, die danach erscheint, bietet
+  **Rückgängig**, falls das Ergebnis nicht passt.
+  Um Fotos auf deinem Telefon zu behalten, tippe über den Fotos auf
+  **Auswählen**, hake die gewünschten an (oder **Alle auswählen**) und tippe
+  dann unten auf **Auf dem Telefon speichern**. Sie landen im Ordner
+  **Partage** deines {app}-Ordners, dem einzigen, den die Galerie deines
+  Telefons zeigt: Dort findest du sie und teilst sie, wann du willst, aus
+  jeder App. Speicherst du dasselbe Foto noch einmal, wird das Bild ersetzt,
+  ohne Doppel. Ein im Vollbild geöffnetes Foto speicherst du auch einzeln, mit
+  dem Pfeil nach unten.
+
+![Der Reiter Fotos der Wintermütze im Auswahlmodus: „Alle auswählen“ und „Abbrechen“ über drei Fotos (eine Zopfmütze, ein Schal, eine Granny-Tasche), das erste und das dritte angehakt, unten die Schaltfläche „Auf dem Telefon speichern (2)“](images/de/02d-photos-selection.webp)
+
+*Der Reiter Fotos im Auswahlmodus: Du hakst die gewünschten Fotos an, dann speichert ein einziger Button sie im Ordner Partage.*
+
 - **Sitzungen**: der Verlauf deiner Strick-/Häkelsitzungen, mit der Dauer
   jeder einzelnen und der Möglichkeit, eine Sitzung
   manuell hinzuzufügen (falls du ohne geöffnete App gestrickt hast). Auch die
@@ -243,6 +264,11 @@ den **Fotos** des Projekts und öffnet dann das Teilen-Menü deines Telefons. Du
 es schließen, ohne etwas zu verschicken: Das Abzeichen bleibt bei den Fotos. Und wenn
 du eine Einstellung änderst und erneut teilst, ohne den Bildschirm verlassen zu haben,
 wird das vorige Abzeichen ersetzt, nicht verdoppelt.
+
+Direkt darunter erzeugt **Auf dem Telefon speichern** dasselbe Bild und legt es im Ordner
+**Partage** deines {app}-Ordners ab, sichtbar in der Galerie deines Telefons: Du teilst
+es später, in deinem Tempo. Die übrigen Fotos von {app} (Projekte, Anleitungen, Garne,
+Werkzeuge) bleiben aus der Galerie heraus.
 
 ## 3. Die Anleitung, die sich dir anpasst: der interaktive Lesemodus
 
@@ -578,6 +604,22 @@ zusätzlich einzustellen: Es ist derselbe Bildschirm, nur bequemer.
   Vorschaubildern die Seiten der gewünschten Anleitung an, ohne ihre
   gemeinsamen Seiten (Material, Abkürzungen) zu vergessen. Erkennt die App eine
   Sammlung selbst, schlägt sie dir direkt vor, die Seiten zu wählen.
+  **Mehrere PDFs auf einmal**: Unter „Anleitung hinzufügen“ nimmt die Option
+  **Eine oder mehrere PDF-Anleitungen importieren** mehrere Dateien an, jede davon eine eigene
+  Anleitung (höchstens 5 pro Import). Die App liest sie nacheinander und
+  zeigt dabei „Anleitung 2 von 5“ und den Namen der aktuellen Datei an;
+  „Import stoppen“ lässt die noch nicht gelesenen Dateien beiseite. Am Ende
+  listet eine Bilanz jede Datei auf: importiert, mit einer Schaltfläche
+  **Anleitung öffnen**, oder beiseitegelassen mit ihrem Grund (gescanntes PDF,
+  keine Anleitung, Sammlung, Layout in Spalten). Eine Sammlung oder ein PDF in
+  Spalten importierst du danach einzeln, um ihre Seiten zu wählen oder zu
+  entscheiden. Jede importierte Anleitung liest du gegen, genau wie nach einem
+  einzelnen Import.
+
+![Die Bilanz eines Imports mehrerer PDFs: „2 Anleitungen von 3 Dateien importiert“, der Hinweis „Lies die Anleitung durch, bevor du startest“, dann bonnet.pdf und echarpe.pdf importiert, jeweils mit der Schaltfläche „Anleitung öffnen“, und scan-recu.pdf abgelehnt („gescanntes PDF, kein lesbarer Text“)](images/de/04f-import-plusieurs-pdf.webp)
+
+*Die Bilanz eines Imports mehrerer PDFs: zwei Anleitungen importiert, eine Datei mit ihrem Grund beiseitegelassen.*
+
 - **{app}-Datei importieren**: Unter „Anleitung hinzufügen“ nimmt diese
   Option eine **.rowtine**-Datei an, also eine Anleitung, die
   schon im {app}-Format vorbereitet ist (Text und Bilder). Sie kommt
@@ -750,16 +792,25 @@ Schaltfläche **Nur ein Bild**, um zu einem einfachen Foto zurückzukehren,
 praktisch, falls der Import ein Diagramm übersehen hat oder umgekehrt
 ein einfaches Foto ein einfaches Foto bleiben soll.
 
-**Bilder hinzufügen: drei Türen.** In den Fotos einer Anleitung, von
+**Bilder hinzufügen: zwei Türen.** In den Fotos einer Anleitung, von
 ihrer Karte oder aus dem Korrektur-Editor, bietet die Schaltfläche
-**Bild hinzufügen** drei Quellen: **Kamera oder Galerie** (ein Blatt
-lässt dich wählen, ob du ein Foto aufnimmst oder aus deinen Bildern
-nimmst), **Dateien durchsuchen** (die Dateiauswahl deines Geräts, für
-ein Bild, das anderswo liegt), und **Aus dem PDF der Anleitung**, wenn
-es eines gibt: Dort wählst du die Seite, und die App lässt sie dich
-zuschneiden. Das ist die einzige Quelle, die durch diesen Zuschnitt
-geht. Jedes Bild landet in den Fotos der Anleitung, bereit zum Einfügen oder
-Verfolgen.
+**Bild hinzufügen** zwei Quellen: ein Blatt, auf dem du **Aus der Galerie
+wählen** (die Dateiauswahl deines Geräts öffnet sich, für ein Bild, das
+anderswo liegt) oder **Foto aufnehmen** kannst, und **Aus dem PDF der
+Anleitung**, wenn es eines gibt: Dort wählst du die Seite, und die App
+lässt sie dich zuschneiden. Das ist die einzige Quelle, die durch diesen
+Zuschnitt geht. Jedes Bild landet in den Fotos der Anleitung, bereit zum
+Einfügen oder Verfolgen.
+
+**Ein Diagramm aus dem PDF, in einem Schritt.** Hat die Anleitung ein PDF,
+findest du die Schaltfläche **Diagramm aus dem PDF hinzufügen** im
+Korrektur-Editor, über dem Text. Setze zuerst den Cursor in den Schritt,
+der das Diagramm tragen soll. Tippe dann auf die Schaltfläche: Du wählst
+die Seite des PDFs, schneidest das Diagramm zu, und das Bild landet unter
+diesem Schritt. Steht der Cursor in keinem Schritt, kommt das Bild zu den
+Fotos der Anleitung, bereit zum späteren Einfügen. Der Bildschirm am Ende
+eines Imports führt direkt dorthin, mit einer Zeile und einer
+Schaltfläche, ohne Umweg über die Fotos.
 
 **Das Menü eines Bildes.** Im Text des Editors öffnet ein Antippen auf
 ein Bild ein kleines Direktmenü: es **als Diagramm verfolgen**, falls es
@@ -999,13 +1050,13 @@ Der Bildschirm **Meine Nadeln**, im Menü direkt nach dem Garnvorrat, hält dein
 - **Ein Häkelnadelset** funktioniert genauso: Du hakst die Größen seiner Häkelnadeln an, auf der Häkelnadel-Skala (4 mm · G-6). Hake **Austauschbare tunesische Häkelnadeln** an, um Kabel hinzuzufügen; ohne dieses Kästchen hat das Set keine Kabel. Bei der fehlenden Größe eines Projekts zählt ein Häkelnadelset nur für Häkeln und ein Nadelset nur für Stricken. Unter einer Größe erscheint es als „Häkelnadeln aus dem Set“.
 - **Nach Art oder nach Stärke**: Zwei Schaltflächen oben auf dem Bildschirm wechseln die Ansicht. **Nach Art** ordnet deine Nadeln nach Gruppe (Stricknadeln, Sets, Häkelnadeln) und dann nach Art. **Nach Stärke** fasst sie Stärke für Stärke zusammen, alle Gruppen gemischt; einzelne Seile und Nadeln ohne Stärke stehen am Ende. Ein Set erscheint unter jeder seiner Stärken, mit einer Zeile wie „Spitzen aus dem Set KnitPro“: So weißt du sofort, dass deine 4-mm-Spitze im Set steckt. Die App merkt sich deine Wahl auf diesem Gerät.
 - **Die Stärken als Chips**: Unter den beiden Schaltflächen gibt es einen Chip für jede Stärke, die du besitzt. Tippst du einen an, siehst du nur noch die Nadeln dieser Stärke; tippst du ihn noch einmal an, ist der Filter wieder weg. Das Suchfeld darunter sucht in Marke, Serie, Notizen und Aufbewahrungsort. Passt nichts, holt **Suche und Stärke zurücksetzen** alles zurück.
-- **Die Karte einer Nadel**: Tippst du auf eine Nadel, öffnet sie sich. Dort steht alles, was du notiert hast, dazu deine Fotos; mit dem Stern wählst du das Titelfoto. In der Liste zeigt jedes Werkzeug zwei Zeilen: Die erste beginnt mit Marke und Serie, dann folgt die Stärke; die zweite nennt Art, Länge, Material, die Anzahl, wenn es mehrere sind, und endet immer mit dem Zustand (verfügbar, verliehen, verloren …), damit dich eine verliehene oder verlorene Nadel nicht überrascht.
+- **Die Karte einer Nadel**: Tippst du auf eine Nadel, öffnet sie sich. Dort steht alles, was du notiert hast, dazu deine Fotos; mit dem Stern wählst du das Titelfoto. In der Liste zeigt jedes Werkzeug zwei Zeilen: Die erste beginnt mit Marke und Serie, dann folgt die Stärke; die zweite nennt Art, Länge, Material, die Anzahl, wenn es mehrere sind, und endet immer mit dem Zustand (ein Symbol, oder das Wort bei verloren und beschädigt), damit dich eine verliehene oder verlorene Nadel nicht überrascht.
 - **Eine Nadel bearbeiten, duplizieren oder löschen**: über das Menü **Aktionen** (senkrechtes Dreipunkt-Symbol) oben auf ihrer Karte. **Duplizieren** öffnet das Formular schon ausgefüllt, mit allem außer den Fotos: praktisch für dieselbe Nadel in einer anderen Stärke. **Löschen** verschiebt sie in den Papierkorb. **Rückgängig**, gleich danach, holt sie zurück, und der Papierkorb in den Einstellungen bewahrt sie auf, bis du ihn leerst.
 - **Deine Nadeln sind in der Sicherung dabei**: Sie werden mit allem anderen in den {app}-Ordner kopiert, ihre Fotos in einen Unterordner namens **Outils**. Eine Wiederherstellung bringt sie unverändert zurück.
 - **Tabellenexport**: Die Schaltfläche **Meine Nadeln** im Export-Bereich der Einstellungen exportiert deine Nadeln und Häkelnadeln als Tabelle (CSV), genau wie deinen Garnvorrat. Jedes Stück steht in einer Zeile, mit seiner Größenentsprechung, seinem Preis und seiner Währung.
 - **Größe fehlt im Bestand**: Auf der Projektseite weist unter der Kachel Nadeln (oder Häkelnadel) eine dezente Zeile auf jede verlangte Größe hin, die nicht in deinen Nadeln ist. Sie erscheint erst, wenn du mindestens eine Nadel eingetragen hast.
-- **Nadeln mit einem Projekt verknüpfen**: Auf der Projektseite, Reiter **Details**, listet die Kachel **Meine Nadeln** die Nadeln, die du verknüpft hast, und **Nadeln auswählen** öffnet die Liste zum Ankreuzen, zuerst die in den Größen des Projekts. Eine Nadel, die mit einem Projekt In Arbeit verknüpft ist, trägt in **Meine Nadeln** und in der Liste zum Ankreuzen den Hinweis „in Gebrauch:“ mit dem Namen des Projekts, und ihre Seite nennt die Projekte, die sie verwenden. Wie der Größenhinweis erscheint die Kachel erst, wenn du mindestens eine Nadel eingetragen hast. Wenn du ein Projekt pausierst, schlägt die App vor, seine Nadeln für ein anderes Projekt freizugeben; wenn du es wieder aufnimmst, schlägt sie vor, die noch freien zurückzunehmen.
-- **Eine Größe aus einem Set nehmen**: In der Auswahlliste hat ein Set kein eigenes Kästchen, es klappt sich in seine Größen auf, die des Projekts zuerst. Hake die Größe an, die du nimmst; hat das Set Kabel, wählst du auch ein Kabel oder **kein Kabel**. Nur diese Größe ist belegt, nicht das ganze Set: In **Meine Nadeln** zeigt die Zeile des Sets „in Gebrauch: 4 mm (Mütze)“ oder „verfügbar“. Eine Größe oder ein Kabel, das schon ein anderes laufendes Projekt nutzt, kannst du trotzdem anhaken, mit dem Hinweis „belegt:“ und dem Projektnamen; so wechselt eine Spitze von einem Projekt zum anderen. Die Seite des Sets nennt bei jeder belegten Größe das Projekt und zählt die belegten Kabel („80 cm ×2, 1 belegt (Mütze)“); die Projektkachel zeigt „KnitPro Zing · 4 mm + 80 cm“. Ein Set, das vor dieser Version als Ganzes verknüpft wurde, behält sein Kästchen **Ganzes Set (frühere Verknüpfung)**: Entferne den Haken oder hake eine Größe an, um es zu ersetzen.
+- **Nadeln mit einem Projekt verknüpfen**: Auf der Projektseite, Reiter **Details**, listet die Kachel **Meine Nadeln** die Nadeln, die du verknüpft hast, und **Nadeln auswählen** öffnet die Liste zum Ankreuzen, zuerst die in den Größen des Projekts. In **Meine Nadeln** und in der Liste zum Ankreuzen siehst du den Zustand einer Nadel auf einen Blick: Ein grüner Haken heißt verfügbar; ein rotes Kreuz, von einem Projekt In Arbeit belegt, dessen Name daneben steht; zwei gegenläufige Pfeile, verliehen; zwei Pfeile im Kreis, zu ersetzen. Verloren und beschädigt bleiben als Wort ausgeschrieben. Die Seite einer Nadel schreibt den Zustand voll aus und nennt die Projekte, die sie verwenden. Wie der Größenhinweis erscheint die Kachel erst, wenn du mindestens eine Nadel eingetragen hast. Wenn du ein Projekt pausierst, schlägt die App vor, seine Nadeln für ein anderes Projekt freizugeben; wenn du es wieder aufnimmst, schlägt sie vor, die noch freien zurückzunehmen.
+- **Eine Größe aus einem Set nehmen**: In der Auswahlliste hat ein Set kein eigenes Kästchen, es klappt sich in seine Größen auf, die des Projekts zuerst. Hake die Größe an, die du nimmst; hat das Set Kabel, wählst du auch ein Kabel oder **kein Kabel**. Nur diese Größe ist belegt, nicht das ganze Set: In **Meine Nadeln** zeigt die Zeile des Sets einen orangen Halbkreis, mit der genommenen Größe daneben („4 mm (Mütze)“), solange noch Größen frei sind; ein rotes Kreuz, wenn alle Größen belegt sind, und einen grünen Haken, wenn keine belegt ist. Eine Größe oder ein Kabel, das schon ein anderes laufendes Projekt nutzt, kannst du trotzdem anhaken, mit dem Hinweis „belegt:“ und dem Projektnamen; so wechselt eine Spitze von einem Projekt zum anderen. Die Seite des Sets nennt bei jeder belegten Größe das Projekt und zählt die belegten Kabel („80 cm ×2, 1 belegt (Mütze)“); die Projektkachel zeigt „KnitPro Zing · 4 mm + 80 cm“. Ein Set, das vor dieser Version als Ganzes verknüpft wurde, behält sein Kästchen **Ganzes Set (frühere Verknüpfung)**: Entferne den Haken oder hake eine Größe an, um es zu ersetzen.
 
 Solange du noch keine Nadel eingetragen hast, zeigt der Bildschirm eine Beispielzeile, eine Rundstricknadel aus Bambus in 4 mm: Sie wird nie gespeichert.
 

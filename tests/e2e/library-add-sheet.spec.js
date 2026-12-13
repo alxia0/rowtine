@@ -8,7 +8,7 @@
 // Rowtine » pour un .rowtine ou un .zip, ajout manuel). 29/09 : libellé « Importer un
 // fichier Rowtine », avec une sous-ligne qui renvoie au convertisseur du site.
 //
-// Piège de cette tâche : le 1er choix (« Importer un patron PDF ») est un
+// Piège de cette tâche : le 1er choix (« Importer un ou plusieurs patrons PDF ») est un
 // <label class="btn"> enveloppant un <input type="file"> masqué — le sélecteur de
 // fichiers natif exige un geste utilisateur DIRECT sur ce label. Déplacer ce label dans
 // la feuille ne doit pas casser l'ouverture du sélecteur : c'est la preuve la plus
@@ -37,7 +37,7 @@ test('un seul bouton d’ajout visible ; le tap ouvre une feuille à 3 choix', a
   // `not.toBeVisible()`, qui ignore l'opacité) : ils doivent être absents du DOM, pas
   // seulement masqués visuellement — sinon un masquage CSS cassé (`opacity: 0`) passerait
   // ce test à tort.
-  await expect(page.getByText('Importer un patron PDF')).toHaveCount(0)
+  await expect(page.getByText('Importer un ou plusieurs patrons PDF')).toHaveCount(0)
   await expect(page.getByText('Importer un patron (.zip)')).toHaveCount(0)
   await expect(page.getByText('Importer un fichier Rowtine')).toHaveCount(0)
   await expect(page.getByText(/Import IA/)).toHaveCount(0)
@@ -50,7 +50,7 @@ test('un seul bouton d’ajout visible ; le tap ouvre une feuille à 3 choix', a
   // ne mentionne plus l'IA (retirée le 19/07).
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('Importer un patron PDF')
+  await expect(dialog).toContainText('Importer un ou plusieurs patrons PDF')
   await expect(dialog).toContainText('Importer un fichier Rowtine')
   await expect(dialog).toContainText('Créer manuellement')
   // Le texte d'avertissement retiré ne doit plus apparaître dans la
@@ -81,7 +81,7 @@ test('un seul bouton d’ajout visible ; le tap ouvre une feuille à 3 choix', a
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('🚩 le tap sur « Importer un patron PDF » dans la feuille ouvre le VRAI sélecteur de fichiers natif', async ({
+test('🚩 le tap sur « Importer un ou plusieurs patrons PDF » dans la feuille ouvre le VRAI sélecteur de fichiers natif', async ({
   page,
 }) => {
   await openAddPatternSheet(page)
@@ -96,7 +96,9 @@ test('🚩 le tap sur « Importer un patron PDF » dans la feuille ouvre le VRAI
   // celui du PDF par son input.
   await page.locator('label.lib-import').filter({ has: page.locator('.lib-import__input--pdf') }).click()
   const chooser = await chooserPromise
-  expect(chooser.isMultiple()).toBe(false)
+  // Import multiple (lot 1.5.2) : la porte PDF accepte plusieurs fichiers. Un seul fichier
+  // fourni suit le parcours d'avant, vérifié juste en dessous.
+  expect(chooser.isMultiple()).toBe(true)
 
   // Bout en bout : fournir le fichier au chooser mène bien à l'écran d'import local,
   // exactement comme avant le déplacement du label (non-régression fonctionnelle) —

@@ -89,47 +89,144 @@ describe('backupAll — écriture de base', () => {
   })
 })
 
-describe('backupAll — .nomedia à la racine (photos hors galerie)', () => {
+describe('backupAll — .nomedia par dossier de photos, plus à la racine (Partage visible)', () => {
   let storage
 
   beforeEach(() => {
     storage = new MemoryBackupStorage()
   })
 
-  it('pose un .nomedia vide à la racine, à côté de Projets et Patrons', async () => {
+  // Enregistre, dans l'ordre, chaque écriture et chaque suppression.
+  function spyOps(s) {
+    const ops = []
+    const w = s.writeFile.bind(s)
+    const r = s.remove.bind(s)
+    s.writeFile = async (path, data, opts) => {
+      ops.push(['write', path])
+      return w(path, data, opts)
+    }
+    s.remove = async (path) => {
+      ops.push(['remove', path])
+      return r(path)
+    }
+    return ops
+  }
+
+  // Relève toute image écrite alors qu'aucun .nomedia ne la couvre (ni la racine, ni son
+  // dossier de premier niveau) : c'est exactement une image que la galerie indexerait.
+  function watchUncovered(s, out) {
+    const w = s.writeFile.bind(s)
+    s.writeFile = async (path, data, opts) => {
+      if (/\.(jpg|png|webp|gif)(\.tmp)?$/.test(path)) {
+        const top = path.split('/')[0]
+        const covered = (await s.exists('.nomedia')) || (path.includes('/') && (await s.exists(`${top}/.nomedia`)))
+        if (!covered) out.push(path)
+      }
+      return w(path, data, opts)
+    }
+  }
+
+  const richSnapshot = () =>
+    baseSnapshot({
+      yarns: [{ id: 1, name: 'Mérinos', photo: PHOTO_A }],
+      tools: [{ id: 2, photos: [PHOTO_B] }],
+      libraryPatterns: [{ id: 40, name: 'Châle', photos: [PHOTO_B] }],
+      keepIds: { projects: [7], patterns: [40] },
+    })
+
+  it('pose un .nomedia vide dans Projets et Patrons, aucun à la racine', async () => {
     await backupAll(storage, baseSnapshot({ projects: [], keepIds: { projects: [], patterns: [] } }))
-    expect(await storage.exists('.nomedia')).toBe(true)
-    expect(await storage.readFile('.nomedia')).toBe('')
+    for (const dir of ['Projets', 'Patrons']) {
+      expect(await storage.readFile(`${dir}/.nomedia`)).toBe('')
+      expect((await storage.readdir(dir)).find((e) => e.name === '.nomedia')).toEqual({ name: '.nomedia', isDir: false, size: 0 })
+    }
     const racine = await storage.readdir('')
-    expect(racine.find((e) => e.name === '.nomedia')).toEqual({ name: '.nomedia', isDir: false, size: 0 })
-    expect(racine.map((e) => e.name)).toEqual(expect.arrayContaining(['.nomedia', 'Projets', 'Patrons']))
+    expect(racine.map((e) => e.name)).not.toContain('.nomedia')
+    expect(racine.filter((e) => e.isDir).map((e) => e.name).sort()).toEqual(['Patrons', 'Projets'])
   })
 
-  it('ne le réécrit pas s\'il existe déjà', async () => {
+  it('ne crée ni Laines/ ni Outils/ sans photo à y écrire', async () => {
+    await backupAll(storage, baseSnapshot({ yarns: [{ id: 1, name: 'Mérinos' }], tools: [{ id: 2 }] }))
+    expect(await storage.exists('Laines')).toBe(false)
+    expect(await storage.exists('Outils')).toBe(false)
+  })
+
+  it('Laines/ et Outils/ reçoivent leur .nomedia AVANT leur première photo', async () => {
+    const ops = spyOps(storage)
+    await backupAll(storage, richSnapshot())
+    for (const [dir, prefix] of [
+      ['Laines', 'Laines/laine-photo-'],
+      ['Outils', 'Outils/outil-photo-'],
+    ]) {
+      const marker = ops.findIndex(([op, p]) => op === 'write' && p === `${dir}/.nomedia`)
+      const firstPhoto = ops.findIndex(([op, p]) => op === 'write' && p.startsWith(prefix))
+      expect(marker).toBeGreaterThanOrEqual(0)
+      expect(firstPhoto).toBeGreaterThan(marker)
+    }
+  })
+
+  it('invariant : aucune image écrite hors d’un .nomedia, installation neuve comme migrée', async () => {
+    const uncovered = []
+    watchUncovered(storage, uncovered)
+    await backupAll(storage, richSnapshot())
+    // Installation 1.5.1 : la racine porte encore son .nomedia, la sauvegarde suivante migre.
+    const migrated = new MemoryBackupStorage()
+    await migrated.writeFile('.nomedia', '')
+    watchUncovered(migrated, uncovered)
+    await backupAll(migrated, richSnapshot())
+    expect(uncovered).toEqual([])
+    expect(await migrated.exists('.nomedia')).toBe(false)
+    for (const dir of ['Projets', 'Patrons', 'Laines', 'Outils']) expect(await migrated.exists(`${dir}/.nomedia`)).toBe(true)
+  })
+
+  it('migration 1.5.1 : le .nomedia de la racine est retiré APRÈS la pose des marqueurs', async () => {
+    await storage.mkdir('Laines')
     await storage.writeFile('.nomedia', '')
-    const calls = spyWrites(storage)
+    const ops = spyOps(storage)
     await backupAll(storage, baseSnapshot())
-    expect(calls).not.toContain('.nomedia')
+    const rootRemoval = ops.findIndex(([op, p]) => op === 'remove' && p === '.nomedia')
+    expect(rootRemoval).toBeGreaterThanOrEqual(0)
+    for (const dir of ['Projets', 'Patrons', 'Laines']) {
+      const marker = ops.findIndex(([op, p]) => op === 'write' && p === `${dir}/.nomedia`)
+      expect(marker).toBeGreaterThanOrEqual(0)
+      expect(marker).toBeLessThan(rootRemoval)
+    }
+    expect(await storage.exists('.nomedia')).toBe(false)
   })
 
-  it('ne le compte ni dans stats.written ni dans la progression written', async () => {
+  it('ne réécrit pas un marqueur déjà posé et ne retire rien au 2e passage (idempotence)', async () => {
+    const snapshot = baseSnapshot()
+    await backupAll(storage, snapshot)
+    const ops = spyOps(storage)
+    await backupAll(storage, snapshot)
+    expect(ops.filter(([, p]) => p.endsWith('.nomedia'))).toEqual([])
+    expect(await storage.exists('Projets/.nomedia')).toBe(true)
+  })
+
+  it('ne compte les marqueurs ni dans stats.written ni dans stats.removed ni dans la progression', async () => {
+    await storage.writeFile('.nomedia', '')
     const calls = spyWrites(storage)
     const progress = []
     const stats = await backupAll(storage, baseSnapshot(), { onProgress: (p) => progress.push(p) })
-    expect(calls).toContain('.nomedia')
-    expect(stats.written).toBe(calls.filter((p) => p !== '.nomedia').length)
-    expect(progress.length).toBeGreaterThan(0)
+    expect(calls).toContain('Projets/.nomedia')
+    expect(stats.written).toBe(calls.filter((p) => !p.endsWith('.nomedia')).length)
+    expect(stats.removed).toBe(0)
     expect(progress[0].written).toBe(0)
     expect(progress.at(-1).written).toBe(stats.written)
   })
 
-  it('une 2e sauvegarde identique ne réécrit pas .nomedia (idempotence)', async () => {
-    const snapshot = baseSnapshot()
-    await backupAll(storage, snapshot)
-    const calls = spyWrites(storage)
-    await backupAll(storage, snapshot)
-    expect(calls.filter((p) => p === '.nomedia')).toHaveLength(0)
-    expect(await storage.exists('.nomedia')).toBe(true)
+  it('Partage/ traverse une sauvegarde intact, ménage compris', async () => {
+    await storage.writeFile('Partage/badge-pull-torsade.jpg', '/9j/', { encoding: 'base64' })
+    await storage.writeFile('Partage/pull-torsade-photo-1.jpg', '/9j/', { encoding: 'base64' })
+    await storage.mkdir('Partage/vieux [3]')
+    // Un projet hors keepIds : le ménage tourne pour de bon pendant ce passage.
+    await backupAll(storage, baseSnapshot())
+    const stats = await backupAll(storage, baseSnapshot({ projects: [], keepIds: { projects: [], patterns: [] } }))
+    expect(stats.removed).toBeGreaterThan(0)
+    expect((await storage.readdir('Partage')).map((e) => e.name).sort()).toEqual(
+      ['badge-pull-torsade.jpg', 'pull-torsade-photo-1.jpg', 'vieux [3]'].sort(),
+    )
+    expect(await storage.exists('Partage/.nomedia')).toBe(false)
   })
 })
 

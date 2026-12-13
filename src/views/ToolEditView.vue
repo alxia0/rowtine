@@ -25,9 +25,12 @@ import {
   TOOL_TYPES, TOOL_TYPE_ORDER, TOOL_CATEGORIES, MATERIALS, HANDLES, TOOL_STATUSES,
   STRAIGHT_LENGTHS_CM, CIRCULAR_LENGTHS_CM, CABLE_LENGTHS_CM, DPN_LENGTHS, TIP_LENGTHS, TUNISIAN_KINDS,
 } from '@/constants/tools'
+import { TECHNIQUES } from '@/constants/status'
 import { sizesFor, sizeScaleFor, sizeEquivalents } from '@/constants/needle-sizes'
 import { sizeTemplateKey, cablesOf } from '@/utils/tool-list'
 
+const CROCHET = TECHNIQUES[1] // technique « crochet » (constants/status.js)
+const HOOK_CATEGORY = TOOL_TYPES.standard.category // catégorie des crochets (constants/tools.js)
 const route = useRoute()
 const router = useRouter()
 const { t, locale } = useI18n()
@@ -193,6 +196,12 @@ onMounted(async () => {
   // Vierge D'ABORD, inconditionnellement (même garde que YarnEditView.vue) : un
   // `duplicateFrom` périmé ne trouve pas de fiche et laisse ce formulaire vierge.
   applyBlank()
+  // Création seule : technique principale crochet => on propose d'office le premier type de la
+  // catégorie des crochets. Tricot : rien de présélectionné, comme avant.
+  if (!route.params.id && !route.query.duplicateFrom && settings.defaultTechnique === CROCHET) {
+    const first = TOOL_TYPE_ORDER.find((k) => TOOL_TYPES[k].category === HOOK_CATEGORY)
+    if (first) chooseType(first)
+  }
   if (route.params.id) {
     const x = toolsStore.tools.find((tt) => tt.id === Number(route.params.id))
     if (x) applyExisting(x)

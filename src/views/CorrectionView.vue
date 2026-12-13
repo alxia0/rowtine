@@ -76,7 +76,7 @@ import { W, WARNING_CODES } from '@/utils/pattern-md/warning-codes'
 import { isDirty } from '@/utils/correction-dirty'
 import { sectionTitleLabel, isSingleSize, slug } from '@/utils/reader'
 import { normalizeReaderForSave, resizeReferenceSizeTable } from '@/utils/reader-edit'
-import { stepLine, sectionLine, sectionTitleAtLine, imageAnchorLine, imageAnchorStepText } from '@/utils/pattern-md/step-line'
+import { stepLine, sectionLine, sectionTitleAtLine, imageAnchorLine, imageAnchorStepText, truncateStepText } from '@/utils/pattern-md/step-line'
 // Le PRÉFIXE de titre, jamais une regex `/^##\s+/` recopiée ici : md-line-type.js l'exporte
 // précisément pour que la même syntaxe ne soit pas décrite à deux endroits (son commentaire
 // de tête le dit — deux formes voisines dérivent au premier ajustement de dialecte, et
@@ -139,6 +139,7 @@ const confirmedLeave = ref(false) // levé juste avant un router.back() volontai
 const chartsOpen = ref(false) // bande « Diagrammes de ce patron » repliée par défaut
 const galleryOpen = ref(false) // bande « Galerie du patron », repliée par défaut, même convention que chartsOpen
 const editorRef = ref(null)
+const pdfDiagramBtnRef = ref(null) // bouton « Ajouter un diagramme du PDF » : cible du défilement `?pdfImage=1`
 const chartStripRef = ref(null) // section .chart-strip (bouton + liste) : cible du scrollIntoView au dépli, cf. toggleCharts
 const actionsRef = ref(null) // barre .correct__actions : sa hauteur MESURÉE pilote scrollMarginBottom, cf. toggleCharts
 
@@ -274,6 +275,14 @@ onMounted(async () => {
     await nextTick()
     editorRef.value?.revealLine(line)
   }
+
+  // Arrivée par la ligne « Un diagramme manque ? » de l'écran d'import (?pdfImage=1) : on
+  // amène le bouton « Ajouter un diagramme du PDF » au centre de l'écran. Rien d'autre :
+  // l'ouverture du choix de page reste un geste de l'utilisatrice.
+  if (route.query?.pdfImage === '1') {
+    await nextTick()
+    pdfDiagramBtnRef.value?.scrollIntoView({ block: 'center' })
+  }
 })
 
 // Galerie du patron (pattern.gallery) : brouillon local, ajout/suppression IMMÉDIATS sur
@@ -371,6 +380,34 @@ async function onGalleryPdfPagePicked(pageDataUrl) {
   }
 }
 
+// Raccourci « Ajouter un diagramme du PDF » : page du PDF, recadrage, puis insertion sous
+// l'étape du curseur (même chemin que « Insérer dans le texte » : la carte `images` que
+// onSave transmet à editableToReader). Sans étape sous le curseur, ou si l'éditeur refuse,
+// l'image va dans les photos du patron, bande ouverte, avec un message qui dit quoi faire.
+// L'ancre est calculée ICI, au moment de l'insertion, jamais en `computed` : le calcul
+// reparcourt tout `draftMd`, il ne doit pas tourner à chaque frappe.
+const pdfDiagramPickerOpen = ref(false)
+async function onPdfDiagramPagePicked(pageDataUrl) {
+  try {
+    const src = await cropper.crop(pageDataUrl)
+    if (!src) return
+    const line = imageAnchorLine(draftMd.value, cursorLine.value)
+    const stepText = imageAnchorStepText(draftMd.value, cursorLine.value) || ''
+    const step = truncateStepText(stepText)
+    const mdPath = assetImagePath(src)
+    if (line && editorRef.value?.insertImageLine(line, mdPath, src)) {
+      images.value.set(mdPath, src)
+      snackbar.show(step ? t('correction.pdfDiagramInserted', { step }) : t('correction.pdfDiagramInsertedNoStep'))
+      return
+    }
+    pushDraftGalleryImage(src)
+    galleryOpen.value = true
+    snackbar.show(t('correction.pdfDiagramToGallery'))
+  } catch {
+    snackbar.show(t('patternExtras.pickError'))
+  }
+}
+
 function removeGalleryImage(idx) {
   draftCoverIndex.value = coverIndexAfterRemoval(idx, draftCoverIndex.value)
   draftGallery.value = draftGallery.value.filter((_, i) => i !== idx)
@@ -394,7 +431,7 @@ const galleryInsertLine = computed(() => (galleryOpen.value ? imageAnchorLine(dr
 const galleryInsertStep = computed(() => {
   const text = galleryOpen.value ? imageAnchorStepText(draftMd.value, cursorLine.value) : null
   if (!text) return null
-  return text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text
+  return truncateStepText(text)
 })
 
 // Insertion d'une image de galerie DANS LE TEXTE (retour terrain 27/08/2026, distinct de
@@ -1324,6 +1361,25 @@ function onCancel() {
         class="input"
         :placeholder="t('project.sizesPlaceholder')"
       />
+      <div v-if="pattern.pdf" class="pdf-diagram">
+        <button
+          ref="pdfDiagramBtnRef"
+          type="button"
+          class="btn pdf-diagram__add"
+          data-test="pdf-diagram-add"
+          aria-describedby="pdf-diagram-hint"
+          @click="pdfDiagramPickerOpen = true"
+        >
+          <AppIcon name="image" :size="18" /> {{ t('correction.pdfDiagramAdd') }}
+        </button>
+        <p id="pdf-diagram-hint" class="pdf-diagram__hint">{{ t('correction.pdfDiagramHint') }}</p>
+        <PdfPagePickerDialog
+          v-model:open="pdfDiagramPickerOpen"
+          data-test="pdf-diagram-picker"
+          :pdf="pattern.pdf"
+          @pick="onPdfDiagramPagePicked"
+        />
+      </div>
       <ReaderTextEditor
         ref="editorRef"
         v-model:md="draftMd"
@@ -1652,6 +1708,8 @@ function onCancel() {
   margin-bottom: var(--sp-4);
 }
 .gallery-strip__hint { margin: 0; font-size: 14px; color: var(--ink-70); }
+.pdf-diagram { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); margin-top: var(--sp-3); }
+.pdf-diagram__hint { margin: 0; font-size: 14px; color: var(--ink-70); }
 .gallery-strip__toggle {
   display: flex;
   align-items: center;

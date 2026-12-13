@@ -6,6 +6,8 @@
 // qui mesure scrollWidth vs clientWidth sur plusieurs routes et grilles ; la 2e par les
 // blocs tablette, qui vérifient le palier --w-content et le nombre de colonnes des grilles.
 import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { completeOnboarding, setCameraPhoto, seedHeatmapSessions, seedCrochetProject, attendreFinFondu } from './helpers'
 
 const TABLETTE_PORTRAIT = { width: 768, height: 1024 }
@@ -682,14 +684,16 @@ test.describe('sélecteurs de la page statistiques (360px, 4 langues)', () => {
   })
 })
 
-// Boutons d'export (§ Réglages) : mesure dédiée à 360px en allemand — le libellé le plus
-// défavorable des trois boutons `.exports .btn` (nav.stash / settings.exportProjects /
-// nav.library). « Anleitungen » (nav.library en allemand) est un mot composé insécable, plus
-// long que ses équivalents fr/en/es — même piège qu'ailleurs dans ce fichier (`.toggle__opt`,
-// tâches 4/5) : `.exports .btn { flex: 1 }` sans `min-width: 0` fait grossir le bouton pour
-// épouser son contenu au lieu de le contenir, et le débordement remonte jusqu'à la PAGE.
+// Vrais textes des 4 langues (jamais retapés à la main).
+const MESSAGES = Object.fromEntries(
+  ['fr', 'en', 'es', 'de'].map((l) => [l, JSON.parse(fs.readFileSync(fileURLToPath(new URL(`../../src/i18n/${l}.json`, import.meta.url)), 'utf8'))]),
+)
 const PETIT_TELEPHONE_REGLAGES = { width: 360, height: 700 }
 
+// Boutons d'export (§ Réglages) : mesure dédiée à 360px en allemand, le libellé le plus
+// défavorable des quatre boutons `.exports .btn` (empilés en colonne, pleine largeur).
+// « Anleitungen » (nav.library en allemand) est un mot composé insécable, plus long que ses
+// équivalents fr/en/es : le contrôle est qu'aucun bouton ne fasse déborder la PAGE à 360 px.
 test.describe('boutons export en allemand (360px)', () => {
   test.use({ viewport: PETIT_TELEPHONE_REGLAGES })
 
@@ -716,4 +720,49 @@ test.describe('boutons export en allemand (360px)', () => {
     )
     expect(overflow).toBe(0)
   })
+})
+
+// Boutons d'export empilés (intent 2026-11-17) : quatre boutons EN COLONNE, chacun sur toute la
+// largeur de l'encadré, libellé entier sur une ligne, dans les langues au libellé le plus long.
+test.describe('boutons export empilés (360px)', () => {
+  test.use({ viewport: PETIT_TELEPHONE_REGLAGES })
+
+  for (const [langue, libelle] of [['de', 'Anleitungen'], ['es', null], ['fr', null], ['en', null]]) {
+    test(`Réglages en ${langue} à 360px : les 4 boutons sont empilés, pleine largeur, sur une ligne`, async ({ page }) => {
+      await completeOnboarding(page)
+      await page.goto('/settings')
+      await page.locator('[data-test="language-select"]').selectOption(langue)
+      // Témoin que la bascule de langue a ABOUTI avant toute mesure : le titre de l'encadré,
+      // lu dans le vrai fichier i18n de la langue (settings.exportCsv), puis le libellé d'un
+      // bouton (nav.library). Sans cela, la mesure pourrait lire la langue précédente.
+      await expect(page.getByText(MESSAGES[langue].settings.exportCsv, { exact: true })).toBeVisible()
+      await expect(page.locator('.exports .btn', { hasText: MESSAGES[langue].nav.library })).toBeVisible()
+      if (libelle) await expect(page.getByRole('button', { name: libelle })).toBeVisible()
+      await page.evaluate(async () => { await document.fonts.ready })
+
+      const m = await page.evaluate(() => {
+        const zone = document.querySelector('.exports')
+        const z = zone.getBoundingClientRect()
+        return {
+          zone: { x: z.x, width: z.width },
+          boutons: [...zone.querySelectorAll('.btn')].map((b) => {
+            const r = b.getBoundingClientRect()
+            return { x: r.x, y: r.y, width: r.width, height: r.height, deborde: b.scrollWidth > b.clientWidth }
+          }),
+        }
+      })
+      expect(m.boutons).toHaveLength(4)
+      for (let i = 0; i < 4; i++) {
+        const b = m.boutons[i]
+        const ctx = JSON.stringify(m)
+        expect(Math.abs(b.width - m.zone.width), `pleine largeur ${i} : ${ctx}`).toBeLessThanOrEqual(1)
+        expect(Math.abs(b.x - m.zone.x), `alignement ${i} : ${ctx}`).toBeLessThanOrEqual(1)
+        expect(b.deborde, `libellé coupé ${i} : ${ctx}`).toBe(false)
+        if (i > 0) expect(b.y, `empilé ${i} : ${ctx}`).toBeGreaterThanOrEqual(m.boutons[i - 1].y + m.boutons[i - 1].height)
+      }
+      // Une seule ligne de texte par bouton : tous de même hauteur (un libellé replié sur deux
+      // lignes ferait grandir son bouton).
+      expect(new Set(m.boutons.map((b) => Math.round(b.height))).size, JSON.stringify(m)).toBe(1)
+    })
+  }
 })

@@ -5,7 +5,24 @@
 // indentées de deux espaces (`  ![](…)`) alors qu'un diagramme ou une image de
 // galerie ne l'est pas.
 import { describe, it, expect } from 'vitest'
-import { stepLine, sectionLine, h2Title, sectionTitleAtLine, imageAnchorLine, imageAnchorStepText } from '@/utils/pattern-md/step-line'
+import { stepLine, sectionLine, h2Title, sectionTitleAtLine, imageAnchorLine, imageAnchorStepText, truncateStepText } from '@/utils/pattern-md/step-line'
+
+describe('truncateStepText', () => {
+  it('texte court ou de 60 caractères : inchangé', () => {
+    expect(truncateStepText('Rang 1')).toBe('Rang 1')
+    expect(truncateStepText('a'.repeat(60))).toBe('a'.repeat(60))
+  })
+  it('61 caractères : coupé à 59 puis « … »', () => {
+    expect(truncateStepText('a'.repeat(61))).toBe(`${'a'.repeat(59)}…`)
+  })
+  it('retire l\'espace laissé en fin de coupe', () => {
+    expect(truncateStepText(`${'a'.repeat(58)} bbbb`)).toBe(`${'a'.repeat(58)}…`)
+  })
+  it('texte vide : vide ; max personnalisé respecté', () => {
+    expect(truncateStepText('')).toBe('')
+    expect(truncateStepText('abcdef', 5)).toBe('abcd…')
+  })
+})
 
 const MD = [
   '## Corps',            // 1

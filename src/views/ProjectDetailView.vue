@@ -23,7 +23,7 @@ import { useSmartBack } from '@/composables/useSmartBack'
 import { trapTabFocus, useDialogFocusReturn } from '@/composables/useFocusTrap'
 import { useDismissMenu } from '@/composables/useDismissMenu'
 import { useScrollFade } from '@/composables/useScrollFade'
-import { pickAndCropImage } from '@/utils/photo'
+import { pickPhotosForGallery, MAX_PHOTOS_PER_PICK } from '@/utils/photo'
 import { yarnPickLabel } from '@/utils/yarn-filter'
 import { missingSizes, requestedSizeMm } from '@/utils/tool-list'
 import { linkedTools, inUseProjectName, linkedKitPicks, kitTakenLive } from '@/utils/tool-links'
@@ -33,6 +33,8 @@ import { needleTexts, gaugeText as gaugeTextOf } from '@/utils/project-tiles'
 import { Capacitor } from '@capacitor/core'
 import { Filesystem, Directory } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
+import { usePartageSave } from '@/composables/usePartageSave'
+import { partagePhotoName } from '@/backup/partage'
 import { formatLocalDate, localDayToDate } from '@/utils/date-format'
 import { parseDecimal } from '@/utils/decimal'
 import { ymdLocal } from '@/utils/time-periods'
@@ -64,6 +66,7 @@ import StitchProgress from '@/components/StitchProgress.vue'
 import SkeletonScreen from '@/components/SkeletonScreen.vue'
 import YarnConsumptionDialog from '@/components/YarnConsumptionDialog.vue'
 import ChronoPill from '@/components/ChronoPill.vue'
+import SnackBar from '@/components/SnackBar.vue'
 import KeepScreenOnSwitchRow from '@/components/KeepScreenOnSwitchRow.vue'
 import BadgeComposer from '@/components/BadgeComposer.vue'
 import ToolRow from '@/components/ToolRow.vue'
@@ -365,6 +368,11 @@ defineExpose({
     // ferme). Sans cette garde, le retour changeait d'onglet derrière elle, restée ouverte.
     if (viewerIdx.value != null) {
       closeViewer()
+      return true
+    }
+    // Mode « Sélectionner » de l'onglet Photos : le retour en sort, sans changer d'onglet.
+    if (selecting.value) {
+      endSelection()
       return true
     }
     // Feuille « Choisir des outils » : overlay local aussi ; le retour la ferme sans enregistrer.
@@ -684,12 +692,58 @@ async function saveEditSession() {
   snackbar.show(t('session.updated'))
 }
 // --- Photos (onglet Photos) ---
+// Ajout de plusieurs photos d'un coup : une seule mise à jour du projet, relu FRAIS après le
+// décodage (qui peut durer) pour ne pas écraser une modification faite entre-temps.
+//
+// L'identifiant du projet est pris AVANT la première attente (`pid`) : la vue est réutilisée
+// d'un projet à l'autre (`watch` sur `route.params.id`, sans `:key`), et `project.value` a pu
+// changer pendant le choix des photos. L'écran n'est rafraîchi que s'il montre encore ce projet.
+const adding = ref(false)
+const addProgress = ref(null)
+// Texte de la région vivante de progression : la région reste montée (vide hors ajout), seul
+// son texte change, sans quoi certains lecteurs d'écran ne l'annoncent pas.
+const addProgressText = computed(() =>
+  adding.value && addProgress.value
+    ? t('photo.adding', { done: addProgress.value.done, total: addProgress.value.total })
+    : '',
+)
 async function addPhoto() {
-  const dataUrl = await pickAndCropImage(cropper.crop)
-  if (!dataUrl) return
-  const photos = [...(project.value.photos || []), dataUrl]
-  await projectsStore.update(project.value.id, { photos })
-  project.value = await projectsStore.get(project.value.id)
+  if (adding.value) return
+  const pid = project.value.id
+  adding.value = true
+  addProgress.value = null
+  try {
+    const res = await pickPhotosForGallery(cropper.crop, {
+      onProgress: (p) => {
+        addProgress.value = p
+      },
+    })
+    if (!res) return
+    const parts = []
+    if (res.photos.length) {
+      const fresh = await projectsStore.get(pid)
+      const photos = [...(fresh.photos || []), ...res.photos]
+      try {
+        await projectsStore.update(pid, { photos })
+      } catch {
+        // Écriture refusée (base pleine : une vingtaine de photos dans un seul enregistrement) :
+        // sans ce message, les photos disparaissaient sans un mot. Seule l'écriture est gardée :
+        // une relecture qui échouerait APRÈS ne doit pas dire que l'ajout a échoué.
+        snackbar.show(t('photo.importFailed'))
+        return
+      }
+      if (project.value?.id === pid) project.value = await projectsStore.get(pid)
+      parts.push(t('photo.addedN', { n: res.photos.length }, res.photos.length))
+    }
+    if (res.failed) parts.push(t('photo.addFailedN', { n: res.failed }, res.failed))
+    if (res.truncated) {
+      parts.push(t('photo.addTruncated', { chosen: MAX_PHOTOS_PER_PICK + res.truncated, max: MAX_PHOTOS_PER_PICK }))
+    }
+    if (parts.length) snackbar.show(parts.join(' '))
+  } finally {
+    adding.value = false
+    addProgress.value = null
+  }
 }
 // Garde suppression : si on retire la photo de couverture (ou une photo avant elle dans le
 // tableau), l'index de couverture doit être recalculé pour rester cohérent.
@@ -713,6 +767,42 @@ async function removePhoto(idx) {
       ph.splice(idx, 0, removed)
       await projectsStore.update(project.value.id, { photos: ph, coverIndex: prevCoverIndex })
       project.value = await projectsStore.get(project.value.id)
+    },
+  })
+}
+// Recadrer une photo déjà au projet (depuis la visionneuse) : remplacée AU MÊME RANG, couverture
+// et nombre de photos inchangés. Projet relu FRAIS après le recadrage (qui dure) pour ne pas
+// écraser une modification faite entre-temps ; « Annuler » remet l'original, comme removePhoto.
+//
+// La recadrée remplace l'ORIGINAL, retrouvé par sa valeur si la liste a bougé pendant le
+// recadrage (photo supprimée ou ajoutée) : remplacer par rang écrivait un trou (la sérialisation
+// de la sauvegarde levait ensuite) ou écrasait une autre photo. Original introuvable : rien.
+// `pid` pris avant la première attente, comme dans addPhoto.
+async function cropPhoto(idx) {
+  const pid = project.value.id
+  const original = photos.value[idx]
+  if (!original) return
+  const cropped = await cropper.crop(original)
+  if (!cropped) return
+  const fresh = await projectsStore.get(pid)
+  const list = [...(fresh.photos || [])]
+  const at = list[idx] === original ? idx : list.indexOf(original)
+  if (at === -1) return
+  list[at] = cropped
+  await projectsStore.update(pid, { photos: list })
+  if (project.value?.id === pid) project.value = await projectsStore.get(pid)
+  snackbar.show(t('photo.cropped'), {
+    actionLabel: t('common.undo'),
+    onAction: async () => {
+      const back = await projectsStore.get(pid)
+      const ph = [...(back.photos || [])]
+      // On retrouve la photo recadrée par sa valeur, pas par son rang : une photo supprimée ou
+      // ajoutée entre-temps a pu décaler les index. Introuvable : on n'écrit rien.
+      const at = ph.indexOf(cropped)
+      if (at === -1) return
+      ph[at] = original
+      await projectsStore.update(pid, { photos: ph })
+      if (project.value?.id === pid) project.value = await projectsStore.get(pid)
     },
   })
 }
@@ -742,8 +832,57 @@ async function sharePhoto(idx) {
   }
 }
 
+// --- Enregistrer sur le téléphone (intent du 29/11) ---
+// Les photos choisies partent dans `Partage/` du dossier de sauvegarde, le seul que la galerie
+// du téléphone voit (cf. src/backup/partage.js). Mode « Sélectionner » de l'onglet Photos :
+// la vignette coche au lieu d'ouvrir la visionneuse, couverture et suppression se retirent
+// (un appui de trop effacerait une photo qu'on voulait garder), et la barre du bas porte
+// « Enregistrer sur le téléphone (N) ». Une photo seule s'enregistre aussi depuis la visionneuse.
+const partage = usePartageSave()
+// Texte de la région vivante de la visionneuse (montée avec elle, vide hors enregistrement).
+const viewerSavingText = computed(() =>
+  partage.progress.value
+    ? t('partage.progress', { done: partage.progress.value.done, total: partage.progress.value.total })
+    : '',
+)
+const selecting = ref(false)
+const selected = ref([]) // rangs dans `project.photos`
+function startSelection() {
+  selected.value = []
+  selecting.value = true
+}
+function endSelection() {
+  selecting.value = false
+  selected.value = []
+}
+function isSelected(idx) {
+  return selected.value.includes(idx)
+}
+function toggleSelected(idx) {
+  selected.value = isSelected(idx) ? selected.value.filter((i) => i !== idx) : [...selected.value, idx]
+}
+function photoItem(idx) {
+  return { name: partagePhotoName(project.value.name, photos.value[idx]), dataUrl: photos.value[idx] }
+}
+async function saveSelectedToPhone() {
+  const items = [...selected.value].sort((a, b) => a - b).map(photoItem)
+  if (await partage.save(items, { kind: 'photos' })) endSelection()
+}
+async function savePhotoToPhone(idx) {
+  if (photos.value[idx]) await partage.save([photoItem(idx)], { kind: 'photos' })
+}
+// Changer d'onglet (bande, balayage, retour) quitte la sélection : revenir sur Photos repart
+// d'un état neutre, jamais d'une sélection oubliée.
+watch(tab, () => {
+  if (selecting.value) endSelection()
+})
+
 // --- Visionneuse plein écran (tap sur une photo) ---
 const photos = computed(() => project.value?.photos || [])
+const allSelected = computed(() => photos.value.length > 0 && selected.value.length === photos.value.length)
+function toggleSelectAll() {
+  selected.value = allSelected.value ? [] : photos.value.map((_, i) => i)
+}
 const coverIndex = computed(() => project.value?.coverIndex ?? 0)
 const viewerIdx = ref(null)
 function openViewer(i) {
@@ -759,6 +898,10 @@ function viewerNext() {
   if (viewerIdx.value < photos.value.length - 1) viewerIdx.value += 1
 }
 function onViewerKey(e) {
+  // Recadreur ouvert PAR-DESSUS la visionneuse (App.vue, hors de son DOM) : ses touches ne
+  // passent pas par `trapTabFocus`, mais ce gestionnaire est sur `window` et verrait Échap et
+  // les flèches destinés au recadreur. On s'efface tant qu'il est ouvert.
+  if (cropper.open) return
   if (e.key === 'Escape') closeViewer()
   else if (e.key === 'ArrowLeft') viewerPrev()
   else if (e.key === 'ArrowRight') viewerNext()
@@ -981,15 +1124,45 @@ onUnmounted(() => window.removeEventListener('keydown', onViewerKey))
       <!-- PHOTOS (libellé « Galerie ») : 2 sections — photos du projet, puis photos du patron -->
       <div v-else-if="tab === 'photos'" id="panel-photos" class="photos" role="tabpanel" aria-labelledby="tab-photos">
         <!-- Section 1 : photos du projet (ajout/suppression/visionneuse) -->
-        <button class="btn btn--primary btn--block" @click="addPhoto"><AppIcon name="plus" :size="17" /> {{ t('photo.add') }}</button>
-        <div v-if="(project.photos || []).length" class="pgrid">
-          <div v-for="(ph, idx) in project.photos" :key="idx" class="pthumb">
-            <button class="pthumb__open" :aria-label="t('photo.view', { n: idx + 1 })" @click="openViewer(idx)">
+        <button v-if="!selecting" class="btn btn--primary btn--block" data-test="photos-add" :disabled="adding" @click="addPhoto"><AppIcon name="plus" :size="17" /> {{ t('photo.add') }}</button>
+        <!-- Région vivante montée en permanence, vide hors ajout : seul son texte change. -->
+        <p class="photos__adding" :class="{ 'photos__adding--idle': !addProgressText }" role="status" data-test="photos-add-progress">{{ addProgressText }}</p>
+        <!-- En-tête de la grille : « Sélectionner » (enregistrer sur le téléphone), puis, en
+             mode sélection, « Tout sélectionner » et « Annuler ». -->
+        <div v-if="(project.photos || []).length" class="photos__bar" :class="{ 'photos__bar--selecting': selecting }">
+          <button v-if="!selecting" type="button" class="btn photos__bar-btn" data-test="photos-select" @click="startSelection">
+            <AppIcon name="checkbox" :size="16" /> {{ t('partage.select') }}
+          </button>
+          <template v-else>
+            <button type="button" class="btn photos__bar-btn" data-test="photos-select-all" @click="toggleSelectAll">
+              {{ allSelected ? t('partage.selectNone') : t('partage.selectAll') }}
+            </button>
+            <button type="button" class="btn photos__bar-btn" data-test="photos-select-cancel" @click="endSelection">{{ t('partage.cancelSelection') }}</button>
+          </template>
+        </div>
+        <div v-if="(project.photos || []).length" class="pgrid" :class="{ 'pgrid--selecting': selecting }">
+          <div v-for="(ph, idx) in project.photos" :key="idx" class="pthumb" :class="{ 'pthumb--selected': selecting && isSelected(idx) }">
+            <button
+              v-if="selecting"
+              type="button"
+              class="pthumb__open"
+              role="checkbox"
+              data-test="photo-select"
+              :aria-checked="isSelected(idx) ? 'true' : 'false'"
+              :aria-label="t('partage.selectPhoto', { n: idx + 1 })"
+              @click="toggleSelected(idx)"
+            >
               <img :src="ph" :alt="`${project.name} — ${idx + 1}`" />
             </button>
-            <span v-if="idx === coverIndex" class="pthumb__badge">{{ t('project.coverBadge') }}</span>
-            <button v-else class="pthumb__cover" :aria-label="t('project.setCover')" @click="setCover(idx)"><AppIcon name="star" :size="16" /></button>
-            <button class="pthumb__del" :aria-label="t('common.delete')" @click="removePhoto(idx)"><AppIcon name="close" :size="15" /></button>
+            <button v-else class="pthumb__open" :aria-label="t('photo.view', { n: idx + 1 })" @click="openViewer(idx)">
+              <img :src="ph" :alt="`${project.name} — ${idx + 1}`" />
+            </button>
+            <span v-if="selecting" class="pthumb__check" aria-hidden="true"><AppIcon v-if="isSelected(idx)" name="check" :size="16" /></span>
+            <template v-else>
+              <span v-if="idx === coverIndex" class="pthumb__badge">{{ t('project.coverBadge') }}</span>
+              <button v-else class="pthumb__cover" :aria-label="t('project.setCover')" @click="setCover(idx)"><AppIcon name="star" :size="16" /></button>
+              <button class="pthumb__del" :aria-label="t('common.delete')" @click="removePhoto(idx)"><AppIcon name="close" :size="15" /></button>
+            </template>
           </div>
         </div>
         <p v-else class="muted photos__empty">{{ t('photo.empty') }}</p>
@@ -1179,10 +1352,37 @@ onUnmounted(() => window.removeEventListener('keydown', onViewerKey))
         >
           <img class="viewer__img" :src="photos[viewerIdx]" :alt="`${project.name} — ${viewerIdx + 1}`" />
           <button class="viewer__share" :aria-label="t('photo.share')" @click="sharePhoto(viewerIdx)"><AppIcon name="share" :size="20" /></button>
+          <button
+            class="viewer__save"
+            data-test="viewer-save-to-phone"
+            :aria-label="t('partage.savePhotoToPhone')"
+            :title="t('partage.savePhotoToPhone')"
+            :disabled="partage.saving.value"
+            @click="savePhotoToPhone(viewerIdx)"
+          >
+            <AppIcon name="import" :size="20" />
+          </button>
+          <button
+            class="viewer__crop"
+            data-test="viewer-crop"
+            :aria-label="t('photo.cropPhoto')"
+            :title="t('photo.cropPhoto')"
+            @click="cropPhoto(viewerIdx)"
+          >
+            <AppIcon name="crop" :size="20" />
+          </button>
           <button class="viewer__close" :aria-label="t('common.close')" @click="closeViewer"><AppIcon name="close" :size="22" /></button>
           <button v-if="viewerIdx > 0" class="viewer__nav viewer__nav--prev" :aria-label="t('common.previous')" @click="viewerPrev"><AppIcon name="chevronLeft" :size="26" /></button>
           <button v-if="viewerIdx < photos.length - 1" class="viewer__nav viewer__nav--next" :aria-label="t('common.next')" @click="viewerNext"><AppIcon name="chevronRight" :size="26" /></button>
           <div class="viewer__count">{{ viewerIdx + 1 }} / {{ photos.length }}</div>
+          <!-- Pendant l'enregistrement (environ 4 s sur le Huawei), le bouton grisé ne disait rien : même
+               texte de progression que la barre du mode « Sélectionner ». -->
+          <!-- Région vivante montée avec la visionneuse, vide hors enregistrement : seul son texte change. -->
+          <div class="viewer__saving" :class="{ 'viewer__saving--idle': !viewerSavingText }" role="status" data-test="viewer-save-progress">{{ viewerSavingText }}</div>
+          <!-- La visionneuse (z-index 1000) recouvre la barre de messages globale (100) : la
+               confirmation de « Enregistrer la photo sur le téléphone » s'affiche donc ICI,
+               même mécanisme d'hôte que le composeur de badge. -->
+          <SnackBar embedded />
         </div>
       </Transition>
     </Teleport>
@@ -1246,7 +1446,27 @@ onUnmounted(() => window.removeEventListener('keydown', onViewerKey))
          « Afficher le chrono » du kebab ci-dessus (toujours là) et l'interrupteur du
          formulaire d'édition (ProjectEditView). -->
     <div class="chrono-dock">
-      <ChronoPill v-if="chronoVisible" can-hide @toggle="toggleChrono" @hide="toggleTimerFromDetail" />
+      <!-- Mode « Sélectionner » de l'onglet Photos : la barre du bas porte l'enregistrement
+           (et sa progression au-delà de cinq images). La pastille du chrono s'efface le temps
+           de la sélection, faute de place à 360 px ; la session, elle, continue de tourner. -->
+      <div v-if="selecting" class="select-bar" data-test="photos-save-bar">
+        <!-- Messages de l'enregistrement AU-DESSUS du bouton, jamais dessous (cf. SnackBar `docked`). -->
+        <SnackBar docked />
+        <div v-if="partage.progress.value" class="select-bar__progress" role="status" data-test="photos-save-progress">
+          <progress :value="partage.progress.value.done" :max="partage.progress.value.total"></progress>
+          <span>{{ t('partage.progress', { done: partage.progress.value.done, total: partage.progress.value.total }) }}</span>
+        </div>
+        <button
+          type="button"
+          class="btn btn--primary btn--block"
+          data-test="photos-save-to-phone"
+          :disabled="!selected.length || partage.saving.value"
+          @click="saveSelectedToPhone"
+        >
+          <AppIcon name="import" :size="17" /> {{ t('partage.saveToPhoneN', { n: selected.length }) }}
+        </button>
+      </div>
+      <ChronoPill v-else-if="chronoVisible" can-hide @toggle="toggleChrono" @hide="toggleTimerFromDetail" />
 
       <!-- Retour en haut : DANS le dock, retiré du flux de la rangée — même motif que la
            barre du lecteur (cf. ReaderView.vue, même commentaire) : son `position: fixed`
@@ -1588,10 +1808,30 @@ html[data-theme='dark'] .chrono-dock {
 .viewer__img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .viewer__close { position: absolute; top: calc(var(--sp-3) + var(--sa-top)); right: calc(var(--sp-3) + var(--sa-right)); width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: rgba(255, 255, 255, 0.16); color: #fff; font-size: 18px; }
 .viewer__share { position: absolute; top: calc(var(--sp-3) + var(--sa-top)); right: calc(var(--sp-3) + var(--sa-right) + 52px); width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: rgba(255, 255, 255, 0.16); color: #fff; }
+.viewer__save { position: absolute; top: calc(var(--sp-3) + var(--sa-top)); right: calc(var(--sp-3) + var(--sa-right) + 104px); width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: rgba(255, 255, 255, 0.16); color: #fff; }
+.viewer__crop { position: absolute; top: calc(var(--sp-3) + var(--sa-top)); right: calc(var(--sp-3) + var(--sa-right) + 156px); width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: rgba(255, 255, 255, 0.16); color: #fff; }
+.viewer__save:disabled { opacity: 0.5; }
+/* Mode « Sélectionner » (enregistrer sur le téléphone) : en-tête de la grille, coche sur les
+   vignettes, barre du bas dans le dock du chrono. */
+.photos__adding { margin: var(--sp-2) 0 0; font-size: 14px; color: var(--ink-70); text-align: center; }
+.photos__adding--idle { margin: 0; }
+.photos__bar { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-3); flex-wrap: wrap; }
+.photos__bar--selecting { justify-content: space-between; margin-top: 0; }
+.photos__bar-btn { min-height: 44px; padding: 8px 14px; font-size: 14px; }
+.pgrid--selecting { margin-top: var(--sp-2); }
+.pthumb--selected { outline: 3px solid var(--brand); outline-offset: -3px; }
+.pthumb--selected img { opacity: 0.82; }
+.pthumb__check { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 2px solid #fff; background: rgba(58, 46, 40, 0.45); color: #fff; pointer-events: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.pthumb--selected .pthumb__check { background: var(--brand); border-color: var(--brand); color: var(--on-accent); }
+.select-bar { flex: 1; display: flex; flex-direction: column; gap: var(--sp-2); }
+.select-bar__progress { display: flex; align-items: center; gap: var(--sp-2); font-size: 13px; color: var(--ink-70); font-variant-numeric: tabular-nums; }
+.select-bar__progress progress { flex: 1; height: 6px; accent-color: var(--brand); }
 .viewer__nav { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: rgba(255, 255, 255, 0.16); color: #fff; font-size: 28px; line-height: 1; }
 .viewer__nav--prev { left: calc(var(--sp-2) + var(--sa-left)); }
 .viewer__nav--next { right: calc(var(--sp-2) + var(--sa-right)); }
 .viewer__count { position: absolute; bottom: calc(var(--sp-4) + var(--sa-bottom)); left: 50%; transform: translateX(-50%); color: rgba(255, 255, 255, 0.85); font-size: 13px; font-variant-numeric: tabular-nums; }
+.viewer__saving { position: absolute; bottom: calc(var(--sp-4) + var(--sa-bottom) + 28px); left: 50%; transform: translateX(-50%); padding: 6px 12px; border-radius: var(--r-md); background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 13px; white-space: nowrap; }
+.viewer__saving--idle { padding: 0; background: none; }
 .viewer-enter-active, .viewer-leave-active { transition: opacity var(--motion-base); }
 .viewer-enter-from, .viewer-leave-to { opacity: 0; }
 .notfound { text-align: center; }

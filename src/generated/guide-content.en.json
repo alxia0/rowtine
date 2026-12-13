@@ -376,7 +376,7 @@
                   "italic": false
                 },
                 {
-                  "text": "Import a PDF pattern",
+                  "text": "Import one or more PDF patterns",
                   "bold": true,
                   "italic": false
                 },
@@ -608,13 +608,91 @@
                   "italic": false
                 },
                 {
-                  "text": " (by default, the pattern's first photo). Tap a photo to open it full screen: you can then zoom (pinch with two fingers or double-tap) to study a stitch detail, pan around the zoomed image, then close it with the × button.",
+                  "text": " (by default, the pattern's first photo). Tap a photo to open it full screen: you can then zoom (pinch with two fingers or double-tap) to study a stitch detail, pan around the zoomed image, then close it with the × button. To add photos, tap ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Add a photo",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": you choose between your gallery and the camera. In the gallery you can tick up to 20 photos at once: they are added without cropping (a gallery photo is often already cropped), with the progress \"Adding: 3 of 8\" and then \"8 photos added.\" The camera always offers to crop the photo as you take it. To crop a photo later, open it full screen and tap the button with the two crossed corners: the \"Photo cropped.\" message that follows offers ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Undo",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " if the result does not suit you. To keep photos on your phone, tap ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Select",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " above the photos, tick the ones you want (or ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Select all",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": "), then ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Save to phone",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " at the bottom of the screen. They go to the ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Partage",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " folder inside your {app} folder, the only one your phone's gallery shows: you find them there to share whenever you like, from any app. Saving the same photo again replaces the image, with no duplicate. A photo opened full screen can also be saved on its own, with the down arrow button.",
                   "bold": false,
                   "italic": false
                 }
               ],
               "children": null
-            },
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "02d-photos-selection",
+          "alt": "The Photos tab of Winter Beanie in Select mode: \"Select all\" and \"Cancel\" above three photos (a cable-knit beanie, a scarf, a granny-square bag), the first and third ticked, and at the bottom the \"Save to phone (2)\" button",
+          "caption": [
+            {
+              "text": "The Photos tab in Select mode: tick the photos you want, then one button saves them to the Partage folder.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
             {
               "spans": [
                 {
@@ -1121,6 +1199,36 @@
             },
             {
               "text": ", then opens your phone's share menu. You can close that menu without sending anything: the badge stays in the photos. And if you change a setting then share again, the previous badge from that same visit to the composer is replaced, not duplicated.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "spans": [
+            {
+              "text": "Just below, ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Save to phone",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " generates the same image and puts it in the ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Partage",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " folder inside your {app} folder, visible in your phone's gallery: you can share it later, at your own pace. {app}'s other photos (projects, patterns, yarns, tools) stay out of the gallery.",
               "bold": false,
               "italic": false
             }
@@ -2410,13 +2518,61 @@
                   "italic": false
                 },
                 {
-                  "text": " (a collection, or a pattern written out in several complete versions) is imported one pattern at a time. On the import screen, tap \"Does the PDF hold several patterns? Choose the pages\", pick your file, then tick on the thumbnails the pages of the pattern you want, without forgetting its shared pages (materials, abbreviations). When the app recognises a collection by itself, it offers you straight away to choose the pages.",
+                  "text": " (a collection, or a pattern written out in several complete versions) is imported one pattern at a time. On the import screen, tap \"Does the PDF hold several patterns? Choose the pages\", pick your file, then tick on the thumbnails the pages of the pattern you want, without forgetting its shared pages (materials, abbreviations). When the app recognises a collection by itself, it offers you straight away to choose the pages. ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Several PDFs at once",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": in \"+ Add pattern\", the ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Import one or more PDF patterns",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " option takes several files, each one a pattern on its own (5 at most per import). The app reads them one after the other, showing \"Pattern 2 of 5\" and the name of the current file; \"Stop the import\" leaves aside the files not read yet. At the end, a summary lists each file: imported, with an ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Open the pattern",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " button, or left aside with its reason (scanned PDF, not a pattern, collection, laid out in columns). A collection or a PDF in columns is then imported on its own, to choose its pages or to decide. Each imported pattern needs a read-through, just like after a single import.",
                   "bold": false,
                   "italic": false
                 }
               ],
               "children": null
-            },
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "04f-import-plusieurs-pdf",
+          "alt": "The summary of an import of several PDFs: \"2 patterns imported out of 3 files\", the reminder \"Read through the pattern before you start\", then bonnet.pdf and echarpe.pdf imported, each with an \"Open the pattern\" button, and scan-recu.pdf refused (\"scanned PDF, no text to read\")",
+          "caption": [
+            {
+              "text": "The summary of an import of several PDFs: two patterns imported, one file left aside with its reason.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
             {
               "spans": [
                 {
@@ -3351,7 +3507,7 @@
           "type": "paragraph",
           "spans": [
             {
-              "text": "Adding images: three doors.",
+              "text": "Adding images: two doors.",
               "bold": true,
               "italic": false
             },
@@ -3366,27 +3522,27 @@
               "italic": false
             },
             {
-              "text": " button offers three sources: ",
+              "text": " button offers two sources: a sheet that lets you ",
               "bold": false,
               "italic": false
             },
             {
-              "text": "Camera or gallery",
+              "text": "Choose from gallery",
               "bold": true,
               "italic": false
             },
             {
-              "text": " (a sheet lets you choose between taking a photo and picking one from your own images), ",
+              "text": " (your device's picker opens, for an image stored elsewhere) or ",
               "bold": false,
               "italic": false
             },
             {
-              "text": "Browse files",
+              "text": "Take a photo",
               "bold": true,
               "italic": false
             },
             {
-              "text": " (your device's picker, for an image stored elsewhere), and ",
+              "text": ", and ",
               "bold": false,
               "italic": false
             },
@@ -3397,6 +3553,31 @@
             },
             {
               "text": " when it exists: you pick the page there and the app has you crop it, the only source that goes through that cropping. Every image joins the pattern's photos, ready to be inserted or followed.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "spans": [
+            {
+              "text": "Adding a diagram from the PDF, in one step.",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " When the pattern has a PDF, the ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Add a diagram from the PDF",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " button sits in the correction editor, above the text. First put the cursor on the step that should carry the diagram. Then tap the button: you pick the page of the PDF, crop the diagram, and the image is placed under that step. If the cursor is on no step, the image joins the pattern's photos, ready to be inserted later. The screen shown at the end of an import leads straight there, with a line and a button, without going through the photos.",
               "bold": false,
               "italic": false
             }
@@ -5068,7 +5249,7 @@
                   "italic": false
                 },
                 {
-                  "text": ": tap a tool to open it. It gathers everything you noted, plus your photos; tap the star to choose the cover photo. In the list, each tool takes two rows: the first starts with the brand and product line, then the size; the second gives the type, length, material, the count when there are several, and always ends with the condition (available, lent, lost…), so a lent or lost needle won't catch you out.",
+                  "text": ": tap a tool to open it. It gathers everything you noted, plus your photos; tap the star to choose the cover photo. In the list, each tool takes two rows: the first starts with the brand and product line, then the size; the second gives the type, length, material, the count when there are several, and always ends with the condition (a pictogram, or the word for lost and damaged), so a lent or lost needle won't catch you out.",
                   "bold": false,
                   "italic": false
                 }
@@ -5233,7 +5414,7 @@
                   "italic": false
                 },
                 {
-                  "text": " opens the checklist, starting with those in the project's sizes. A tool linked to an In progress project shows “in use:” followed by the project's name in ",
+                  "text": " opens the checklist, starting with those in the project's sizes. In ",
                   "bold": false,
                   "italic": false
                 },
@@ -5243,7 +5424,7 @@
                   "italic": false
                 },
                 {
-                  "text": " and in the checklist, and its page names the projects that use it. Like the size note, the tile only appears once you have at least one tool. When you pause a project, the app offers to free its tools for another project; when you resume it, it offers to take back the ones that are still free.",
+                  "text": " and in the checklist, a tool's condition reads at a glance: a green tick means available; a red cross, taken by an In progress project, whose name is written next to it; two opposite arrows, lent; two arrows in a circle, to replace. Lost and damaged stay written out in words. A tool's page spells its condition out in full and names the projects that use it. Like the size note, the tile only appears once you have at least one tool. When you pause a project, the app offers to free its tools for another project; when you resume it, it offers to take back the ones that are still free.",
                   "bold": false,
                   "italic": false
                 }
@@ -5278,7 +5459,7 @@
                   "italic": false
                 },
                 {
-                  "text": ", the set's row says \"in use: 4 mm (Hat)\" or \"available\". A size or cable already taken by another In progress project can still be ticked, marked \"taken:\" followed by the project's name, so you can move a tip from one project to another. The set's page names the project of each taken size and counts the taken cables (\"80 cm ×2, 1 taken (Hat)\"); the project tile shows \"KnitPro Zing · 4 mm + 80 cm\". A set linked as a whole before this version keeps its ",
+                  "text": ", the set's row shows an orange half circle, with the size taken written next to it (\"4 mm (Hat)\"), as long as some sizes are still free; a red cross when all its sizes are taken, and a green tick when none is. A size or cable already taken by another In progress project can still be ticked, marked \"taken:\" followed by the project's name, so you can move a tip from one project to another. The set's page names the project of each taken size and counts the taken cables (\"80 cm ×2, 1 taken (Hat)\"); the project tile shows \"KnitPro Zing · 4 mm + 80 cm\". A set linked as a whole before this version keeps its ",
                   "bold": false,
                   "italic": false
                 },

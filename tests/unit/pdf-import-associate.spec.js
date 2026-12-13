@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { associateImages } from '@/utils/pdf-import/associate'
+import { averageHash, hashDistance, DUP_HASH_BITS } from '@/utils/pdf-import/dup-images'
 
 // Page 0 : deux lignes de texte, y décroissant vers le bas de page.
 const linesByPage = [
@@ -429,5 +430,175 @@ describe('associateImages : placement par position de lecture', () => {
     const { sections: out, gallery } = associateImages(secs, [photo, region], pages)
     expect(out[0].steps[0].imgs).toEqual([A])
     expect(gallery.map((g) => g.src)).toEqual([B])
+  })
+})
+
+// Règle 4 (bug 9, Croissant Sweater) : la copie agrandie d'un diagramme (page 15, sans texte,
+// 777x204) est rangée sous la même étape que l'original (page 14, 985x259). Une seule reste, la
+// plus grande. Ne doit jamais écarter : une image sans empreinte (banc Node, vectoriel), deux
+// images d'empreintes éloignées, ni deux images de sections différentes.
+describe('associateImages : image de diagramme en double', () => {
+  const H1 = '0'.repeat(32) + '1'.repeat(32)
+  // 20 bits d'écart avec H1
+  const H20 = '1'.repeat(20) + H1.slice(20)
+  const secs2 = [
+    { id: 's1', title: 'CHART A', steps: [{ t: 'Tricoter le rang un du diagramme.', c: [] }] },
+    { id: 's2', title: 'CHART B', steps: [{ t: 'Tricoter le rang deux du diagramme.', c: [] }] },
+  ]
+  const pages2 = [[
+    { text: 'CHART A', y: 700 }, { text: 'Tricoter le rang un du diagramme.', y: 650 },
+    { text: 'CHART B', y: 300 }, { text: 'Tricoter le rang deux du diagramme.', y: 250 },
+  ]]
+  const big = (o) => img({ src: 'data:image/png;base64,BIG', y: 640, x: 40, w: 985, h: 259, ...o })
+  const small = (o) => img({ src: 'data:image/png;base64,SMALL', y: 630, x: 50, w: 777, h: 204, ...o })
+  const run = (list) => associateImages(secs2, list, pages2)
+  const all = (r) => r.sections.flatMap((s) => s.steps.flatMap((st) => st.imgs || []))
+
+  it('même section, même format, même empreinte : seule la plus grande reste', () => {
+    const r = run([big({ hash: H1 }), small({ hash: H1 })])
+    expect(all(r)).toEqual(['data:image/png;base64,BIG'])
+    expect(r.gallery).toEqual([])
+  })
+
+  it('la plus grande reste même quand elle vient en second', () => {
+    const r = run([small({ hash: H1 }), big({ hash: H1 })])
+    expect(all(r)).toEqual(['data:image/png;base64,BIG'])
+  })
+
+  it('empreintes à 20 bits d’écart : les deux restent', () => {
+    expect(all(run([big({ hash: H1 }), small({ hash: H20 })]))).toHaveLength(2)
+  })
+
+  it('même empreinte mais sections différentes : les deux restent', () => {
+    const r = run([big({ hash: H1 }), small({ hash: H1, y: 240 })])
+    expect(all(r)).toHaveLength(2)
+  })
+
+  it('sans empreinte : les deux restent', () => {
+    expect(all(run([big(), small()]))).toHaveLength(2)
+    expect(all(run([big({ hash: H1 }), small()]))).toHaveLength(2)
+  })
+
+  // Mesure G6 : sur Zig-Zag, Hurricane et Love for Squares, des photos d'étapes successives de
+  // même taille ont des empreintes à 0-6 bits. Une copie agrandie a une autre taille.
+  it('même taille exacte, même empreinte : les deux restent (photos d’étapes voisines)', () => {
+    expect(all(run([big({ hash: H1 }), big({ src: 'data:image/png;base64,BIG2', hash: H1, y: 630 })]))).toHaveLength(2)
+  })
+
+  // Seuil de 5 % de surface : à 4 % d'écart (même format) les deux restent, à 6 % la copie part.
+  it('écart de surface de 4 % : les deux restent ; de 6 % : la plus petite est écartée', () => {
+    expect(all(run([big({ hash: H1 }), small({ hash: H1, w: 965, h: 254 })]))).toHaveLength(2)
+    expect(all(run([big({ hash: H1 }), small({ hash: H1, w: 955, h: 251 })]))).toEqual(['data:image/png;base64,BIG'])
+  })
+
+  it('formats trop différents (plus de 3 %) : les deux restent', () => {
+    expect(all(run([big({ hash: H1 }), small({ hash: H1, h: 300 })]))).toHaveLength(2)
+  })
+})
+
+describe('averageHash (règle 4)', () => {
+  // Image synthétique : moitié gauche sombre, moitié droite claire, à deux échelles.
+  const halves = (w, h) => {
+    const d = new Uint8ClampedArray(w * h * 4)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const v = x < w / 2 ? 20 : 235
+      d.set([v, v, v, 255], (y * w + x) * 4)
+    }
+    return d
+  }
+  it('64 bits, identique à deux échelles, différent d’un motif inversé', () => {
+    const a = averageHash(halves(200, 80), 200, 80)
+    const b = averageHash(halves(100, 40), 100, 40)
+    expect(a).toHaveLength(64)
+    expect(hashDistance(a, b)).toBe(0)
+    expect(hashDistance(a, a.replace(/[01]/g, (c) => (c === '0' ? '1' : '0')))).toBe(64)
+  })
+  // Échantillonnage : le pas vaut 1 à 200x80, 2 à 400x300 (min/128 = 2), 9 à 1600x1200. Une
+  // image texturée (dégradé + vagues) doit garder des empreintes proches à toutes les échelles.
+  const textured = (w, h) => {
+    const d = new Uint8ClampedArray(w * h * 4)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const u = x / w
+      const v = y / h
+      const g = 40 + 120 * u + 60 * v + 40 * Math.sin(u * 20 + v * 6)
+      d.set([g, g, g, 255], (y * w + x) * 4)
+    }
+    return d
+  }
+  it('image texturée : empreintes proches à des pas d’échantillonnage différents', () => {
+    const a = averageHash(textured(400, 300), 400, 300)
+    const b = averageHash(textured(1600, 1200), 1600, 1200)
+    expect(a).toHaveLength(64)
+    expect(new Set(a).size).toBe(2) // anti-test-vide : l'empreinte porte bien des 0 et des 1
+    expect(hashDistance(a, b)).toBeLessThanOrEqual(DUP_HASH_BITS)
+  })
+  // Cas réel : un aplat blanc 100x30 et un aplat noir 200x60 avaient la même empreinte (64 zéros).
+  it('image uniforme : pas d’empreinte (jamais écartée)', () => {
+    const flat = (w, h, v) => new Uint8ClampedArray(w * h * 4).fill(v)
+    expect(averageHash(flat(100, 30, 255), 100, 30)).toBe('')
+    expect(averageHash(flat(200, 60, 0), 200, 60)).toBe('')
+  })
+  it('image trop petite ou absente : pas d’empreinte', () => {
+    expect(averageHash(null, 100, 100)).toBe('')
+    expect(averageHash(new Uint8ClampedArray(16), 2, 2)).toBe('')
+  })
+})
+
+// Creamohne p5 à p7 : l'image d'une zone de police de symboles (provenance `symbolFont`) va dans
+// la section de zone de SA page (rendue par buildReaderFromPages), comme le diagramme de cette
+// section, quelle que soit sa position par rapport aux titres. Les autres images suivent les
+// règles habituelles.
+describe('associateImages : image de zone de police de symboles', () => {
+  const pages = [
+    [{ text: 'Cast on 8 stitches.', y: 700 }],
+    [
+      { text: 'Work rows 1 to 10 of the chart below.', y: 560 },
+      { text: 'Chart-E', y: 444 },
+      { text: 'Chart-D', y: 344 },
+    ],
+    [{ text: 'Chart-C', y: 315 }],
+  ]
+  const secs = () => [
+    { id: 'work', title: 'Work', kind: 'pelote', steps: [{ t: 'Cast on 8 stitches.' }, { t: 'Work rows 1 to 10 of the chart below.' }] },
+    { id: 'z2', title: 'Chart-E · Chart-D', kind: 'diagramme', steps: [] },
+    { id: 'z3', title: 'Chart-C · Chart-B', kind: 'diagramme', steps: [{ t: 'junction to Chart D', note: true }] },
+  ]
+  const zones = [
+    { page: 2, id: 'z2', titles: ['Chart-E', 'Chart-D'] },
+    { page: 3, id: 'z3', titles: ['Chart-C', 'Chart-B'] },
+  ]
+  const zoneImg = (page, src) => img({ src, page, x: 300, y: 527, symbolFont: true, kind: 'reference' })
+
+  it('l’image de la zone de la page N devient le diagramme de la section de zone de la page N, même sous une étape reconnue', () => {
+    const { sections: out, gallery } = associateImages(secs(), [zoneImg(2, 'data:z2'), zoneImg(3, 'data:z3')], pages, { symbolZoneSections: zones })
+    const z2 = out.find((s) => s.id === 'z2')
+    const z3 = out.find((s) => s.id === 'z3')
+    expect(z2.chart?.img).toBe('data:z2')
+    expect(z2.steps[0]).toEqual({ chart: true })
+    expect(z3.chart?.img).toBe('data:z3')
+    expect(z3.steps.map((st) => st.chart ? 'chart' : st.t)).toEqual(['chart', 'junction to Chart D'])
+    expect(out[0].steps.some((st) => st.imgs)).toBe(false)
+    expect(gallery).toEqual([])
+  })
+
+  it('une autre image de la même page suit les règles habituelles', () => {
+    const other = img({ src: 'data:other', page: 2, y: 540 })
+    const { sections: out } = associateImages(secs(), [zoneImg(2, 'data:z2'), other], pages, { symbolZoneSections: zones })
+    expect(out[0].steps[1].imgs).toEqual(['data:other'])
+    expect(out.find((s) => s.id === 'z2').chart.img).toBe('data:z2')
+  })
+
+  it('sans section de zone pour sa page, l’image de zone suit les règles habituelles', () => {
+    const { sections: out } = associateImages(secs(), [zoneImg(2, 'data:z2')], pages)
+    expect(out[0].steps[1].imgs).toEqual(['data:z2'])
+    expect(out.find((s) => s.id === 'z2').chart).toBeUndefined()
+  })
+
+  it('les titres d’une section de zone, sur sa page, la rendent active pour les images qui suivent', () => {
+    // Image sans texte reconnu sous « Chart-C » (page 3) : la section active est la zone de la
+    // page 3 (son titre « Chart-C » y est lu), pas « Work ».
+    const later = img({ src: 'data:later', page: 3, y: 300 })
+    const { sections: out } = associateImages(secs(), [later], pages, { symbolZoneSections: zones })
+    expect(out.find((s) => s.id === 'z3').steps[0].imgs).toEqual(['data:later'])
   })
 })

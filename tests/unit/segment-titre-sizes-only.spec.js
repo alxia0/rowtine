@@ -4,7 +4,7 @@
 // Mia Cardigan, 14 sections « Size(s) … only » (~189 lignes de rangs) étaient
 // détruites en silence, WARNINGS=0. Perte silencieuse = bug.
 import { describe, it, expect } from 'vitest'
-import { segmentSections, kindForTitle } from '@/utils/pdf-import/segment'
+import { segmentSections, kindForTitle, isPartialSizeTitle } from '@/utils/pdf-import/segment'
 import { buildReaderFromPages } from '@/utils/pdf-import/assemble'
 
 const L = (text, y = 0, size = 11) => ({ text, y, size, bold: false })
@@ -190,5 +190,102 @@ describe('bloc court « Sizes N only » après une section référence (fil) : p
     const sec = reader.sections.find((s) => s.title === 'Sizes 3 and 5 only')
     expect(sec).toBeTruthy()
     expect(JSON.stringify(sec.steps)).toMatch(/k all sts/)
+  })
+})
+
+// Croissant Sweater (07/12/2026) : trois titres « Size(s) » ouvrent du TRAVAIL
+// (« Sizes XS, S, M and L », « Size XS: », « Sizes S-5XL: ») mais portent un mot de
+// taille en tête, donc ref='mesures', et le bloc était jeté EN BLOC (rangs perdus,
+// sans alerte). Ici pas de « only » : ce sont des listes de tailles citant une PARTIE
+// seulement des tailles du patron. Un en-tête de couverture qui les cite TOUTES
+// (« Sizes XS-5XL ») ou un patron à taille unique ne doit PAS être touché.
+describe('Croissant Sweater : titres de tailles partielles', () => {
+  const TAILLES = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL']
+
+  it.each([
+    'Size XS:',
+    'Sizes S-5XL:',
+    'Sizes XL, 2XL, 3XL, 4XL and 5XL',
+    'Sizes XS, S, M and L',
+    'Sizes M and 2XL:',
+  ])('« %s » est un titre partiel', (titre) => {
+    expect(isPartialSizeTitle(titre, TAILLES)).toBe(true)
+  })
+
+  it.each([
+    'Sizes:',
+    'Sizes XS-5XL',
+    'Size chart',
+    'Sizes: XS, S, M, L, XL, 2XL, 3XL, 4XL, 5XL',
+  ])('« %s » n’est pas un titre partiel', (titre) => {
+    expect(isPartialSizeTitle(titre, TAILLES)).toBe(false)
+  })
+
+  it('taille unique : « Size S: » n’est pas partiel', () => {
+    expect(isPartialSizeTitle('Size S:', ['One size'])).toBe(false)
+  })
+
+  // Tailles numériques ou mot de taille d'un autre système : jamais touchés par la règle.
+  it('tailles numériques : « Sizes 1, 2 » et « Size S » restent hors de la règle', () => {
+    expect(isPartialSizeTitle('Sizes 1, 2', ['1', '2', '3'])).toBe(false)
+    expect(isPartialSizeTitle('Size S', ['1', '2', '3'])).toBe(false)
+  })
+
+  // Forme réelle (pages 2 et 11 du PDF) : AUCUN titre en gras, tous à la taille du corps
+  // (9 pt, soulignés dans le PDF) ; seul « SLEEVES » est grand. Interlignes et blancs
+  // reproduits (18 pt entre lignes, 36 pt avant un bloc) : c'est l'espacement qui promeut
+  // ces lignes en titres. Page de couverture en tête (cf. pagesMia).
+  const pagesCroissant = () => [
+    [B('CROISSANT SWEATER', 800, 24)],
+    [
+      L('Sizes:', 756, 9),
+      L('XS (S, M) (L, XL, 2XL) (3XL, 4XL, 5XL)', 742, 9),
+      L('Finished garment measurements:', 714, 9),
+      L('Bust circumference: 91.5 (101, 110.5) (123, 135.5, 146) cm.', 699, 9),
+      L('Body length from underarm to hem: 33 (33, 33) (36.5, 36.5, 36.5) cm.', 685, 9),
+    ],
+    [
+      L('SLEEVES', 796, 13),
+      L('Continue the established cable pattern until the sleeve is long enough,', 756, 9),
+      L('measuring from the underarm, then repeat the last chart row once more.', 738, 9),
+      L('Change to the smaller circular needles and work one decrease round.', 720, 9),
+      L('Sizes XS, S, M and L', 684, 9),
+      L('*K2tog, p1* to end of rnd. 22 sts decreased.', 666, 9),
+      L('Sizes XL, 2XL, 3XL, 4XL and 5XL', 630, 9),
+      L('K1, p1, *k2tog, p1* to last 2 sts, k1, p1. 28 sts decreased.', 612, 9),
+      L('There are 44 sts in total for the cuff. Work k1, p1 rib until the cuff', 576, 9),
+      L('rib measures 5 cm, then bind off with a stretchy bind off method.', 558, 9),
+      L('Work the other sleeve the same way as this one.', 522, 9),
+    ],
+  ]
+
+  it('garde-fou : « Sizes: » reste classé mesures', () => {
+    const secs = segmentSections(pagesCroissant(), { sizeLabels: TAILLES })
+    expect(secs.some((s) => s.title === 'Sizes')).toBe(true)
+    expect(refOf(secs, 'Sizes')).toBe('mesures')
+  })
+
+  it('segmentSections : le titre partiel n’est PAS une référence', () => {
+    const secs = segmentSections(pagesCroissant(), { sizeLabels: TAILLES })
+    expect(secs.some((s) => s.title === 'Sizes XL, 2XL, 3XL, 4XL and 5XL')).toBe(true)
+    expect(refOf(secs, 'Sizes XL, 2XL, 3XL, 4XL and 5XL')).toBe(null)
+  })
+
+  // Sans l'option, ce titre reste classé « mesures » puis fondu dans la section
+  // précédente par le filet SIZE_VARIANT_LABEL_RE : il n'existe plus comme section.
+  it('sans l’option sizeLabels, comportement d’avant (callers inchangés)', () => {
+    const secs = segmentSections(pagesCroissant())
+    expect(secs.some((s) => s.title === 'Sizes XL, 2XL, 3XL, 4XL and 5XL')).toBe(false)
+  })
+
+  it('bout en bout : la ligne de diminutions survit dans une section de travail', () => {
+    const { reader } = buildReaderFromPages(pagesCroissant())
+    const hit = reader.sections.find((s) => /k2tog, p1\* to last 2 sts/.test(JSON.stringify(s.steps)))
+    expect(hit).toBeTruthy()
+    // Le bloc garde sa propre section (pas fondu dans SLEEVES) : c'est ce qui le distingue
+    // du comportement d'avant, où le filet de variantes de taille l'avalait.
+    expect(hit.title).toBe('Sizes XL, 2XL, 3XL, 4XL and 5XL')
+    const refs = JSON.stringify(reader.reference ?? {})
+    expect(refs).not.toMatch(/k2tog, p1\* to last 2 sts/)
   })
 })

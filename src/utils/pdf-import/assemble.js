@@ -3,7 +3,7 @@
 import { validateReader, isSingleSize } from '../reader'
 import { normalizeReaderForSave } from '../reader-edit'
 import { applyPairedDefaults } from '../section-copies'
-import { segmentSections, detectTitle, kindForTitle, GENERIC_COVER_TITLE_RE, sectionHasRowLine } from './segment'
+import { segmentSections, detectTitle, kindForTitle, GENERIC_COVER_TITLE_RE, sectionHasRowLine, ROW_START_RE } from './segment'
 import { restoreSpacedTitle } from './spaced-title'
 import { detectSizeLabels, findSizeVectors, applySizeVectors } from './sizes'
 import { linesToSteps, isRemarkLabel } from './steps'
@@ -15,6 +15,101 @@ import { reflowLines } from './reflow'
 import { detectGerman } from './lang-detect'
 import { consumeEaseHintLine } from './ease'
 import { readColumnGlossary } from './glossary-columns'
+import { groupSymbolZoneSections } from './symbol-zone-sections'
+import { W, WARNING_CODES } from '../pattern-md/warning-codes'
+
+// Rubrique de référence (sec.ref) → clé du libellé affiché (warnings.blockName.*). `techniques`
+// en est absente à dessein : ses tutoriels portent légitimement des « Row 1 (RS) : … ».
+const WORK_REF_BLOCK_KEYS = {
+  mesures: 'sizeTable',
+  echantillon: 'gauge',
+  aiguilles: 'needles',
+  fil: 'yarn',
+  materiel: 'materials',
+  abbr: 'abbr',
+}
+
+// Légende de diagramme collée en une ligne (Croissant Sweater, bug 9) : « …Purl.RS: Purl. WS: Knit.
+// Transfer 3 sts … DPNTransfer 3 sts … DPNM1LM1LpM1RpM1RK1, then place marker ». Le PDF range chaque
+// entrée de la légende dans une cellule, l'extraction les recolle sans espace. On coupe (sans perdre un
+// caractère) : avant « RS: »/« WS: » collé à un point ou à une minuscule ; avant « Transfer » collé à
+// ce qui précède ; avant une clé de la table d'abréviations du patron collée à la précédente (la plus
+// longue d'abord : « M1Lp » avant « M1L »). La table du patron sert de liste, pas de liste figée.
+// Ne doit PAS attraper : « Transferred sts » (Transfer doit être suivi d'une espace), « RSS » ni un mot
+// courant (une clé n'est coupée que précédée d'une majuscule, d'un chiffre, d'un point ou d'une clé
+// déjà vue, jamais au milieu d'un mot en minuscules ; une clé d'une lettre exige un chiffre derrière ; une clé en
+// minuscules (« ret », « lm », « end » des patrons FR/ES/DA) n'est jamais coupée : « Dret », « 1lm »).
+// Appelée seulement pour les sections de kind « diagramme ».
+export function splitGluedLegend(text, abbrKeys = []) {
+  const keys = abbrKeys
+    .filter((k) => /^[A-Z][A-Za-z0-9]*$/.test(k))
+    .sort((a, b) => b.length - a.length)
+  const cuts = new Set()
+  for (const m of text.matchAll(/(?<=[.a-z])[RW]S:/g)) cuts.add(m.index)
+  for (const m of text.matchAll(/(?<=\S)Transfer(?= )/g)) cuts.add(m.index)
+  // Clé reconnue en i. Une clé d'une lettre exige un chiffre derrière ; une clé plus longue ne
+  // doit être suivie ni d'une minuscule ni d'une majuscule qui prolonge un mot en capitales
+  // (« stay.RSS » : RS suivi de S n'est pas la clé RS) : une majuscule derrière n'est admise que
+  // si une autre clé commence là (chaîne « M1LM1R »).
+  const keyAt = (i) => keys.find((key) => {
+    if (!text.startsWith(key, i)) return false
+    const next = text[i + key.length] || ''
+    if (key.length === 1) return /\d/.test(next)
+    if (/[a-z]/.test(next)) return false
+    return !/[A-Z]/.test(next) || keyAt(i + key.length) !== undefined
+  })
+  let chainEnd = -1
+  for (let i = 0; i < text.length; i += 1) {
+    const k = keyAt(i)
+    if (!k) continue
+    const prev = text[i - 1]
+    // Une clé d'une lettre n'est jamais coupée derrière une majuscule (« SSK2tog », « SK2P » : le
+    // K est le milieu d'une abréviation, pas une entrée) ; derrière un chiffre, un point, une
+    // parenthèse ou une clé de la chaîne, oui.
+    const after = k.length === 1 ? /[0-9.)]/ : /[A-Z0-9.)]/
+    if (i > 0 && prev !== ' ' && (i === chainEnd || after.test(prev))) cuts.add(i)
+    chainEnd = i + k.length
+    i = chainEnd - 1
+  }
+  const out = []
+  let from = 0
+  for (const c of [...cuts].sort((a, b) => a - b)) {
+    if (c > from) { out.push(text.slice(from, c)); from = c }
+  }
+  out.push(text.slice(from))
+  return out
+}
+
+// Numéros d'axe collés sous un diagramme (Croissant Sweater, bug 9) : « 5352…321 » ou « 2726…432 1 »,
+// les numéros de rang/colonne du schéma, lus d'un seul tenant. Reconnus par leur forme : une suite
+// d'entiers strictement consécutifs (croissante ou décroissante), d'au moins 9 termes, espaces
+// permis. Ne doit PAS attraper une année (« 2024 »), une courte suite (« 1 2 3 4 5 6 7 8 ») ni un
+// numéro isolé. N'est appliquée qu'aux sections de kind « diagramme » : la même ligne dans une
+// section de travail reste intacte.
+const AXIS_MIN_TERMS = 9
+export function isAxisNumberLine(text) {
+  if (!/^\d[\d\s]*$/.test(text.trim())) return false
+  const digits = text.replace(/\s+/g, '')
+  if (digits.length < AXIS_MIN_TERMS) return false
+  // Le premier terme a 1 à 3 chiffres ; la suite est alors imposée (±1), on teste les deux sens.
+  for (let len = 1; len <= 3 && len < digits.length; len += 1) {
+    for (const dir of [1, -1]) {
+      let cur = Number(digits.slice(0, len))
+      if (String(cur).length !== len) continue // zéro de tête
+      let pos = len
+      let terms = 1
+      while (pos < digits.length) {
+        cur += dir
+        const str = String(cur)
+        if (cur < 0 || !digits.startsWith(str, pos)) break
+        pos += str.length
+        terms += 1
+      }
+      if (pos === digits.length && terms >= AXIS_MIN_TERMS) return true
+    }
+  }
+  return false
+}
 
 const ROW_OR_REP = (st) => !st.note && !st.chart
 // Une remarque étiquetée (isRemarkLabel) est une ligne classée avec SUCCÈS par le moteur :
@@ -111,6 +206,9 @@ function isGenericLegalPhrase(s) {
   return words.length > 0 && words.every((w) => GENERIC_LEGAL_WORDS.has(w))
 }
 
+const COPYRIGHT_NAME_RE =
+  /^©(\p{Lu}[\p{L}'’-]+)\s+(\p{Lu}[\p{L}'’-]+)(?:\s+@?\p{L}[\p{L}\d_.]*)?(?:\s+\d{1,3})?\s*$/u
+
 export function parseAuthorLine(text) {
   const t = String(text ?? '')
   const pipe = /^(.{2,70}?)\s*\|\s*Hobbii Design\s*$/i.exec(t)
@@ -145,6 +243,16 @@ export function parseAuthorLine(text) {
   if (genericComma) return genericComma[1].trim()
   const copyrightBrand = COPYRIGHT_BRAND_RE.exec(t)
   if (copyrightBrand && !isGenericLegalPhrase(copyrightBrand[1].trim())) return copyrightBrand[1].trim()
+  // Croissant Sweater (07/12) : pied de page « ©Veronika Lindberg Kutovakika » ou
+  // « ©Veronika Lindberg @Kutovakika » (puis « … 01 » en bas des pages suivantes). La ligne ENTIÈRE
+  // doit avoir cette forme : © COLLÉ au prénom (« © Coco Amour Knitwear », avec espace, reste sans
+  // auteur : test existant), DEUX mots en majuscule initiale (le nom), puis au plus
+  // une marque (« @marque » ou mot) et un numéro de page. Ne prend pas « © 2024 Marque » (l'année
+  // n'est pas un mot en majuscule), ni « © Hobbii All rights reserved » (mots légaux), ni une phrase.
+  const copyrightName = COPYRIGHT_NAME_RE.exec(t)
+  if (copyrightName && ![copyrightName[1], copyrightName[2]].some((w) => /^(?:design|designs)$/i.test(w) || isGenericLegalPhrase(w))) {
+    return `${copyrightName[1]} ${copyrightName[2]}`
+  }
   return null
 }
 
@@ -247,18 +355,52 @@ const LEGEND_ITEM_TITLE_RE = /^\d+\s*[.)-]/
 const PHOTO_CAPTION_TITLE_RE =
   /(?:^|\s)(?:fotos?|photos?|bild(?:er)?|billede(?:r)?|afbeelding(?:en)?|figuur|fig(?:uras?|ures?|\.)|im[aá]genes?|images?|immagini?)\s*[.:]?\s*\d/i
 const GUIDE_HEADING_TITLE_RE = /^(?:gu[ií]a|guide|guida)$/i
+// Ligne de tableau de légende : deux cellules ou plus très écartées (plus de WIDE_CELL_GAP points
+// entre deux morceaux de texte), comme « K | Pattern rep » (spring-spirits-kerchief-ru, p3).
+// Un titre ordinaire tient en un seul bloc de texte.
+const WIDE_CELL_GAP = 60
+const LEGEND_HEAD_TITLE_RE = /^(?:symbols?|symbol key|key|legend|l[ée]gende|symboles?|zeichen|s[ií]mbolos?)$/i
+function isTableRowTitle(sec) {
+  const xs = (sec.titleLine?.parts || []).filter((p) => String(p.text || '').trim()).map((p) => p.x)
+  return xs.some((x, k) => k > 0 && x - xs[k - 1] > WIDE_CELL_GAP)
+}
+
 function isLegendTitleRescuable(sec, i, work) {
   const title = String(sec.title || '').trim()
   if (LEGEND_ITEM_TITLE_RE.test(title)) return true
   const prev = work[i - 1]
   const next = work[i + 1]
+  // Tableau de légende des symboles (spring-spirits-kerchief-ru, p3) : un intitulé « Symbols »
+  // vide, suivi de lignes de tableau vides (deux cellules écartées, « K | Pattern rep »). Le
+  // tout est rescapé ensemble, jamais une ligne à deux cellules seule (mesuré : environ 430 PDF touchés,
+  // des tableaux de mesures sans rapport).
+  const isEmptySec = (s) => !!s && !(s.presteps?.length || s.lines.length || s.keepTitle)
+  const isLegendHead = (s) => LEGEND_HEAD_TITLE_RE.test(String(s?.title || '').trim())
+  if (isEmptySec(sec) && isLegendHead(sec) && isEmptySec(next) && isTableRowTitle(next)) return true
+  if (isEmptySec(sec) && isTableRowTitle(sec)) {
+    let j = i - 1
+    while (j >= 0 && isEmptySec(work[j]) && isTableRowTitle(work[j])) j--
+    if (j >= 0 && isEmptySec(work[j]) && isLegendHead(work[j]) && work[j].page === sec.page) return true
+  }
   const isCaption = (s) => !!s && PHOTO_CAPTION_TITLE_RE.test(String(s.title || '').trim())
   if (PHOTO_CAPTION_TITLE_RE.test(title) && (isCaption(prev) || isCaption(next))) return true
   if (GUIDE_HEADING_TITLE_RE.test(title)) return true
   const firstWord = (t) => (String(t || '').match(/\p{L}{3,}/u) || [''])[0]
   const fw = firstWord(title)
-  const kept = (s) => !!s && !!(s.presteps?.length || s.lines.length)
-  return !!fw && [prev, next].some((s) => kept(s) && firstWord(s.title) === fw)
+  if (!fw) return false
+  const kept = (s) => !!(s.presteps?.length || s.lines.length)
+  // Parcourt, dans un sens, la suite de sections vides de même premier mot jusqu'à la première
+  // section gardée : jumeau si elle a le même premier mot. Arrêt dès qu'un premier mot diffère
+  // (une suite « Chart-E », « Chart-D », « Chart-D left » vides se rattache à « Chart-D right »).
+  const twinTowards = (step) => {
+    for (let j = i + step; j >= 0 && j < work.length; j += step) {
+      const s = work[j]
+      if (firstWord(s.title) !== fw) return false
+      if (kept(s)) return true
+    }
+    return false
+  }
+  return twinTowards(-1) || twinTowards(1)
 }
 
 // Filet de récupération : une section vide au titre rescapable (isRescuableTitle, ou
@@ -271,7 +413,7 @@ function isLegendTitleRescuable(sec, i, work) {
 // vide, ou titre de bruit de page) garde le sort d'origine : jamais gardée, jamais
 // fusionnée — seule change la trajectoire des titres rescapables.
 function mergeEmptyTitledSections(work, { n }) {
-  const isEmpty = (s) => !(s.presteps?.length || s.lines.length)
+  const isEmpty = (s) => !(s.presteps?.length || s.lines.length || s.keepTitle)
   const stepsOf = (s) => s.presteps || linesToSteps(s.lines, { kind: s.kind, n })
   const out = []
   let pendingNotes = []
@@ -337,7 +479,10 @@ export function numberDuplicateSectionTitles(sections) {
   return list
 }
 
-export function buildReaderFromPages(pages, { fileName = '', onMerge = null, docMetaTitle = '' } = {}) {
+// `symbolZones` : zones de police de symboles [{ page (1..n), x0, y0, x1, y1 }] (points PDF, y vers
+// le haut), une par page au plus. Chacune devient une section de diagramme (symbol-zone-sections.js),
+// rendue dans `symbolZoneSections` [{ page (1..n), id, titles }] pour y ranger l'image de la zone.
+export function buildReaderFromPages(pages, { fileName = '', onMerge = null, docMetaTitle = '', symbolZones = [] } = {}) {
   // Auteur (avant nettoyage) : certains pieds de page portent le nom de la designer
   // sur une ligne qui est ELLE-MÊME du bruit d'édition légitime (mention copyright,
   // répétée sur toutes les pages) — bug PDF réel « Metorit - Asymmetrical Shawl »
@@ -356,9 +501,32 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
     if (a) { author = a; break }
   }
 
-  const cleanPages = stripBoilerplate(pages)
+  // Ligne réduite à un « & » seul (liaison entre deux pictogrammes d'un tableau de légende, dont le
+  // texte reste en plus de l'image rendue) : sans sens dans un patron, retirée. Seule la ligne
+  // ENTIÈRE est visée : « k2tog & p1 » garde son « & ». Posée ici, avant la segmentation, pour ne
+  // pas créer d'étape vide. Le moteur ne sait pas retirer le texte sous une région vectorielle
+  // (fixé avant extractVectorRegions) : c'est un correctif ciblé, pas cette retenue générale.
+  let cleanPages = stripBoilerplate(pages).map((page) => page.filter((l) => !/^\s*&\s*$/.test(l.text)))
+  // Zones de police de symboles (Creamohne p5 à p7) : index de page 0..n-1. Les lignes de ces
+  // pages sont COPIÉES avec leur page (`zonePage`) : la copie survit à la segmentation et au
+  // reflow, et les pages d'entrée ne sont pas modifiées (l'appelant les relit pour les images).
+  const zones = (Array.isArray(symbolZones) ? symbolZones : [])
+    // Page 1 exclue : la couverture la montre déjà, son image n'est pas rangée (placesZoneImage).
+    .filter((z) => z && Number.isInteger(z.page) && z.page >= 2 && z.page <= cleanPages.length)
+    .map((z) => ({ ...z, page: z.page - 1 }))
+  if (zones.length) {
+    const zonePages = new Set(zones.map((z) => z.page))
+    cleanPages = cleanPages.map((page, p) => (zonePages.has(p) ? page.map((l) => ({ ...l, zonePage: p })) : page))
+  }
   const isGerman = detectGerman(cleanPages)
-  const sections = segmentSections(cleanPages, { isGerman, onMerge })
+  // Les tailles du patron sont connues AVANT la segmentation : un titre « Sizes XL, 2XL… »
+  // qui n'en cite qu'une partie ouvre des instructions (cf. isPartialSizeTitle).
+  // Détection faite UNE seule fois, ici, et réutilisée plus bas (pour le reader).
+  const sizeInfo = detectSizeLabels(cleanPages)
+  const sections = groupSymbolZoneSections(
+    segmentSections(cleanPages, { isGerman, onMerge, sizeLabels: sizeInfo.labels }),
+    zones,
+  )
 
   // Auteur : ligne « X | Hobbii Design » ou « Design : X » sur les 2 premières pages.
   // Détecté et retiré ICI, AVANT reflowLines juste en dessous : reflowLines COPIE
@@ -438,7 +606,6 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
   // effectivement promue (même objet que detectEaseHint aurait trouvé) et ne touche
   // rien si aucune phrase n'est trouvée.
   const easeHint = consumeEaseHintLine(sections)
-  const sizeInfo = detectSizeLabels(cleanPages)
   const sizeLabels = sizeInfo.labels.length ? sizeInfo.labels : ['Taille unique']
   const n = sizeLabels.length
 
@@ -449,6 +616,23 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
   // cf. reference.js) en posant `consumed` sur les copies reflowées qu'il reçoit — un filtre
   // AVANT reflow ne les verrait pas.
   for (const sec of sections) sec.lines = sec.lines.filter((l) => !l.consumed)
+
+  // Bloc de RÉFÉRENCE qui contient de vrais rangs (Croissant Sweater, 09/12/2026) : un bloc
+  // Aiguilles/Échantillon/Fil/Matériel/Tailles reste référence (ref posé, rien ne le
+  // reclasse), ses lignes non consommées sont déversées telles quelles dans la fiche
+  // Matériel, donc non cochables, et l'import se déclare quand même « confiance haute ».
+  // On le DIT : un avertissement par rubrique + plafond de confiance (computeConfidence).
+  // Signal : ROW_START_RE (mot de rang + numéro, « Rnd 1: … »), le même que celui qui
+  // reclasse déjà une section Tailles en travail. Ne doit PAS attraper : un bloc de mesures
+  // sans rang, un glossaire d'abréviations (« Rnd = round », pas de numéro) ni la rubrique
+  // Techniques, dont les tutoriels portent légitimement des « Row 1 (RS) : … ».
+  const workInRefCounts = new Map()
+  for (const sec of sections) {
+    const blockKey = WORK_REF_BLOCK_KEYS[sec.ref]
+    if (!blockKey || sec.noise) continue
+    const count = sec.lines.filter((l) => ROW_START_RE.test(String(l.text || ''))).length
+    if (count) workInRefCounts.set(blockKey, (workInRefCounts.get(blockKey) || 0) + count)
+  }
 
   // Titre de couverture = titre du document (bug Jumper49) : le titre est détecté
   // comme un titre de SECTION (page de garde) et l'intro/description atterrit dans
@@ -521,9 +705,30 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
     }
   }
 
+  // Nettoyage des sections « diagramme » (axes puis légende collée) AVANT consolidateIntro et
+  // mergeEmptyTitledSections : ces deux passes lisent sec.lines (stepsOf, vides). Cas réel : un
+  // « CHART A LEFT » vide devant un « CHART A RIGHT » qui porte une ligne d'axe et une légende
+  // collée doit voir ses lignes nettoyées, pas brutes.
+  const abbrKeys = Object.keys(reference.abbr || {})
+  for (const sec of sections) {
+    if (sec.ref || sec.noise || sec.kind !== 'diagramme') continue
+    const hadLines = sec.lines.length > 0
+    sec.lines = sec.lines.filter((l) => !isAxisNumberLine(l.text)).flatMap((l) => {
+      // Numéro de rang de l'axe collé devant la première entrée de la légende (Croissant, CHART A
+      // XS-L partie 1 : « 51 RS: Knit. WS: Purl. ») : le « 51 » est l'étiquette d'un rang du
+      // schéma, posée à la même hauteur que la légende. Retiré seulement devant « RS: » / « WS: ».
+      const text = l.text.replace(/^\d{1,3}\s+(?=[RW]S:)/, '')
+      const pieces = splitGluedLegend(text, abbrKeys)
+      return pieces.length > 1 ? pieces.map((piece) => ({ ...l, text: piece })) : [{ ...l, text }]
+    })
+    // Jamais perdre un titre de diagramme (Knits-to-Wear « CHART A3 PART 1 » : un seul numéro
+    // d'axe sous le titre) : une section vidée PAR le nettoyage reste, sans étape, comme avant.
+    if (hadLines && !sec.lines.length) sec.keepTitle = true
+  }
+
   const workAll = consolidateIntro(sections.filter((s) => !s.ref && !s.noise), notes, n)
   const work = mergeEmptyTitledSections(workAll, { n }).filter(
-    (s) => s.presteps?.length || s.lines.length,
+    (s) => s.presteps?.length || s.lines.length || s.keepTitle,
   )
 
   const stats = { sectionsTotal: 0, sectionsKnown: 0, totalLines: 0, structuredLines: 0, vectorsSeen: 0, vectorsOk: 0, bySection: {} }
@@ -561,7 +766,12 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
     const structuredForConfidence = steps.filter(STRUCTURED_FOR_CONFIDENCE).length
     stats.bySection[reader.sections[i]?.id || `sec${i}`] = steps.length ? Math.round((structuredForConfidence / steps.length) * 100) : 0
   })
-  const confidence = computeConfidence({ stats, warnings })
+  // L'avertissement est poussé AVANT le calcul : il compte dans `validScore` (le score global
+  // baisse), et `workInReference` plafonne en plus le niveau à « medium ».
+  for (const [blockKey, count] of workInRefCounts) {
+    warnings.push(W(WARNING_CODES.IMPORT_WORK_IN_REFERENCE, { blockKey, count }))
+  }
+  const confidence = computeConfidence({ stats, warnings, workInReference: workInRefCounts.size > 0 })
   stats.multiColPages = countMultiColPages(pages)
   const blocking = computeBlocking(pages)
 
@@ -583,9 +793,16 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
   // les titres bruts, stats/confidence déjà calculées sur les titres reconnus). Le
   // reader et pattern.reader partagent le même objet : lecteur, sommaire et MD voient
   // le même titre numéroté.
+  // Section de chaque zone de police de symboles, repérée par son id (posé par la normalisation,
+  // inchangé ensuite) : l'orchestrateur y range l'image de la zone (associate.js).
+  const symbolZoneSections = []
+  work.forEach((sec, i) => {
+    const id = reader.sections[i]?.id
+    if (sec.symbolZone && id) symbolZoneSections.push({ page: sec.symbolZone.page + 1, id, titles: sec.symbolZone.titles })
+  })
   numberDuplicateSectionTitles(reader.sections)
   // Défaut à 2 exemplaires (manche/membre/oreille seuls, trio chaussette) : après la
   // normalisation, qui conserve `copies`; le reader est déjà partagé avec pattern.reader.
   reader.sections = applyPairedDefaults(reader.sections)
-  return { pattern, reader, warnings, confidence, stats, blocking }
+  return { pattern, reader, warnings, confidence, stats, blocking, symbolZoneSections }
 }

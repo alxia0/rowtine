@@ -598,3 +598,116 @@ describe('stripBoilerplate — mention de l’application Rowtine', () => {
     ])
   })
 })
+
+// Croissant Sweater (07/12) : pied « ©Prénom Nom Marque NN » imprimé sur chaque page. norm() écrase le
+// numéro en « # » : les pages numérotées partagent une clé, mais les pages sans numéro (1, 2) et la
+// couverture (« @Marque ») ont chacune une autre clé, comptée trop peu de fois : ces lignes survivaient.
+describe('stripBoilerplate — pied de page « ©Nom » sans numéro', () => {
+  const footer = (text) => ({ text, y: 18 })
+  const body = (n) => ({ text: `Corps de la page ${n} : tricoter en rond.`, y: 400 })
+  const top = { text: 'Titre courant', y: 780 }
+  const mk = (extra = []) => [
+    [top, body(0), ...extra, footer('©Veronika Lindberg @Kutovakika')],
+    [top, footer('©Veronika Lindberg Kutovakika')],
+    [top, body(2), footer('©Veronika Lindberg Kutovakika')],
+    [top, body(3), footer('©Veronika Lindberg Kutovakika 01')],
+    [top, body(4), footer('©Veronika Lindberg Kutovakika 02')],
+    [top, body(5), footer('©Veronika Lindberg Kutovakika 03')],
+  ]
+
+  it('ne garde aucune ligne ©Nom en bas de page, avec ou sans numéro, avec ou sans @', () => {
+    const kept = textes(stripBoilerplate(mk()))
+    expect(kept.filter((t) => t.includes('©'))).toEqual([])
+    expect(kept).toContain('Corps de la page 2 : tricoter en rond.')
+  })
+
+  // Review Focus 4. NB : « © 2024 Nom » (avec année) reste retiré partout par NOISE_RES, avant ce lot.
+  it('garde une légende « ©Nom » placée au milieu d’une page, même texte que le pied', () => {
+    const kept = textes(stripBoilerplate(mk([{ text: '©Veronika Lindberg Kutovakika', y: 400 }])))
+    expect(kept.filter((t) => t.includes('©'))).toEqual(['©Veronika Lindberg Kutovakika'])
+  })
+
+  it('garde une ligne ©Nom en bas de page qui n’apparaît que sur une seule page', () => {
+    const pages = mk().map((p) => p.filter((l) => !l.text.startsWith('©')))
+    pages[2].push(footer('©Veronika Lindberg Kutovakika'))
+    const kept = textes(stripBoilerplate(pages))
+    expect(kept.filter((t) => t.includes('©'))).toEqual(['©Veronika Lindberg Kutovakika'])
+  })
+})
+
+describe('stripBoilerplate — mention de copyright répétée au milieu des pages (Creamohne p4 à p7)', () => {
+  const COPY = 'Copyright 2015 Jane Doe. This work is licensed under Creative Commons.'
+  const page = (n, mid) => [
+    { text: `Header ${n}`, y: 800 },
+    { text: `Work ${n} knit across`, y: 600 },
+    ...(mid ? [{ text: mid, y: 400 }] : []),
+    { text: `More ${n} purl across`, y: 200 },
+    { text: `Foot ${n}`, y: 20 },
+  ]
+  const count = (pages, t) => pages.flat().filter((l) => l.text === t).length
+
+  it('4 pages : seule la première occurrence reste', () => {
+    const out = stripBoilerplate([0, 1, 2, 3].map((n) => page(n, COPY)))
+    expect(count(out, COPY)).toBe(1)
+    expect(out[0].some((l) => l.text === COPY)).toBe(true)
+  })
+
+  it('une mention sur plusieurs lignes : les lignes suivantes du bloc copié partent aussi, pas les autres', () => {
+    const TAIL = 'license terms are on the website, thank you.'
+    const pg = (n) => [
+      { text: `Header ${n}`, y: 800 },
+      { text: COPY, y: 400 },
+      { text: TAIL, y: 380 },
+      { text: `Chart-${n}`, y: 360 },
+      { text: `Foot ${n}`, y: 20 },
+    ]
+    const out = stripBoilerplate([0, 1, 2, 3].map(pg))
+    expect(count(out, COPY)).toBe(1)
+    expect(count(out, TAIL)).toBe(1)
+    expect([0, 1, 2, 3].every((n) => out[n].some((l) => l.text === `Chart-${n}`))).toBe(true)
+  })
+
+  it('une ligne de tirets et un code de cellule avant la mention, et une suite numérotée : rien d\'autre que la mention ne part (Meris Tee p20-21)', () => {
+    const ROW = '- - - - - - - - B5-S1'
+    const pg = (n) => [
+      { text: `Header ${n}`, y: 800 },
+      { text: `INC RND ${n} - - - B5-S1 m7oo1-B5-S1`, y: 600 },
+      { text: ROW, y: 580 },
+      { text: COPY, y: 400 },
+      { text: `means without the written permission from the author. ${n + 20}`, y: 380 },
+      { text: `Foot ${n}`, y: 20 },
+    ]
+    const out = stripBoilerplate([0, 1, 2, 3].map(pg))
+    expect(count(out, COPY)).toBe(1)
+    expect(count(out, ROW)).toBe(4)
+    expect(out[1].some((l) => l.text.startsWith('means without'))).toBe(true)
+  })
+
+  it('2 pages seulement : les deux restent', () => {
+    const out = stripBoilerplate([page(0, COPY), page(1, COPY), page(2), page(3)])
+    expect(count(out, COPY)).toBe(2)
+  })
+
+  it('ligne répétée sans copyright, © ni Creative Commons : toutes restent', () => {
+    const T = 'Remember to check your gauge here.'
+    const out = stripBoilerplate([0, 1, 2, 3].map((n) => page(n, T)))
+    expect(count(out, T)).toBe(4)
+  })
+
+  it('un pied de page numéroté « … © Jane Doe | 3 » n\'est pas traité par cette règle', () => {
+    const F = 'Jane Doe pattern | No 12 | Copyright Jane Doe 2025 | '
+    const pg = (n) => [
+      { text: `Header ${n}`, y: 800 },
+      { text: `${F}${n + 1}`, y: 500 },
+      { text: `More ${n} purl across`, y: 400 },
+    ]
+    const out = stripBoilerplate([0, 1, 2, 3].map(pg))
+    expect(out.flat().filter((l) => l.text.startsWith(F)).length).toBe(4)
+  })
+
+  it('un rang de patron mentionnant copyright n\'est jamais retiré', () => {
+    const R = 'Row 3: knit copyright stitch 5 times.'
+    const out = stripBoilerplate([0, 1, 2, 3].map((n) => page(n, R)))
+    expect(count(out, R)).toBe(4)
+  })
+})

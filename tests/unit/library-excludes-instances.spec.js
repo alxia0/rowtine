@@ -52,7 +52,7 @@ describe('LibraryView — exclut les instances de projet', () => {
     expect(w.text()).not.toContain('Instance projet')
   })
 
-  it('le bouton « Importer un patron PDF » porte l\'icône import (dans la feuille d’ajout)', async () => {
+  it('le bouton « Importer un ou plusieurs patrons PDF » porte l\'icône import (dans la feuille d’ajout)', async () => {
     // Le bouton d'import est un <label> enrobant l'input fichier masqué (tap → sélecteur
     // natif → relais → écran de progression, cf. useImportHandoff) : plus un <button>.
     // (P2) : ce label vit désormais DANS la feuille « Ajouter un patron », plus

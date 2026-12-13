@@ -11,6 +11,7 @@ import { suppressAutoBackup } from './auto-backup'
 import { hasBackup } from './restore'
 import { recordBackupDecision } from './backup-decision'
 import { writeManifest } from './backup-manifest'
+import { writeToPartage } from './partage'
 
 // Sélectionne le stockage : SAF si un dossier est désigné, sinon null
 // (web/dev, ou natif sans dossier désigné). Le repli MANAGE (héritage) a été
@@ -72,6 +73,48 @@ let backupRunning = false
 // les suivantes.
 let backupChain = Promise.resolve()
 
+// Enregistrements dans `Partage/` demandés PENDANT qu'une sauvegarde tourne : ils prennent
+// la main à la prochaine opération du dossier (ou à la fin de la sauvegarde, s'il n'y en a plus),
+// cf. `saveToPartage`.
+const urgentJobs = []
+
+// Sauvegardes demandées et pas encore terminées (en file OU en cours). Compté SYNCHRONEMENT dans
+// `runBackup`, décompté à la fin de son exécution (succès, échec ou sortie anticipée), dans le
+// même segment que la retombée de `backupRunning`. `backupRunning` seul ne suffisait pas : une
+// sauvegarde EN FILE derrière un enregistrement n'a pas encore posé le drapeau, et un second
+// enregistrement prenait alors son rang dans `backupChain` DERRIÈRE toute la sauvegarde (le
+// symptôme d'origine des 5 minutes, par exemple depuis le badge, qui a son propre bouton).
+let pendingBackups = 0
+
+async function runUrgentJobs() {
+  while (urgentJobs.length) {
+    const job = urgentJobs.shift()
+    try {
+      await job()
+    } catch {
+      // `saveToPartageSerialized` ne lève jamais ; une exception ne doit en tout cas pas
+      // faire échouer la sauvegarde qui lui a prêté la main.
+    }
+  }
+}
+
+// Le stockage de la sauvegarde, enveloppé : chaque opération (lecture, écriture, liste...)
+// laisse d'abord passer les enregistrements en attente. Ils tournent donc entre deux
+// opérations, dans le même fil d'attente que la sauvegarde : jamais deux écritures à la fois
+// (cf. le commentaire de `backupChain`, deux écritures simultanées se partageraient le `.part`).
+function yieldingStorage(storage) {
+  return new Proxy(storage, {
+    get(target, prop) {
+      const member = target[prop]
+      if (typeof member !== 'function') return member
+      return async (...args) => {
+        await runUrgentJobs()
+        return member.apply(target, args)
+      }
+    },
+  })
+}
+
 // Import dynamique de patron-md-sync (et non statique) : patron-md-sync.js
 // importe déjà `isAutoBackupRunning` de CE module de façon statique (voir son
 // en-tête) — un import statique symétrique ici refermerait le cycle
@@ -95,6 +138,7 @@ export function runBackup(options = {}) {
   // le même tour de boucle d'événements ne peuvent pas se retrouver côte à côte.
   // L'appelant reçoit SA promesse (`run`), pas la queue de chaîne — les deux écrans
   // qui lisent `res.ok` gardent donc bien leur propre résultat.
+  pendingBackups += 1
   const run = backupChain.then(() => runBackupSerialized(options))
   // Le maillon avale l'échec DES DEUX CÔTÉS, et c'est lui qui porte la garantie.
   // `runBackupSerialized` rattrape presque tout en interne et RÉSOUT `{ ok:false }` —
@@ -113,6 +157,90 @@ export function runBackup(options = {}) {
     () => {},
   )
   return run
+}
+
+// Enregistre des images dans `Partage/` (badge et photos d'un projet, cf. partage.js).
+// Rend `{ ok:true, written }`, ou `{ ok:false, skipped:'web'|'permission' }`, ou
+// `{ ok:false, error }` : jamais d'exception qui remonte, comme `runBackup`.
+//
+// Prend son rang dans la MÊME file que les sauvegardes (`backupChain`) : la migration des
+// marqueurs (gallery-visibility.js) écrit `.nomedia` dans les mêmes dossiers qu'une
+// sauvegarde, et deux écritures simultanées du même chemin se partagent le `.part` du pont
+// natif (cf. le commentaire de `backupChain`).
+//
+// Accès perdu (dossier supprimé, accès SAF retiré) : même diagnostic que la sauvegarde,
+// `hasFolder()` faux → `skipped:'permission'`. L'écran le dit et propose de choisir le
+// dossier, comme les Réglages (cf. usePartageSave.js).
+//
+// ⚠️ Mais PAS derrière une sauvegarde qui TOURNE (défaut vu sur le Huawei, 02/12/2026) : une
+// sauvegarde complète réécrit tous les `patron.json` un à un et dure plusieurs minutes ;
+// l'enregistrement attendait la fin de la file, bouton grisé, sans un message, `Partage/`
+// absent pendant 5 minutes. Il se glisse donc ENTRE deux opérations de la sauvegarde
+// (`yieldingStorage`) : jamais en même temps qu'une écriture, et fait en quelques secondes.
+//
+// Sauvegarde seulement EN FILE (`pendingBackups`) : même traitement. L'enregistrement attend
+// la première opération du dossier de cette sauvegarde (ou son `finally` si elle sort tôt),
+// pas sa fin.
+export function saveToPartage(items, { onProgress } = {}) {
+  if (backupRunning || pendingBackups > 0) {
+    return new Promise((resolve) => {
+      urgentJobs.push(async () => {
+        // Le travail résout lui-même, même s'il lève : `runUrgentJobs` avale l'exception, et
+        // l'appelant attendrait sinon pour toujours (bouton grisé).
+        try {
+          resolve(await saveToPartageSerialized(items, { onProgress }))
+        } catch (e) {
+          resolve({ ok: false, error: e?.message || String(e) })
+        }
+      })
+    })
+  }
+  const run = backupChain.then(() => saveToPartageSerialized(items, { onProgress }))
+  backupChain = run.then(
+    () => {},
+    () => {},
+  )
+  return run
+}
+
+async function saveToPartageSerialized(items, { onProgress }) {
+  try {
+    let storage
+    // Seam e2e (build de test seulement, éliminé en production comme celui de photo.js) :
+    // le web n'a pas de pont SAF. Playwright pose `window.__E2E_PARTAGE__` à `true` pour un
+    // stockage en mémoire (exposé en `__E2E_PARTAGE_STORAGE__`, avec un délai facultatif
+    // par image `__E2E_PARTAGE_DELAY__`), ou à 'permission' pour l'accès perdu.
+    const seam = import.meta.env.VITE_E2E && typeof window !== 'undefined' ? window.__E2E_PARTAGE__ : undefined
+    if (seam === 'permission') return { ok: false, skipped: 'permission' }
+    if (seam) {
+      const { MemoryBackupStorage } = await import('./memory-storage')
+      storage = window.__E2E_PARTAGE_STORAGE__ ||= new MemoryBackupStorage()
+      const delay = Number(window.__E2E_PARTAGE_DELAY__) || 0
+      if (delay) {
+        const mem = storage
+        const pause = () => new Promise((r) => setTimeout(r, delay))
+        storage = {
+          mkdir: (p) => mem.mkdir(p),
+          exists: (p) => mem.exists(p),
+          readdir: (p) => mem.readdir(p),
+          remove: (p) => mem.remove(p),
+          rename: (a, b) => mem.rename(a, b),
+          writeFile: async (...args) => {
+            await pause()
+            return mem.writeFile(...args)
+          },
+        }
+      }
+    } else {
+      if (!Capacitor.isNativePlatform()) return { ok: false, skipped: 'web' }
+      if (!(await hasFolder())) return { ok: false, skipped: 'permission' }
+      storage = new SafBackupStorage()
+    }
+    const { written } = await writeToPartage(storage, items, { onProgress })
+    return { ok: true, written }
+  } catch (e) {
+    return { ok: false, error: e?.message || String(e) }
+  }
 }
 
 async function runBackupSerialized({ force = false, overwriteBackup = false, onProgress } = {}) {
@@ -184,10 +312,17 @@ async function runBackupSerialized({ force = false, overwriteBackup = false, onP
         return { storage, folderWasEmpty }
       })
       if (pre.done) return pre.done
-      const { storage, folderWasEmpty } = pre
+      const { folderWasEmpty } = pre
+      const storage = yieldingStorage(pre.storage)
 
       const snapshot = await collectBackupData()
       await backupAll(storage, snapshot, { onProgress })
+      // Les enregistrements encore en attente partent ICI, hors suppression : le bloc suivant
+      // est sous `suppressAutoBackup`, et un enregistrement qui y tournerait (une vingtaine de
+      // photos, plusieurs dizaines de secondes) avalerait les modifications de la base faites
+      // pendant ce temps, jamais programmées pour la sauvegarde (cf. le commentaire
+      // « SUPPRESSION EN DEUX MORCEAUX » ci-dessus).
+      await runUrgentJobs()
 
       return await suppressAutoBackup(async () => {
         await setSetting('lastBackupAt', new Date().toISOString())
@@ -204,8 +339,11 @@ async function runBackupSerialized({ force = false, overwriteBackup = false, onP
         // ce qui est exactement vrai. Le try/catch est une seconde ceinture, identique à
         // celle de `recordBackupDecision` ci-dessous : rien de ce qui suit une sauvegarde
         // réussie n'a le droit de la transformer en échec.
+        //
+        // Stockage NU (`pre.storage`), pas enveloppé : sous suppression, aucun enregistrement
+        // ne doit prendre la main (cf. `runUrgentJobs` juste après `backupAll`).
         try {
-          await writeManifest(storage)
+          await writeManifest(pre.storage)
         } catch {
           // Rattrapé au prochain passage — cf. commentaire ci-dessus.
         }
@@ -229,6 +367,15 @@ async function runBackupSerialized({ force = false, overwriteBackup = false, onP
       return { ok: false, error: e?.message || String(e) }
     }
   } finally {
+    // Un enregistrement arrivé après la dernière opération du dossier n'a plus de point de
+    // passage : il part ici, avant que `backupRunning` ne retombe (sinon il resterait en attente).
+    // Le dernier contrôle de la file, la retombée du drapeau et le décompte sont dans le MÊME
+    // segment synchrone : un enregistrement demandé entre les deux resterait sinon en file
+    // pour toujours.
+    do {
+      await runUrgentJobs()
+    } while (urgentJobs.length)
     backupRunning = false
+    pendingBackups -= 1
   }
 }

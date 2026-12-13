@@ -114,6 +114,8 @@ export const ICONS = {
       '<circle cx="18" cy="5.5" r="2.2"/><circle cx="6" cy="12" r="2.2"/><circle cx="18" cy="18.5" r="2.2"/>' +
       '<path d="M8 10.6l8-4.4M8 13.4l8 4.4"/>',
   },
+  // Recadrer : deux équerres qui se croisent, motif standard du web (« crop »).
+  crop: { body: '<path d="M7 3v14a1 1 0 0 0 1 1h13"/><path d="M3 7h14a1 1 0 0 1 1 1v13"/>' },
   // ─── Barre de l'éditeur de patrons (P4) ──────────────────────────────────
   // Étape = case à cocher (rang à suivre).
   checkbox: { body: '<rect x="4" y="4" width="16" height="16" rx="3.2"/><path d="M8 12.2 11 15.2 16.4 9"/>' },
@@ -374,6 +376,36 @@ export const ICONS = {
     body:
       '<path d="M5 19 17.5 4"/><circle cx="18.4" cy="3.3" r="1.2"/>' +
       '<path d="M19 19 8.5 6.5"/><path d="M8.5 6.5a2.2 2.2 0 1 0-1.6 3.4"/>',
+  },
+  // ─── État d'un outil (liste « Mes outils », fiche) ───────────────────────
+  // Décision du 18/11 : les formes diffèrent (coche, demi-rond, croix, flèches), pas seulement
+  // la couleur. Trait un peu plus épais : elles se lisent à 16 px dans une ligne de 13 px.
+  'state-free': {
+    // rond contenant une coche : libre
+    sw: 2,
+    body: '<circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8 5.2-5.6"/>',
+  },
+  'state-partial': {
+    // rond à moitié plein : kit dont une partie des tailles est prise
+    sw: 2,
+    body: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
+  },
+  'state-taken': {
+    // rond contenant une croix : pris par un projet en cours
+    sw: 2,
+    body: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+  },
+  'state-lent': {
+    // deux flèches droites opposées (échange) : prêté ; à distinguer de `repeat`, coudé en boucle
+    sw: 2,
+    body: '<path d="M4 8.5h15M15.5 5l3.5 3.5-3.5 3.5"/><path d="M20 15.5H5M8.5 12 5 15.5 8.5 19"/>',
+  },
+  'state-replace': {
+    // deux flèches en cercle (renouveler) : à remplacer
+    sw: 2,
+    body:
+      '<path d="M4.5 12a7.5 7.5 0 0 1 12.8-5.3"/><path d="M17.6 3v3.9h-3.9"/>' +
+      '<path d="M19.5 12a7.5 7.5 0 0 1-12.8 5.3"/><path d="M6.4 21v-3.9h3.9"/>',
   },
 }
 

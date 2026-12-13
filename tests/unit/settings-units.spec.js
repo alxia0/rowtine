@@ -31,6 +31,19 @@ describe('réglages unités et devise', () => {
     expect(s2.currency).toBe('USD')
   })
 
+  it('accepte le dollar australien et le retrouve après rechargement', async () => {
+    // La garde de saveUnits (CURRENCIES.includes) ne doit plus ignorer AUD.
+    const s = useSettingsStore()
+    await s.load()
+    await s.saveUnits({ currency: 'AUD' })
+    expect(s.currency).toBe('AUD')
+
+    setActivePinia(createPinia())
+    const s2 = useSettingsStore()
+    await s2.load()
+    expect(s2.currency).toBe('AUD')
+  })
+
   it('enregistre chaque réglage indépendamment de l’autre', async () => {
     const s = useSettingsStore()
     await s.load()

@@ -2,7 +2,11 @@ import { Camera, CameraResultType, CameraSource } from '@capacitor/camera'
 import { Capacitor } from '@capacitor/core'
 import { resizeDataUrl } from './image-resize'
 import { usePhotoSourceStore } from '@/stores/photo-source'
-import { pickAndDecodeGalleryImage } from '@/native/image-decode'
+import {
+  pickAndDecodeGalleryImage,
+  pickGalleryImageUris,
+  decodeGalleryUri,
+} from '@/native/image-decode'
 
 // Réexportée pour compatibilité : `resizeDataUrl` vit maintenant dans image-resize.js
 // (module pur, sans dépendance @capacitor/camera — cf. zip-import.js).
@@ -58,6 +62,62 @@ function pickGalleryFile() {
   })
 }
 
+// Délai après le retour du focus au-delà duquel, sans fichier, le sélecteur est tenu pour annulé
+// (cf. pickGalleryFiles) : `change` arrive normalement juste avant ou juste après le focus.
+export const GALLERY_CANCEL_FALLBACK_MS = 1000
+
+// Sœur de pickGalleryFile pour la sélection multiple : tableau de File, ou null si annulé.
+//
+// L'événement `cancel` n'existe pas dans les WebView Chromium avant 113 (Android 7 et 8 non mis
+// à jour) : annuler y laissait la promesse pendante, et le bouton « Ajouter une photo », grisé
+// pendant l'ajout, le restait jusqu'au changement d'écran. Repli : quand la page REVIENT au
+// premier plan (`focus` de la fenêtre, ou `visibilitychange` vers `visible`), sans fichier une
+// seconde plus tard, on résout null. Seulement après l'avoir QUITTÉ (`blur`, ou `visibilitychange`
+// vers `hidden` : deux signaux, faute de savoir lequel ces vieilles WebView émettent à
+// l'ouverture du sélecteur) : un retour reçu avant l'ouverture du sélecteur ne doit pas annuler
+// un choix encore en cours (les photos seraient perdues sans un mot).
+function pickGalleryFiles() {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/*'
+    input.multiple = true
+    let settled = false
+    let left = false
+    let timer = null
+    const onBlur = () => {
+      left = true
+    }
+    const onFocus = () => {
+      if (!left) return
+      clearTimeout(timer)
+      timer = setTimeout(() => finish(null), GALLERY_CANCEL_FALLBACK_MS)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') onBlur()
+      else onFocus()
+    }
+    function finish(value) {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
+      resolve(value)
+    }
+    input.addEventListener('change', () => {
+      const files = Array.from(input.files || [])
+      finish(files.length ? files : null)
+    })
+    input.addEventListener('cancel', () => finish(null))
+    window.addEventListener('blur', onBlur)
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibility)
+    input.click()
+  })
+}
+
 // Détection d'un fichier HEIC/HEIF choisi en galerie (réglage « haute efficacité » par
 // défaut sur de nombreux appareils Android, notamment les plus anciens) : la WebView ne
 // sait pas le décoder. resizeDataUrl (image-resize.js) ne le signale PAS comme une erreur
@@ -85,6 +145,34 @@ function isHeicFile(file) {
   return name.endsWith('.heic') || name.endsWith('.heif')
 }
 
+// Prise de vue par le plugin natif : data URL redimensionnée, ou null (annulation,
+// indisponibilité, photo sans dataUrl). Partagée par pickImage et pickPhotosForGallery.
+async function takeCameraPhoto() {
+  try {
+    const photo = await Camera.getPhoto({
+      source: CameraSource.Camera,
+      // PAS de `allowEditing` : sur Android récent, l'éditeur/recadrage natif
+      // (FilterShowActivity de la Galerie) plante (« column '_data' does not exist » —
+      // colonne legacy disparue avec le stockage cantonné), ce qui fait planter le flux
+      // d'ajout de photo. On s'en passe : le recadrage in-app existe (pickAndCropImage).
+      allowEditing: false,
+      resultType: CameraResultType.DataUrl,
+      quality: 80,
+      // Bornage NATIF de la taille : le plugin réduit côté natif (évite aussi de
+      // décoder une image pleine résolution dans la WebView).
+      width: 1600,
+    })
+    if (!photo?.dataUrl) return null
+    // Affinage côté JS : garantit un grand côté ≤ 1280 px même si le plugin n'a pas
+    // réduit. S'applique sur une image déjà bornée par le plugin → décodage canvas
+    // sans risque mémoire.
+    return await resizeDataUrl(photo.dataUrl, 1280, 0.8)
+  } catch {
+    // Annulation utilisateur ou indisponibilité : on ne casse rien.
+    return null
+  }
+}
+
 // Capture/sélection d'une photo : feuille maison « galerie / appareil photo » puis, selon
 // le geste, input fichier (octets d'origine) ou plugin natif. Renvoie une data URL
 // redimensionnée (≤ 1280 px, JPEG fond blanc), ou null si l'utilisatrice annule (ou en
@@ -108,31 +196,7 @@ export async function pickImage(extraLabel = null) {
   if (!choice) return null
   if (choice === 'extra') return 'extra'
 
-  if (choice === 'camera') {
-    try {
-      const photo = await Camera.getPhoto({
-        source: CameraSource.Camera,
-        // PAS de `allowEditing` : sur Android récent, l'éditeur/recadrage natif
-        // (FilterShowActivity de la Galerie) plante (« column '_data' does not exist » —
-        // colonne legacy disparue avec le stockage cantonné), ce qui fait planter le flux
-        // d'ajout de photo. On s'en passe : le recadrage in-app existe (pickAndCropImage).
-        allowEditing: false,
-        resultType: CameraResultType.DataUrl,
-        quality: 80,
-        // Bornage NATIF de la taille : le plugin réduit côté natif (évite aussi de
-        // décoder une image pleine résolution dans la WebView).
-        width: 1600,
-      })
-      if (!photo?.dataUrl) return null
-      // Affinage côté JS : garantit un grand côté ≤ 1280 px même si le plugin n'a pas
-      // réduit. S'applique sur une image déjà bornée par le plugin → décodage canvas
-      // sans risque mémoire.
-      return await resizeDataUrl(photo.dataUrl, 1280, 0.8)
-    } catch {
-      // Annulation utilisateur ou indisponibilité : on ne casse rien.
-      return null
-    }
-  }
+  if (choice === 'camera') return takeCameraPhoto()
 
   // 2. Geste « galerie ». Sur plateforme native, le sélecteur ET le décodage sont
   //    natifs (src/native/image-decode.js) : la WebView Android ne sait pas décoder le
@@ -190,4 +254,94 @@ export async function pickAndCropImage(cropFn) {
   if (typeof cropFn !== 'function') return picked
   const cropped = await cropFn(picked)
   return cropped || null
+}
+
+// Plafond de photos d'une même sélection (mémoire de la WebView, durée du traitement).
+export const MAX_PHOTOS_PER_PICK = 20
+
+// Choix de photos pour une galerie : feuille maison puis, en galerie, sélection MULTIPLE
+// (jusqu'à MAX_PHOTOS_PER_PICK) ; l'appareil photo reste à une photo, recadrage proposé via
+// `cropFn`. Renvoie null (feuille fermée, sélecteur ou recadrage annulé) ou
+// { photos, failed (illisibles), truncated (au-delà du plafond, ignorées) }.
+// `onProgress({ done, total })` est appelé une fois avant le premier décodage (done 0 : la
+// progression s'affiche tout de suite, pas au bout de la première photo), puis après chaque photo.
+export async function pickPhotosForGallery(cropFn, { onProgress } = {}) {
+  // Seam e2e (build de test seulement) : photos injectées, sans feuille ni recadrage.
+  if (import.meta.env.VITE_E2E && typeof window !== 'undefined') {
+    if (Array.isArray(window.__E2E_PHOTOS__)) {
+      return { photos: [...window.__E2E_PHOTOS__], failed: 0, truncated: 0 }
+    }
+    if ('__E2E_PHOTO__' in window) {
+      return window.__E2E_PHOTO__
+        ? { photos: [window.__E2E_PHOTO__], failed: 0, truncated: 0 }
+        : null
+    }
+  }
+  const choice = await usePhotoSourceStore().askSource(null)
+  if (!choice || choice === 'extra') return null
+
+  if (choice === 'camera') {
+    const picked = await takeCameraPhoto()
+    if (!picked) return null
+    const final = typeof cropFn === 'function' ? await cropFn(picked) : picked
+    return final ? { photos: [final], failed: 0, truncated: 0 } : null
+  }
+
+  if (Capacitor.isNativePlatform()) {
+    let uris = null
+    let unsupported = false
+    try {
+      uris = await pickGalleryImageUris(MAX_PHOTOS_PER_PICK)
+    } catch (e) {
+      // UNSUPPORTED_API (Android 7/8) : repli sur le chemin web. Autre échec : abandon, mais
+      // signalé, comme dans pickImage (sinon le geste reste sans effet visible).
+      if (e?.code !== 'UNSUPPORTED_API') {
+        await notifyPhotoFailure('photo.importFailed')
+        return null
+      }
+      unsupported = true
+    }
+    if (!unsupported) {
+      if (!uris || uris.length === 0) return null
+      const kept = uris.slice(0, MAX_PHOTOS_PER_PICK)
+      const truncated = uris.length - kept.length
+      const photos = []
+      let failed = 0
+      onProgress?.({ done: 0, total: kept.length })
+      for (let i = 0; i < kept.length; i++) {
+        try {
+          const dataUrl = await decodeGalleryUri(kept[i])
+          if (dataUrl) photos.push(dataUrl)
+          else failed++
+        } catch {
+          failed++
+        }
+        onProgress?.({ done: i + 1, total: kept.length })
+      }
+      return { photos, failed, truncated }
+    }
+  }
+
+  const files = await pickGalleryFiles()
+  if (!files) return null
+  const kept = files.slice(0, MAX_PHOTOS_PER_PICK)
+  const truncated = files.length - kept.length
+  const photos = []
+  let failed = 0
+  onProgress?.({ done: 0, total: kept.length })
+  for (let i = 0; i < kept.length; i++) {
+    try {
+      if (isHeicFile(kept[i])) {
+        failed++
+      } else {
+        const dataUrl = await fileToDataUrl(kept[i])
+        if (dataUrl) photos.push(await resizeDataUrl(dataUrl, 1280, 0.8))
+        else failed++
+      }
+    } catch {
+      failed++
+    }
+    onProgress?.({ done: i + 1, total: kept.length })
+  }
+  return { photos, failed, truncated }
 }

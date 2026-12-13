@@ -299,6 +299,9 @@ onMounted(async () => {
   if (!yarnsStore.loaded) await yarnsStore.load()
   if (!patternsStore.loaded) await patternsStore.load()
   await patternsStore.ensureFreePattern(settings.locale)
+  // Création : la technique principale des Réglages est la valeur proposée d'office (le
+  // sélecteur reste modifiable). Jamais en édition : un projet existant garde la sienne.
+  if (!isEdit.value) form.technique = settings.defaultTechnique
   if (isEdit.value) {
     const p = await projectsStore.get(route.params.id)
     if (p) {
@@ -368,8 +371,17 @@ const pendingResetSave = ref(false)
 const patternOptions = computed(() => patternsStore.selectablePatterns)
 
 // Applique le préremplissage calculé par le helper pur, met à jour form + sizesText.
+// Technique posée par un GESTE sur le sélecteur (et non la présélection des Réglages) : seule
+// une technique non touchée cède la place à celle du patron (cf. project-fill.js, qui ne sait
+// traiter comme « non choisie » que la valeur 'knitting').
+const techniqueTouched = ref(false)
+function chooseTechnique(tech) {
+  form.technique = tech
+  techniqueTouched.value = true
+}
+
 function applyPatternPatch(pattern) {
-  const patch = fillProjectFromPattern(pattern, form)
+  const patch = fillProjectFromPattern(pattern, techniqueTouched.value || isEdit.value ? form : { ...form, technique: '' })
   Object.assign(form, patch)
   if (patch.sizes) sizesText.value = patch.sizes.join(', ')
 }
@@ -800,7 +812,7 @@ async function saveProject({ resetConfirmed = false, fixStockYarnId = null } = {
           :key="tech"
           class="toggle__opt"
           :class="{ 'toggle__opt--on': form.technique === tech }"
-          @click="form.technique = tech"
+          @click="chooseTechnique(tech)"
         >
           {{ t(`technique.${tech}`) }}
         </button>

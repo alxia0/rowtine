@@ -15,12 +15,25 @@ export function runBackupStorageContract(describe, it, expect, makeStorage) {
       expect(await s.exists('Projets/x')).toBe(true)
     })
 
-    it('écrit un fichier vide (marqueur type .nomedia) : il existe, taille 0, relu vide', async () => {
+    // Marqueurs .nomedia (gallery-visibility.js) : un par dossier de photos depuis la 1.5.2,
+    // et celui de la racine (1.5.1) retiré par la migration.
+    it('écrit un fichier vide (marqueur .nomedia d’un dossier) : il existe, taille 0, relu vide', async () => {
+      const s = makeStorage()
+      await s.writeFile('Projets/.nomedia', '')
+      expect(await s.exists('Projets/.nomedia')).toBe(true)
+      expect(await s.readFile('Projets/.nomedia')).toBe('')
+      expect(await s.readdir('Projets')).toEqual([{ name: '.nomedia', isDir: false, size: 0 }])
+      expect(await s.readdir('')).toEqual([{ name: 'Projets', isDir: true, size: 0 }])
+    })
+
+    it('retire le marqueur vide de la racine sans toucher à ceux des dossiers', async () => {
       const s = makeStorage()
       await s.writeFile('.nomedia', '')
-      expect(await s.exists('.nomedia')).toBe(true)
-      expect(await s.readFile('.nomedia')).toBe('')
-      expect(await s.readdir('')).toEqual([{ name: '.nomedia', isDir: false, size: 0 }])
+      await s.writeFile('Projets/.nomedia', '')
+      await s.remove('.nomedia')
+      expect(await s.exists('.nomedia')).toBe(false)
+      expect(await s.exists('Projets/.nomedia')).toBe(true)
+      expect(await s.readdir('')).toEqual([{ name: 'Projets', isDir: true, size: 0 }])
     })
 
     it('mkdir est récursif et idempotent', async () => {

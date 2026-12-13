@@ -14,6 +14,20 @@
 // privacy-policy.fr.js.
 export const RELEASE_NOTES_FR = [
   {
+    version: '1.5.2',
+    notes: [
+      "Tu peux choisir jusqu'à 5 patrons PDF d'un coup. Ils sont analysés un par un, avec un bilan fichier par fichier à la fin.",
+      "Le moteur d'import des PDF a été amélioré.",
+      "Dans l'éditeur, un bouton « Ajouter un diagramme du PDF » récupère un diagramme absent de l'import.",
+      'Le lecteur en paysage donne toute la largeur au diagramme.',
+      "L'onglet Photos ajoute jusqu'à 20 photos d'un coup. Tu peux recadrer une photo après coup depuis la visionneuse, avec annulation possible.",
+      "Tu peux enregistrer le badge et les photos d'un projet sur le téléphone, dans {app}/Partage. Ils s'affichent dans la galerie.",
+      "La technique principale choisie dans les Réglages est présélectionnée pour un nouveau projet ou un nouveau patron, dans le mémo des points et dans le calculateur d'aiguilles.",
+      "Des pictogrammes d'état de disponibilité des outils ont été ajoutés dans la vue « Mes outils ».",
+      "Le dollar australien rejoint la liste des devises, et l'Australie le propose par défaut. Les quatre boutons d'export tableur sont empilés.",
+    ],
+  },
+  {
     version: '1.5.1',
     notes: [
       "Les photos de ton dossier de sauvegarde n'apparaissent plus dans la galerie du téléphone ni dans Google Photos. Pour celles qui s'affichaient déjà, un redémarrage du téléphone peut être nécessaire avant qu'elles quittent la galerie.",

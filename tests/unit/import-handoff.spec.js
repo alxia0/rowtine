@@ -15,3 +15,15 @@ describe('useImportHandoff', () => {
     expect(h.take()).toBe(null) // second appel : plus rien
   })
 })
+
+describe('useImportHandoff : lot de fichiers', () => {
+  it('takeBatch() rend le lot posé, dans l’ordre, puis vide ; la case à un fichier reste vide', () => {
+    const h = useImportHandoff()
+    const a = new File(['x'], 'a.pdf')
+    const b = new File(['y'], 'b.pdf')
+    h.setBatch([a, b])
+    expect(h.take()).toBe(null)
+    expect(h.takeBatch()).toEqual([a, b])
+    expect(h.takeBatch()).toBe(null)
+  })
+})

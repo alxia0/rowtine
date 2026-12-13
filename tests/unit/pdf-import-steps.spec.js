@@ -378,4 +378,41 @@ describe('linesToSteps', () => {
     const consigne = linesToSteps([L('Observer le motif.')], { kind: 'corps', n: 3 })
     expect(consigne[0].note).toBeUndefined()
   })
+
+  // Légende de répétition d'un diagramme (Croissant Sweater, CHART B et D) : ce n'est pas
+  // une directive de répétition. Hors section diagramme, REP_RE garde son comportement.
+  describe('légende « pattern repeat » dans un diagramme', () => {
+    const legende =
+      'SIZES XS-L: work sts inside pattern repeat 2 times. SIZES XL-5XL: work sts inside pattern repeat 3 times.'
+    it('en kind diagramme, c\'est une note, pas une répétition', () => {
+      const [s] = linesToSteps([L(legende)], { kind: 'diagramme', n: 1 })
+      expect(s.note).toBe(true)
+      expect(s.repeat).toBeUndefined()
+    })
+    it('les équivalents français sont aussi des notes', () => {
+      for (const txt of [
+        'Tailles S-L : tricoter le motif à répéter 2 fois.',
+        'Tricoter les mailles à l\'intérieur de la répétition 3 fois.',
+        'Work sts inside the repeat 2 times.',
+      ]) {
+        const [s] = linesToSteps([L(txt)], { kind: 'diagramme', n: 1 })
+        expect(s.note, txt).toBe(true)
+        expect(s.repeat, txt).toBeUndefined()
+      }
+    })
+    it('garde-fou : la même ligne en kind pelote garde son comportement', () => {
+      const [s] = linesToSteps([L(legende)], { kind: 'pelote', n: 1 })
+      expect(s.repeat).toBe(true)
+    })
+    it('garde-fou : une ligne qui commence par un verbe de répétition le reste, même avec « inside the repeat »', () => {
+      for (const txt of ['Repeat rows 1-8 inside the repeat 3 times.', 'Répéter les rangs 1 à 8 à l\'intérieur de la répétition 3 fois.']) {
+        const [s] = linesToSteps([L(txt)], { kind: 'diagramme', n: 1 })
+        expect(s, txt).toMatchObject({ repeat: true, total: [3] })
+      }
+    })
+    it('garde-fou : une vraie directive reste une répétition dans un diagramme', () => {
+      const [s] = linesToSteps([L('Repeat rows 1-8 3 times.')], { kind: 'diagramme', n: 1 })
+      expect(s).toMatchObject({ repeat: true, total: [3] })
+    })
+  })
 })

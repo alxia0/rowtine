@@ -173,8 +173,15 @@ describe('runBackup', () => {
       const res = await runBackup({ force: true })
       expect(res.ok).toBe(true)
       expect(writeManifest).toHaveBeenCalledTimes(1)
-      // Le stockage passé à la fiche est celui qui a servi à backupAll — pas un autre.
-      expect(writeManifest.mock.calls[0][0]).toBe(backupAll.mock.calls[0][0])
+      // Le stockage passé à la fiche est celui qui a servi à backupAll, pas un autre : backupAll
+      // le reçoit enveloppé (des enregistrements Partage peuvent s'y glisser entre deux
+      // opérations), la fiche le reçoit NU (elle tourne sous suppression, aucun enregistrement
+      // ne doit y prendre la main). Une marque posée sur le stockage nu se lit à travers l'enveloppe.
+      const bare = writeManifest.mock.calls[0][0]
+      const wrapped = backupAll.mock.calls[0][0]
+      expect(bare).not.toBe(wrapped)
+      bare.__marque = 'même dossier'
+      expect(wrapped.__marque).toBe('même dossier')
     })
 
     it('la fiche est écrite APRÈS backupAll, donc hors d’atteinte de reconcile', async () => {

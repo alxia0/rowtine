@@ -7,6 +7,7 @@
 // PAS restaurer comme actif un dossier dont le contenu a été supprimé (cf. restore.js).
 import { serializeProject, serializePattern, serializeYarns, serializeTools, serializePurchases, serializeActiveDays, serializeIndependentCounters, serializeSettings, serializeTrashIndex, YARN_PHOTOS_DIR, TOOL_PHOTOS_DIR } from './serialize'
 import { parseEntryId, hash8 } from './naming'
+import { hideBackupPhotosFromGallery, ensureNomedia } from './gallery-visibility'
 
 // Motif des fichiers lourds "gérés" d'un dossier d'entrée (photos, images de galerie
 // + PDF importé) : seuls ceux-là sont candidats au nettoyage des orphelins (le *.json
@@ -255,9 +256,10 @@ export async function backupAll(storage, snapshot, { onProgress } = {}) {
 
   await storage.mkdir('Projets')
   await storage.mkdir('Patrons')
-  // Marqueur Android : sans lui, la galerie du téléphone indexe les photos de la
-  // sauvegarde. Posé une fois, hors `stats.written` (ce n'est pas une donnée).
-  if (!(await storage.exists('.nomedia'))) await storage.writeFile('.nomedia', '')
+  // Marqueurs Android : sans eux, la galerie du téléphone indexe les photos de la
+  // sauvegarde. Un par dossier de photos, plus aucun à la racine depuis la 1.5.2 (sinon
+  // `Partage/` serait caché lui aussi) : cf. gallery-visibility.js. Hors `stats.written`.
+  await hideBackupPhotosFromGallery(storage)
   report?.()
 
   // Un seul `readdir` par racine (Projets, puis Patrons) — cf. folderNameIndex.
@@ -296,6 +298,11 @@ export async function backupAll(storage, snapshot, { onProgress } = {}) {
   const { files: yarnFiles, photoNames: yarnPhotoNames } = serializeYarns(snapshot.yarns || [])
   // Même règle pour les outils : photos `Outils/outil-photo-*` d'abord, `outils.json` en dernier.
   const { files: toolFiles, photoNames: toolPhotoNames } = serializeTools(snapshot.tools || [])
+  // `Laines/` et `Outils/` naissent de leur première photo, au milieu de ce passage : leur
+  // marqueur est posé AVANT, sans quoi cette photo serait indexée par la galerie (la racine
+  // n'a plus de `.nomedia` pour la couvrir). Sans photo à écrire, le dossier n'est pas créé.
+  if (yarnFiles.some((f) => f.path.startsWith(`${YARN_PHOTOS_DIR}/`))) await ensureNomedia(storage, YARN_PHOTOS_DIR)
+  if (toolFiles.some((f) => f.path.startsWith(`${TOOL_PHOTOS_DIR}/`))) await ensureNomedia(storage, TOOL_PHOTOS_DIR)
   const rootFiles = [
     ...yarnFiles,
     ...toolFiles,

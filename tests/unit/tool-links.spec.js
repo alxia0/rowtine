@@ -1,6 +1,45 @@
 // Unitaire — liens outil <-> projet : fonctions pures (orphelins ignorés, « en cours », tri de la feuille).
 import { describe, it, expect } from 'vitest'
-import { linkedTools, projectsUsingTool, inUseProjectName, pickerOrder, pruneToolIds, kitPicksOf, kitTakenSizes, kitCableUse, pruneKitPicks, kitTakenLive, kitPickerSizes, kitPickerCables, linkedKitPicks, parkedOf, parkEntries, parkedEntries, relinkPatch } from '@/utils/tool-links'
+import { linkedTools, projectsUsingTool, inUseProjectName, pickerOrder, pruneToolIds, kitPicksOf, kitTakenSizes, kitCableUse, pruneKitPicks, kitTakenLive, kitPickerSizes, kitPickerCables, linkedKitPicks, parkedOf, parkEntries, parkedEntries, relinkPatch, toolState } from '@/utils/tool-links'
+import { TOOL_STATUSES, TOOL_STATE_ICONS } from '@/constants/tools'
+import { hasIcon } from '@/utils/icons'
+
+// État montré d'un outil (pictogrammes du 18/11), règle commune à la liste et à la fiche.
+describe('toolState', () => {
+  const kit = { id: 9, type: 'interchangeable', kitSizes: [3.5, 4, 5], status: 'available' }
+  const take = (...sizes) => sizes.map((sizeMm) => ({ sizeMm, projectName: `P${sizeMm}` }))
+  it('un statut enregistré autre que disponible prime sur tout projet en cours', () => {
+    for (const s of TOOL_STATUSES.filter((x) => x !== 'available')) {
+      expect(toolState({ ...kit, status: s }, { inUseBy: 'Bonnet', kitTaken: take(4) })).toEqual({ kind: s, inUseBy: null, taken: [] })
+    }
+  })
+  it('libre sans projet en cours ; pris dès qu’un projet en cours le lie, même sans nom', () => {
+    const circ = { type: 'circular', sizeMm: 4, status: 'available' }
+    expect(toolState(circ).kind).toBe('available')
+    expect(toolState(circ, { inUseBy: 'Bonnet' })).toEqual({ kind: 'taken', inUseBy: 'Bonnet', taken: [] })
+    expect(toolState(circ, { inUseBy: '' }).kind).toBe('taken')
+  })
+  it('kit : en partie pris si une partie des tailles est prise, pris si toutes, une taille prise deux fois compte une fois', () => {
+    expect(toolState(kit, { kitTaken: take(4) }).kind).toBe('partial')
+    expect(toolState(kit, { kitTaken: [...take(4, 5), ...take(4)] }).kind).toBe('partial')
+    expect(toolState(kit, { kitTaken: take(3.5, 4, 5) }).kind).toBe('taken')
+    expect(toolState(kit, { kitTaken: [] }).kind).toBe('available')
+  })
+  it('kit lié en entier (lien d’avant) : pris en entier', () => {
+    expect(toolState(kit, { inUseBy: 'Châle', kitTaken: take(4) }).kind).toBe('taken')
+  })
+  it('ligne d’une seule taille : libre ou prise selon CETTE taille, jamais à moitié', () => {
+    expect(toolState(kit, { kitTaken: take(4), onlyMm: 4 })).toEqual({ kind: 'taken', inUseBy: null, taken: take(4) })
+    expect(toolState(kit, { kitTaken: take(4), onlyMm: 5 }).kind).toBe('available')
+  })
+  it('chaque état à pictogramme pointe une icône du registre ; perdu et abîmé n’en ont pas', () => {
+    for (const s of TOOL_STATUSES) {
+      if (s === 'lost' || s === 'damaged') expect(TOOL_STATE_ICONS[s], s).toBeUndefined()
+      else expect(hasIcon(TOOL_STATE_ICONS[s]?.icon), s).toBe(true)
+    }
+    for (const k of ['taken', 'partial']) expect(hasIcon(TOOL_STATE_ICONS[k].icon)).toBe(true)
+  })
+})
 
 const circ4 = { id: 1, type: 'circular', sizeMm: 4 }
 const circ5 = { id: 2, type: 'circular', sizeMm: 5 }

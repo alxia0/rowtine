@@ -381,7 +381,7 @@
                   "italic": false
                 },
                 {
-                  "text": "PDF-Anleitung importieren",
+                  "text": "Eine oder mehrere PDF-Anleitungen importieren",
                   "bold": true,
                   "italic": false
                 },
@@ -613,13 +613,91 @@
                   "italic": false
                 },
                 {
-                  "text": " dient (Standard: das erste Foto der Anleitung). Tippst du auf ein Foto, öffnest du es im Vollbild: Du kannst dann zoomen (Zwei-Finger-Zoom oder Doppeltipp), dich im vergrößerten Bild verschieben, um ein Maschendetail zu studieren, und es mit dem ×-Button wieder schließen.",
+                  "text": " dient (Standard: das erste Foto der Anleitung). Tippst du auf ein Foto, öffnest du es im Vollbild: Du kannst dann zoomen (Zwei-Finger-Zoom oder Doppeltipp), dich im vergrößerten Bild verschieben, um ein Maschendetail zu studieren, und es mit dem ×-Button wieder schließen. Um Fotos hinzuzufügen, tippe auf ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Foto hinzufügen",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": Du wählst zwischen deiner Galerie und der Kamera. In der Galerie kannst du bis zu 20 Fotos auf einmal anhaken: Sie werden ohne Zuschneiden hinzugefügt (ein Galeriefoto ist oft schon zugeschnitten), mit dem Fortschritt „Hinzufügen: 3 von 8“ und danach „8 Fotos hinzugefügt.“. Die Kamera bietet das Zuschneiden immer gleich bei der Aufnahme an. Um ein Foto später zuzuschneiden, öffne es im Vollbild und tippe auf die Schaltfläche mit den zwei Winkeln: Die Meldung „Foto zugeschnitten.“, die danach erscheint, bietet ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Rückgängig",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ", falls das Ergebnis nicht passt. Um Fotos auf deinem Telefon zu behalten, tippe über den Fotos auf ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Auswählen",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ", hake die gewünschten an (oder ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Alle auswählen",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ") und tippe dann unten auf ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Auf dem Telefon speichern",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ". Sie landen im Ordner ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Partage",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " deines {app}-Ordners, dem einzigen, den die Galerie deines Telefons zeigt: Dort findest du sie und teilst sie, wann du willst, aus jeder App. Speicherst du dasselbe Foto noch einmal, wird das Bild ersetzt, ohne Doppel. Ein im Vollbild geöffnetes Foto speicherst du auch einzeln, mit dem Pfeil nach unten.",
                   "bold": false,
                   "italic": false
                 }
               ],
               "children": null
-            },
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "02d-photos-selection",
+          "alt": "Der Reiter Fotos der Wintermütze im Auswahlmodus: „Alle auswählen“ und „Abbrechen“ über drei Fotos (eine Zopfmütze, ein Schal, eine Granny-Tasche), das erste und das dritte angehakt, unten die Schaltfläche „Auf dem Telefon speichern (2)“",
+          "caption": [
+            {
+              "text": "Der Reiter Fotos im Auswahlmodus: Du hakst die gewünschten Fotos an, dann speichert ein einziger Button sie im Ordner Partage.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
             {
               "spans": [
                 {
@@ -1176,6 +1254,36 @@
             },
             {
               "text": " des Projekts und öffnet dann das Teilen-Menü deines Telefons. Du kannst es schließen, ohne etwas zu verschicken: Das Abzeichen bleibt bei den Fotos. Und wenn du eine Einstellung änderst und erneut teilst, ohne den Bildschirm verlassen zu haben, wird das vorige Abzeichen ersetzt, nicht verdoppelt.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "spans": [
+            {
+              "text": "Direkt darunter erzeugt ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Auf dem Telefon speichern",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " dasselbe Bild und legt es im Ordner ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Partage",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " deines {app}-Ordners ab, sichtbar in der Galerie deines Telefons: Du teilst es später, in deinem Tempo. Die übrigen Fotos von {app} (Projekte, Anleitungen, Garne, Werkzeuge) bleiben aus der Galerie heraus.",
               "bold": false,
               "italic": false
             }
@@ -2455,13 +2563,61 @@
                   "italic": false
                 },
                 {
-                  "text": " (eine Sammlung oder eine Anleitung in mehreren vollständigen Fassungen), wird eine Anleitung nach der anderen importiert. Tippe im Importbildschirm auf „Enthält das PDF mehrere Anleitungen? Seiten wählen“, wähle deine Datei und hake dann auf den Vorschaubildern die Seiten der gewünschten Anleitung an, ohne ihre gemeinsamen Seiten (Material, Abkürzungen) zu vergessen. Erkennt die App eine Sammlung selbst, schlägt sie dir direkt vor, die Seiten zu wählen.",
+                  "text": " (eine Sammlung oder eine Anleitung in mehreren vollständigen Fassungen), wird eine Anleitung nach der anderen importiert. Tippe im Importbildschirm auf „Enthält das PDF mehrere Anleitungen? Seiten wählen“, wähle deine Datei und hake dann auf den Vorschaubildern die Seiten der gewünschten Anleitung an, ohne ihre gemeinsamen Seiten (Material, Abkürzungen) zu vergessen. Erkennt die App eine Sammlung selbst, schlägt sie dir direkt vor, die Seiten zu wählen. ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Mehrere PDFs auf einmal",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": Unter „Anleitung hinzufügen“ nimmt die Option ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Eine oder mehrere PDF-Anleitungen importieren",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " mehrere Dateien an, jede davon eine eigene Anleitung (höchstens 5 pro Import). Die App liest sie nacheinander und zeigt dabei „Anleitung 2 von 5“ und den Namen der aktuellen Datei an; „Import stoppen“ lässt die noch nicht gelesenen Dateien beiseite. Am Ende listet eine Bilanz jede Datei auf: importiert, mit einer Schaltfläche ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Anleitung öffnen",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ", oder beiseitegelassen mit ihrem Grund (gescanntes PDF, keine Anleitung, Sammlung, Layout in Spalten). Eine Sammlung oder ein PDF in Spalten importierst du danach einzeln, um ihre Seiten zu wählen oder zu entscheiden. Jede importierte Anleitung liest du gegen, genau wie nach einem einzelnen Import.",
                   "bold": false,
                   "italic": false
                 }
               ],
               "children": null
-            },
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "04f-import-plusieurs-pdf",
+          "alt": "Die Bilanz eines Imports mehrerer PDFs: „2 Anleitungen von 3 Dateien importiert“, der Hinweis „Lies die Anleitung durch, bevor du startest“, dann bonnet.pdf und echarpe.pdf importiert, jeweils mit der Schaltfläche „Anleitung öffnen“, und scan-recu.pdf abgelehnt („gescanntes PDF, kein lesbarer Text“)",
+          "caption": [
+            {
+              "text": "Die Bilanz eines Imports mehrerer PDFs: zwei Anleitungen importiert, eine Datei mit ihrem Grund beiseitegelassen.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
             {
               "spans": [
                 {
@@ -3396,7 +3552,7 @@
           "type": "paragraph",
           "spans": [
             {
-              "text": "Bilder hinzufügen: drei Türen.",
+              "text": "Bilder hinzufügen: zwei Türen.",
               "bold": true,
               "italic": false
             },
@@ -3411,27 +3567,27 @@
               "italic": false
             },
             {
-              "text": " drei Quellen: ",
+              "text": " zwei Quellen: ein Blatt, auf dem du ",
               "bold": false,
               "italic": false
             },
             {
-              "text": "Kamera oder Galerie",
+              "text": "Aus der Galerie wählen",
               "bold": true,
               "italic": false
             },
             {
-              "text": " (ein Blatt lässt dich wählen, ob du ein Foto aufnimmst oder aus deinen Bildern nimmst), ",
+              "text": " (die Dateiauswahl deines Geräts öffnet sich, für ein Bild, das anderswo liegt) oder ",
               "bold": false,
               "italic": false
             },
             {
-              "text": "Dateien durchsuchen",
+              "text": "Foto aufnehmen",
               "bold": true,
               "italic": false
             },
             {
-              "text": " (die Dateiauswahl deines Geräts, für ein Bild, das anderswo liegt), und ",
+              "text": " kannst, und ",
               "bold": false,
               "italic": false
             },
@@ -3442,6 +3598,31 @@
             },
             {
               "text": ", wenn es eines gibt: Dort wählst du die Seite, und die App lässt sie dich zuschneiden. Das ist die einzige Quelle, die durch diesen Zuschnitt geht. Jedes Bild landet in den Fotos der Anleitung, bereit zum Einfügen oder Verfolgen.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "spans": [
+            {
+              "text": "Ein Diagramm aus dem PDF, in einem Schritt.",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " Hat die Anleitung ein PDF, findest du die Schaltfläche ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Diagramm aus dem PDF hinzufügen",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " im Korrektur-Editor, über dem Text. Setze zuerst den Cursor in den Schritt, der das Diagramm tragen soll. Tippe dann auf die Schaltfläche: Du wählst die Seite des PDFs, schneidest das Diagramm zu, und das Bild landet unter diesem Schritt. Steht der Cursor in keinem Schritt, kommt das Bild zu den Fotos der Anleitung, bereit zum späteren Einfügen. Der Bildschirm am Ende eines Imports führt direkt dorthin, mit einer Zeile und einer Schaltfläche, ohne Umweg über die Fotos.",
               "bold": false,
               "italic": false
             }
@@ -5113,7 +5294,7 @@
                   "italic": false
                 },
                 {
-                  "text": ": Tippst du auf eine Nadel, öffnet sie sich. Dort steht alles, was du notiert hast, dazu deine Fotos; mit dem Stern wählst du das Titelfoto. In der Liste zeigt jedes Werkzeug zwei Zeilen: Die erste beginnt mit Marke und Serie, dann folgt die Stärke; die zweite nennt Art, Länge, Material, die Anzahl, wenn es mehrere sind, und endet immer mit dem Zustand (verfügbar, verliehen, verloren …), damit dich eine verliehene oder verlorene Nadel nicht überrascht.",
+                  "text": ": Tippst du auf eine Nadel, öffnet sie sich. Dort steht alles, was du notiert hast, dazu deine Fotos; mit dem Stern wählst du das Titelfoto. In der Liste zeigt jedes Werkzeug zwei Zeilen: Die erste beginnt mit Marke und Serie, dann folgt die Stärke; die zweite nennt Art, Länge, Material, die Anzahl, wenn es mehrere sind, und endet immer mit dem Zustand (ein Symbol, oder das Wort bei verloren und beschädigt), damit dich eine verliehene oder verlorene Nadel nicht überrascht.",
                   "bold": false,
                   "italic": false
                 }
@@ -5278,7 +5459,7 @@
                   "italic": false
                 },
                 {
-                  "text": " öffnet die Liste zum Ankreuzen, zuerst die in den Größen des Projekts. Eine Nadel, die mit einem Projekt In Arbeit verknüpft ist, trägt in ",
+                  "text": " öffnet die Liste zum Ankreuzen, zuerst die in den Größen des Projekts. In ",
                   "bold": false,
                   "italic": false
                 },
@@ -5288,7 +5469,7 @@
                   "italic": false
                 },
                 {
-                  "text": " und in der Liste zum Ankreuzen den Hinweis „in Gebrauch:“ mit dem Namen des Projekts, und ihre Seite nennt die Projekte, die sie verwenden. Wie der Größenhinweis erscheint die Kachel erst, wenn du mindestens eine Nadel eingetragen hast. Wenn du ein Projekt pausierst, schlägt die App vor, seine Nadeln für ein anderes Projekt freizugeben; wenn du es wieder aufnimmst, schlägt sie vor, die noch freien zurückzunehmen.",
+                  "text": " und in der Liste zum Ankreuzen siehst du den Zustand einer Nadel auf einen Blick: Ein grüner Haken heißt verfügbar; ein rotes Kreuz, von einem Projekt In Arbeit belegt, dessen Name daneben steht; zwei gegenläufige Pfeile, verliehen; zwei Pfeile im Kreis, zu ersetzen. Verloren und beschädigt bleiben als Wort ausgeschrieben. Die Seite einer Nadel schreibt den Zustand voll aus und nennt die Projekte, die sie verwenden. Wie der Größenhinweis erscheint die Kachel erst, wenn du mindestens eine Nadel eingetragen hast. Wenn du ein Projekt pausierst, schlägt die App vor, seine Nadeln für ein anderes Projekt freizugeben; wenn du es wieder aufnimmst, schlägt sie vor, die noch freien zurückzunehmen.",
                   "bold": false,
                   "italic": false
                 }
@@ -5323,7 +5504,7 @@
                   "italic": false
                 },
                 {
-                  "text": " zeigt die Zeile des Sets „in Gebrauch: 4 mm (Mütze)“ oder „verfügbar“. Eine Größe oder ein Kabel, das schon ein anderes laufendes Projekt nutzt, kannst du trotzdem anhaken, mit dem Hinweis „belegt:“ und dem Projektnamen; so wechselt eine Spitze von einem Projekt zum anderen. Die Seite des Sets nennt bei jeder belegten Größe das Projekt und zählt die belegten Kabel („80 cm ×2, 1 belegt (Mütze)“); die Projektkachel zeigt „KnitPro Zing · 4 mm + 80 cm“. Ein Set, das vor dieser Version als Ganzes verknüpft wurde, behält sein Kästchen ",
+                  "text": " zeigt die Zeile des Sets einen orangen Halbkreis, mit der genommenen Größe daneben („4 mm (Mütze)“), solange noch Größen frei sind; ein rotes Kreuz, wenn alle Größen belegt sind, und einen grünen Haken, wenn keine belegt ist. Eine Größe oder ein Kabel, das schon ein anderes laufendes Projekt nutzt, kannst du trotzdem anhaken, mit dem Hinweis „belegt:“ und dem Projektnamen; so wechselt eine Spitze von einem Projekt zum anderen. Die Seite des Sets nennt bei jeder belegten Größe das Projekt und zählt die belegten Kabel („80 cm ×2, 1 belegt (Mütze)“); die Projektkachel zeigt „KnitPro Zing · 4 mm + 80 cm“. Ein Set, das vor dieser Version als Ganzes verknüpft wurde, behält sein Kästchen ",
                   "bold": false,
                   "italic": false
                 },

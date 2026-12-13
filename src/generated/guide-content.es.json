@@ -381,7 +381,7 @@
                   "italic": false
                 },
                 {
-                  "text": "Importar un patrón en PDF",
+                  "text": "Importar uno o varios patrones en PDF",
                   "bold": true,
                   "italic": false
                 },
@@ -613,13 +613,91 @@
                   "italic": false
                 },
                 {
-                  "text": " (por defecto, la primera foto del patrón). Toca una foto para abrirla a pantalla completa: entonces puedes hacer zoom (pellizcar con dos dedos o doble toque) para estudiar un detalle del punto, desplazarte por la imagen ampliada, y cerrarla con el botón ×.",
+                  "text": " (por defecto, la primera foto del patrón). Toca una foto para abrirla a pantalla completa: entonces puedes hacer zoom (pellizcar con dos dedos o doble toque) para estudiar un detalle del punto, desplazarte por la imagen ampliada, y cerrarla con el botón ×. Para añadir fotos, toca ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Añadir una foto",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": eliges entre tu galería y la cámara. En la galería puedes marcar hasta 20 fotos de una vez: se añaden sin recortar (una foto de la galería suele estar ya recortada), con el avance «Añadiendo: 3 de 8» y luego «8 fotos añadidas.». La cámara siempre te propone recortar la foto al hacerla. Para recortar una foto más tarde, ábrela a pantalla completa y toca el botón de las dos escuadras: el mensaje «Foto recortada.» que aparece después ofrece ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Deshacer",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " si el resultado no te convence. Para guardar fotos en tu teléfono, toca ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Seleccionar",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " encima de las fotos, marca las que quieras (o ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Seleccionar todo",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ") y luego ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Guardar en el teléfono",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " abajo de la pantalla. Van a la carpeta ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Partage",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " de tu carpeta {app}, la única que muestra la galería de tu teléfono: ahí las encuentras para compartirlas cuando quieras, desde cualquier app. Guardar otra vez la misma foto sustituye la imagen, sin duplicados. Una foto abierta a pantalla completa también se guarda sola, con el botón de flecha hacia abajo.",
                   "bold": false,
                   "italic": false
                 }
               ],
               "children": null
-            },
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "02d-photos-selection",
+          "alt": "La pestaña Fotos del Gorro de invierno en modo Seleccionar: «Seleccionar todo» y «Cancelar» sobre tres fotos (un gorro de trenzas, una bufanda, un bolso granny), la primera y la tercera marcadas, y abajo el botón «Guardar en el teléfono (2)»",
+          "caption": [
+            {
+              "text": "La pestaña Fotos en modo Seleccionar: marcas las fotos que quieres y un solo botón las guarda en la carpeta Partage.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
             {
               "spans": [
                 {
@@ -1126,6 +1204,36 @@
             },
             {
               "text": " del proyecto y luego abre el menú de compartir de tu teléfono. Puedes cerrarlo sin enviar nada: la insignia se queda en las fotos. Y si cambias un ajuste y vuelves a compartir, la insignia anterior de esa misma apertura se sustituye, no se duplica.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "spans": [
+            {
+              "text": "Justo debajo, ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Guardar en el teléfono",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " genera la misma imagen y la guarda en la carpeta ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Partage",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " de tu carpeta {app}, visible en la galería de tu teléfono: la compartes más tarde, a tu ritmo. Las demás fotos de {app} (proyectos, patrones, lanas, herramientas) siguen fuera de la galería.",
               "bold": false,
               "italic": false
             }
@@ -2405,13 +2513,61 @@
                   "italic": false
                 },
                 {
-                  "text": " (una recopilación, o un patrón descrito en varias versiones completas) se importa un patrón cada vez. En la pantalla de importación, toca «¿El PDF contiene varios patrones? Elegir las páginas», elige tu archivo y marca en las miniaturas las páginas del patrón que quieres, sin olvidar sus páginas comunes (material, abreviaturas). Cuando la app reconoce por sí misma una recopilación, te propone directamente elegir las páginas.",
+                  "text": " (una recopilación, o un patrón descrito en varias versiones completas) se importa un patrón cada vez. En la pantalla de importación, toca «¿El PDF contiene varios patrones? Elegir las páginas», elige tu archivo y marca en las miniaturas las páginas del patrón que quieres, sin olvidar sus páginas comunes (material, abreviaturas). Cuando la app reconoce por sí misma una recopilación, te propone directamente elegir las páginas. ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Varios PDF a la vez",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": en «+ Añadir un patrón», la opción ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Importar uno o varios patrones en PDF",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " acepta varios archivos, cada uno un patrón por sí solo (5 como máximo por importación). La app los lee uno tras otro, mostrando «Patrón 2 de 5» y el nombre del archivo en curso; «Detener la importación» deja de lado los archivos aún no leídos. Al final, un resumen enumera cada archivo: importado, con un botón ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Ver la ficha",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ", o dejado de lado con su motivo (PDF escaneado, no es un patrón, recopilación, maquetado en columnas). Una recopilación o un PDF en columnas se importa después solo, para elegir sus páginas o decidir. Cada patrón importado se relee, igual que tras una importación única.",
                   "bold": false,
                   "italic": false
                 }
               ],
               "children": null
-            },
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "04f-import-plusieurs-pdf",
+          "alt": "El resumen de una importación de varios PDF: «2 patrones importados de 3 archivos», el recordatorio «Relee el patrón antes de empezar», luego bonnet.pdf y echarpe.pdf importados, cada uno con un botón «Ver la ficha», y scan-recu.pdf rechazado («PDF escaneado, sin texto que leer»)",
+          "caption": [
+            {
+              "text": "El resumen de una importación de varios PDF: dos patrones importados y un archivo dejado de lado con su motivo.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
             {
               "spans": [
                 {
@@ -3346,7 +3502,7 @@
           "type": "paragraph",
           "spans": [
             {
-              "text": "Añadir imágenes: tres puertas.",
+              "text": "Añadir imágenes: dos puertas.",
               "bold": true,
               "italic": false
             },
@@ -3361,27 +3517,27 @@
               "italic": false
             },
             {
-              "text": " ofrece tres fuentes: ",
+              "text": " ofrece dos fuentes: una hoja que te deja ",
               "bold": false,
               "italic": false
             },
             {
-              "text": "Cámara o galería",
+              "text": "Elegir de la galería",
               "bold": true,
               "italic": false
             },
             {
-              "text": " (una hoja te deja elegir entre hacer una foto y escoger entre tus imágenes), ",
+              "text": " (se abre el selector de tu dispositivo, para una imagen guardada en otro sitio) o ",
               "bold": false,
               "italic": false
             },
             {
-              "text": "Buscar archivos",
+              "text": "Tomar una foto",
               "bold": true,
               "italic": false
             },
             {
-              "text": " (el selector de tu dispositivo, para una imagen guardada en otro sitio), y ",
+              "text": ", y ",
               "bold": false,
               "italic": false
             },
@@ -3392,6 +3548,31 @@
             },
             {
               "text": " cuando existe: allí eliges la página, y la app te la hace recortar, la única fuente que pasa por ese recorte. Cada imagen se une a las fotos del patrón, lista para insertarse o seguirse.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "spans": [
+            {
+              "text": "Añadir un diagrama del PDF, de un solo gesto.",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " Cuando el patrón tiene un PDF, el botón ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Añadir un diagrama del PDF",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " está en el editor de corrección, encima del texto. Primero pon el cursor en el paso que debe llevar el diagrama. Luego pulsa el botón: eliges la página del PDF, recortas el diagrama, y la imagen se coloca bajo ese paso. Si el cursor no está en ningún paso, la imagen se une a las fotos del patrón, lista para insertarse más tarde. La pantalla que aparece al final de una importación lleva directamente allí, con una línea y un botón, sin pasar por las fotos.",
               "bold": false,
               "italic": false
             }
@@ -5063,7 +5244,7 @@
                   "italic": false
                 },
                 {
-                  "text": ": un toque en una herramienta la abre. Reúne todo lo que anotaste y tus fotos; un toque en la estrella elige la foto de portada. En la lista, cada herramienta ocupa dos líneas: la primera empieza por la marca y la gama, y luego el número; la segunda da el tipo, el largo, el material, la cantidad si hay varias, y termina siempre con el estado (disponible, prestado, perdido…), para que una aguja prestada o perdida no te pille por sorpresa.",
+                  "text": ": un toque en una herramienta la abre. Reúne todo lo que anotaste y tus fotos; un toque en la estrella elige la foto de portada. En la lista, cada herramienta ocupa dos líneas: la primera empieza por la marca y la gama, y luego el número; la segunda da el tipo, el largo, el material, la cantidad si hay varias, y termina siempre con el estado (un pictograma, o la palabra para perdido y dañado), para que una aguja prestada o perdida no te pille por sorpresa.",
                   "bold": false,
                   "italic": false
                 }
@@ -5228,7 +5409,7 @@
                   "italic": false
                 },
                 {
-                  "text": " abre la lista para marcar, primero las de los números del proyecto. Una herramienta vinculada a un proyecto En curso muestra «en uso:» seguido del nombre del proyecto en ",
+                  "text": " abre la lista para marcar, primero las de los números del proyecto. En ",
                   "bold": false,
                   "italic": false
                 },
@@ -5238,7 +5419,7 @@
                   "italic": false
                 },
                 {
-                  "text": " y en la lista para marcar, y su ficha nombra los proyectos que la usan. Como el aviso de número, la casilla solo aparece si tienes al menos una herramienta. Cuando pones un proyecto en pausa, la app te propone liberar sus herramientas para otro proyecto; al retomarlo, te propone recuperar las que siguen libres.",
+                  "text": " y en la lista para marcar, el estado de una herramienta se lee de un vistazo: una marca verde significa disponible; una cruz roja, en uso por un proyecto En curso, cuyo nombre se escribe al lado; dos flechas opuestas, prestada; dos flechas en círculo, por reemplazar. Perdida y dañada se quedan escritas con palabras. La ficha de una herramienta escribe su estado completo y nombra los proyectos que la usan. Como el aviso de número, la casilla solo aparece si tienes al menos una herramienta. Cuando pones un proyecto en pausa, la app te propone liberar sus herramientas para otro proyecto; al retomarlo, te propone recuperar las que siguen libres.",
                   "bold": false,
                   "italic": false
                 }
@@ -5273,7 +5454,7 @@
                   "italic": false
                 },
                 {
-                  "text": ", la línea del juego dice «en uso: 4 mm (Gorro)» o «disponible». Un número o un cable que ya usa otro proyecto En curso se puede marcar igualmente, con la mención «en uso:» seguida del nombre del proyecto, para pasar una punta de un proyecto a otro. La ficha del juego nombra el proyecto de cada número tomado y cuenta los cables en uso («80 cm ×2, 1 en uso (Gorro)»); la casilla del proyecto muestra «KnitPro Zing · 4 mm + 80 cm». Un juego vinculado entero antes de esta versión conserva su casilla ",
+                  "text": ", la línea del juego muestra un semicírculo naranja, con el número tomado escrito al lado («4 mm (Gorro)»), mientras queden números libres; una cruz roja cuando todos sus números están tomados, y una marca verde cuando no hay ninguno. Un número o un cable que ya usa otro proyecto En curso se puede marcar igualmente, con la mención «en uso:» seguida del nombre del proyecto, para pasar una punta de un proyecto a otro. La ficha del juego nombra el proyecto de cada número tomado y cuenta los cables en uso («80 cm ×2, 1 en uso (Gorro)»); la casilla del proyecto muestra «KnitPro Zing · 4 mm + 80 cm». Un juego vinculado entero antes de esta versión conserva su casilla ",
                   "bold": false,
                   "italic": false
                 },

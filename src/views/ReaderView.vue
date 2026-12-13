@@ -24,6 +24,7 @@ import { scrollBehavior } from '@/utils/scroll-behavior'
 import { patternCoverOf } from '@/utils/pattern-cover'
 import { useSmartBack } from '@/composables/useSmartBack'
 import { useSplitReader } from '@/composables/useSplitReader'
+import { useLandscape } from '@/composables/useLandscape'
 import { useRowNotification } from '@/composables/useRowNotification'
 import { useKeepScreenOn } from '@/composables/useKeepScreenOn'
 import { useSettingsStore } from '@/stores/settings'
@@ -76,6 +77,7 @@ const active = useActiveSessionStore()
 const correctionHandoff = useCorrectionHandoff()
 const chartZoom = useChartZoomStore()
 const { wide: splitWide } = useSplitReader()
+const { landscape } = useLandscape()
 // Décrochage du volet (retour device 28/07) : le geste inverse de « Afficher à droite ».
 // Volontairement NON persisté — il ne vaut que le temps de la consultation, quitter le
 // patron et y revenir ramène le volet (décision produit).
@@ -87,6 +89,9 @@ const canPin = computed(() => splitWide.value && hasChart.value)
 // Deux volets seulement s'il y a un diagramme à épingler (sans diagramme, le volet
 // n'existe pas et le lecteur reste en une colonne) ET si l'utilisatrice ne l'a pas décroché.
 const splitMode = computed(() => canPin.value && !detached.value)
+// Paysage hors deux volets : la carte du diagramme sort de la colonne (cf. .reader--chart-wide).
+// Pas en deux volets : le volet est déjà la vue large ; décroché, la carte reprend la largeur.
+const chartWide = computed(() => landscape.value && !splitMode.value)
 
 // Diagramme épinglé à droite. Il ne se vide jamais et ne suit PAS l'étape courante : une
 // étape sans diagramme laisse le volet tel quel (règle explicite du produit). Non persisté :
@@ -1408,7 +1413,7 @@ function onKey(e) {
 </script>
 
 <template>
-  <div v-if="ready" class="reader" :class="{ 'reader--split': splitMode }">
+  <div v-if="ready" class="reader" :class="{ 'reader--split': splitMode, 'reader--chart-wide': chartWide }">
     <header class="rhdr" :class="{ 'rhdr--compact': scrolled }">
       <button ref="backBtn" class="rhdr__back" :aria-label="t('common.back')" @click="leave()"><AppIcon name="chevronLeft" :size="22" /></button>
       <div class="rhdr__titles">
@@ -2601,6 +2606,21 @@ html[data-theme='dark'] .rstep--done {
 .rstep__chart {
   position: relative;
   margin-top: var(--sp-3);
+}
+/* Paysage hors deux volets (chantier D, 22/11) : SEULE la carte du diagramme sort de la
+   colonne de lecture et va d'un bord de l'écran à l'autre ; texte, en-tête et barre d'action
+   gardent --w-content. Marge négative = la moitié de ce qui sépare la colonne (100 % +
+   rembourrages de .screen) de la fenêtre (100vw). Les rembourrages sont ceux de .screen :
+   la carte s'arrête donc au même retrait que le texte en portrait, encoche comprise, que
+   l'encoche soit à gauche ou à droite. Fenêtre plus étroite que la colonne : la marge vaut
+   0, rien ne bouge. Hors deux volets seulement : en deux volets, .reader porte un
+   padding-right égal au volet, et 100vw ferait passer la carte dessous. 100vw suppose des
+   barres de défilement superposées (WebView Android) : sur un navigateur de bureau à barres
+   classiques, la carte déborderait de la moitié de la barre. */
+.reader--chart-wide .rstep__chart {
+  --chart-bleed: calc((100% + max(var(--sp-4), var(--sa-left)) + max(var(--sp-4), var(--sa-right)) - 100vw) / 2);
+  margin-left: var(--chart-bleed);
+  margin-right: var(--chart-bleed);
 }
 /* Cette classe ne porte plus aucune règle CSS (jusqu'au 28/07 elle masquait l'image via
    `:deep(.chart__viewport) { display: none }` ; devenue morte dès que <ReaderChart> ne rend

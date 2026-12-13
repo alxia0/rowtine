@@ -19,6 +19,10 @@ describe('defaultsForLocale', () => {
     expect(defaultsForLocale('en-CA')).toEqual({ unitSystem: 'metric', currency: 'CAD' })
   })
 
+  it('propose le dollar australien, en métrique, en Australie', () => {
+    expect(defaultsForLocale('en-AU')).toEqual({ unitSystem: 'metric', currency: 'AUD' })
+  })
+
   it('retombe sur métrique et euro pour tout le reste', () => {
     for (const l of ['fr', 'fr-FR', 'de-DE', 'es', '', null, undefined, 'charabia']) {
       expect(defaultsForLocale(l)).toEqual({ unitSystem: 'metric', currency: 'EUR' })

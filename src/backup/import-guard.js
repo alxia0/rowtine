@@ -9,16 +9,22 @@
 // d'import (LocalPdfImportView), pas par chaque opération d'écriture — une
 // synchro déjà en cours AVANT l'ouverture de cet écran n'est pas interrompue
 // (cf. `isSyncRunning`/`whenSyncIdle`, pas le sujet de cette garde).
-let importRunning = false
+//
+// COMPTEUR, pas booléen (import multiple, lot 1.5.2) : deux détenteurs peuvent se chevaucher.
+// Un lot arrêté laisse son analyse en cours finir en arrière-plan (le moteur n'est pas
+// annulable) et ne lève sa garde qu'à ce moment ; si l'écran d'import unique s'ouvre entre-temps
+// et pose la sienne, la levée tardive du lot ne doit pas lever celle de l'écran. Chaque
+// `beginImport` a son `endImport` ; le compteur ne descend jamais sous zéro.
+let holders = 0
 
 export function isImportRunning() {
-  return importRunning
+  return holders > 0
 }
 
 export function beginImport() {
-  importRunning = true
+  holders++
 }
 
 export function endImport() {
-  importRunning = false
+  holders = Math.max(0, holders - 1)
 }

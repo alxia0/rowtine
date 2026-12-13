@@ -13,6 +13,7 @@ import { sectionHasActionableProse, hasActionableVerb } from './actionable-prose
 // de bord au chargement — vérifié empiriquement par la suite de tests complète (aucune
 // régression, aucune erreur d'initialisation).
 import { execAbbrLine, looksLikeBareCountDef } from './reference'
+import { keywordSectionStart } from './keyword-opener'
 import { readColumnGlossary } from './glossary-columns'
 import { isLetterSpaced, findSpacedTitle, restoreSpacedTitle } from './spaced-title'
 // sizes.js n'importe que text-norm (vérifié : /usr/bin/grep "^import"
@@ -42,7 +43,10 @@ const KIND_KEYWORDS = [
   // « Fibra(s) » (espagnol, sous-titre matériau/composition/métrage de fil, cf. holiday-
   // ornament-es et serenity-sweater-es, corpus réel palier 6) : synonyme espagnol usuel de
   // « hilo »/« lana » pour la fibre elle-même — non classé jusqu'ici.
-  ['fil', /\bfil\b|\blaine\b|\byarn\b|\bwool\b|\bgarn(?:et)?\b|\bgaren\b|\blanka\b|\blangat\b|\bhilo\b|\blana\b|\bfibras?\b|\bfilato\b|w[łl][óo]czka|garenkwaliteit|garnkvalit\w*|garnqualit\w*|lankalaatu|calidad de(?:l| los) hilos?|qualit[àé] de[il] filat[oi]|qualit[ée]s? d(?:u|es) fils?/i],
+  // Croissant Sweater (07/12) : « Suggested/Sample knitted with yarns: » (pluriel) et « You’ll need
+  // approx: » (apostrophe droite ou typographique). Pluriel ANCRÉ sur le titre entier (« Note About
+  // Substituting Yarns » reste une section). « yarn needle » : protégé côté reference.js, pas ici.
+  ['fil', /^\s*(?:(?:suggested|samples? knitted with) yarns|yarns)\s*(?:\(\d+\))?\s*:?\s*$|\byou['’]ll need approx\b|\bfil\b|\blaine\b|\byarn\b|\bwool\b|\bgarn(?:et)?\b|\bgaren\b|\blanka\b|\blangat\b|\bhilo\b|\blana\b|\bfibras?\b|\bfilato\b|w[łl][óo]czka|garenkwaliteit|garnkvalit\w*|garnqualit\w*|lankalaatu|calidad de(?:l| los) hilos?|qualit[àé] de[il] filat[oi]|qualit[ée]s? d(?:u|es) fils?/i],
   // « crochet\s*(?::|n[°o]|\d) » ANCRÉ EN TÊTE (Bug 2, campagne vague 2, to-the-beach-fr-
   // c33da181) : cette alternative reconnaît l'annonce de taille de crochet écrite en un mot
   // nu (« Crochet 6 mm », « Crochet : 6 mm », « CROCHET: » suivi de « CROCHET DROPS n° 6 »
@@ -392,6 +396,51 @@ const REF_KEYS = new Set(['abbr', 'materiel', 'mesures', 'echantillon', 'fil', '
 const INTRO_KEYS = new Set(['info'])
 // Sections de service (SAV, réseaux sociaux) : écartées du patron.
 const NOISE_KEYS = new Set(['noise'])
+
+// Croissant Sweater (07/12/2026) : « Size XS: », « Sizes S-5XL: », « Sizes XS, S, M and L »,
+// « Sizes XL, 2XL, 3XL, 4XL and 5XL » ouvrent du TRAVAIL réservé à une partie des tailles,
+// mais commencent par un mot de taille, donc partaient en ref='mesures' (sans « only » :
+// le garde SEULEMENT ne les voit pas) et leurs rangs étaient jetés ou fondus à tort.
+// Vrai si le titre est « Size(s) » suivi UNIQUEMENT de marqueurs de taille (XS à 6XL,
+// plages « S-5XL », listes à virgules ou « and ») dont l'ensemble est un sous-ensemble
+// STRICT de `sizeLabels`. Ne doit PAS attraper : un en-tête qui cite toutes les tailles
+// (« Sizes XS-5XL »), « Sizes: » seul ou suivi de texte (« Sizes: XS, S, M »), un patron à
+// taille unique (< 2 libellés), des tailles numériques (« Sizes 1, 2 »), « Size chart ».
+const PARTIAL_SIZE_TOKEN = String.raw`(?:XXS|XS|S|M|L|XL|[2-6]XL)`
+const PARTIAL_SIZE_TITLE_RE = new RegExp(
+  String.raw`^sizes?\s+(${PARTIAL_SIZE_TOKEN}(?:\s*[-\u2013]\s*${PARTIAL_SIZE_TOKEN})?(?:\s*(?:,|\band\b|&)\s*(?:and\s+)?${PARTIAL_SIZE_TOKEN}(?:\s*[-\u2013]\s*${PARTIAL_SIZE_TOKEN})?)*)\s*:?$`,
+  'i',
+)
+export function isPartialSizeTitle(title, sizeLabels) {
+  if (!Array.isArray(sizeLabels) || sizeLabels.length < 2) return false
+  const m = PARTIAL_SIZE_TITLE_RE.exec(String(title ?? '').trim())
+  if (!m) return false
+  const labels = sizeLabels.map((l) => String(l).trim().toUpperCase())
+  const cited = new Set()
+  for (const part of m[1].split(/\s*(?:,|\band\b|&)\s*/i)) {
+    if (!part.trim()) continue
+    const [a, b] = part.split(/\s*[-\u2013]\s*/).map((x) => labels.indexOf(x.trim().toUpperCase()))
+    if (a < 0 || (b !== undefined && b < 0)) return false
+    const [lo, hi] = b === undefined ? [a, a] : [Math.min(a, b), Math.max(a, b)]
+    for (let i = lo; i <= hi; i++) cited.add(i)
+  }
+  return cited.size > 0 && cited.size < labels.length
+}
+
+// Croissant Sweater (07/12/2026) : la ligne « XS (S, M) (L, XL, 2XL) (3XL, 4XL, 5XL) » sous
+// « Sizes: » est tout en capitales, donc promue titre (« ## XS (S, M) … »), ce qui coupait la
+// section Tailles et laissait les mesures hors du tableau. Une ligne faite SEULEMENT d'au moins
+// deux marqueurs de taille en lettres (XXS à 6XL), de virgules, tirets, barres et parenthèses
+// est l'en-tête d'un tableau, jamais un titre. Ne doit PAS attraper : un marqueur seul (« M »),
+// des tailles numériques (« 1 (2, 3) »), un mot (« SMALL », « XL TEE »), tout autre texte.
+const SIZES_HEADER_ONLY_RE = /^(?:sizes?|tailles?|tallas?|gr(?:ö|o|oe)(?:ß|ss)en?|taglie|maten|storlek(?:ar)?|st(?:ø|o)rrelser?|rozmiary|koot)\s*:?$/i
+const SIZE_ONLY_TOKEN_RE = /^(?:XXS|XS|S|M|L|XL|XXL|[2-6]XL)$/i
+export function isSizeOnlyLine(text) {
+  const t = String(text ?? '').trim()
+  if (!t || t.length > 120 || /[^A-Za-z0-9\s,()/–-]/.test(t)) return false
+  const tokens = t.split(/[\s,()/–-]+/).filter(Boolean)
+  return tokens.length >= 2 && tokens.every((k) => SIZE_ONLY_TOKEN_RE.test(k))
+}
 
 export function kindForTitle(title) {
   // Test contre une copie foldée (ẞ→ß, cf. text-norm.js) : ne classifie JAMAIS le texte
@@ -756,6 +805,15 @@ function isToolSizeChangeLine(text) {
 // d'atteindre ce garde).
 const YARN_COLOR_ANNOUNCEMENT_RE = /^In\s+\p{L}[\p{L}\s]{1,24}$/u
 
+// Formules d'explication qui ANNONCENT des rangs sans être un titre (Croissant Sweater, 07/12) :
+// « Work as follows: », « Begin working the lower body as follows: », « Distribution of sts: »
+// sont à 9 pt, non grasses, avec un blanc de paragraphe devant elles : l'espacement les promouvait
+// titres, coupait la section et envoyait les « Rnd 5: » dans une section sans nom. Liste FERMÉE,
+// en anglais : ne doit PAS attraper un vrai titre-étiquette (« Front band: », « Sizes M and 2XL: »),
+// ni une phrase qui continue après le « : » (ancrage de fin de ligne).
+export const EXPLANATION_COLON_RE =
+  /^(?:work as follows|begin working\b.*\bas follows|distribution of sts|distribution of stitches)\s*:\s*$/i
+
 // isTitleLine ne rencontre AUCUN cas réel de ce motif dans le corpus mesuré (les deux
 // occurrences connues sont bold=false, cf. ci-dessus) : garde de défense en profondeur pour
 // un futur PDF où la même consigne serait grasse — n'a encore rien changé sur le corpus gate.
@@ -768,6 +826,7 @@ export function isTitleLine(line, bodySize) {
   // IMMÉDIAT, avant tout autre critère, même symétrie que le rejet ROW_START_RE plus bas.
   if (line.oblique) return false
   if (looksLikeTableRow(t)) return false
+  if (EXPLANATION_COLON_RE.test(t.trim())) return false
   if (t.length < 3 || t.length > 42) return false
   if (/[.!?]\s*$/.test(t)) return false
   if (ROW_START_RE.test(t)) return false
@@ -1070,6 +1129,7 @@ export function isSpacedTitle(line, gap, modalGap, nextLine, nextGap, isGerman =
   if (looksLikeTableRow(line.text)) return false
   if (isGlossaryEntryTitle(line.text)) return false
   if (isClosingFormula(line.text)) return false
+  if (EXPLANATION_COLON_RE.test(line.text.trim())) return false
   // Garde changement d'outil (cf. isToolSizeChangeLine ci-dessus, palier 7/8) : testée sur
   // line.text ORIGINAL, AVANT que `t` ne retire le « : » final — c'est ce « : » qui signe une
   // consigne de rang, jamais un titre-étiquette. Chemin réel de promotion du bug (vérifié
@@ -1232,7 +1292,10 @@ export const SYMBOL_LEGEND_RE = /^\s*=\s*.*\p{L}{3,}/u
 // d'usage) : « -/*/• » ou « 1./1) ». Un symbole décoratif (« ☆ ») n'y figure PAS.
 const LEADING_MARKER_RE = /^(?:[-*•]\s*|\d{1,2}[.)]\s*)/
 
-export function segmentSections(pages, { isGerman = false, onMerge = null } = {}) {
+// Options : `isGerman`, `onMerge` ; `sizeLabels` (libellés de taille du patron, cf.
+// detectSizeLabels) permet à isPartialSizeTitle de garder en travail les titres « Size(s) »
+// qui ne citent qu'une partie des tailles. Absente : comportement d'avant.
+export function segmentSections(pages, { isGerman = false, onMerge = null, sizeLabels = [] } = {}) {
   const all = (pages || []).flat()
   const bodySize = modalBodySize(all)
   const modalGap = modalLineGap(pages)
@@ -1255,7 +1318,15 @@ export function segmentSections(pages, { isGerman = false, onMerge = null } = {}
   let prevLineText = ''
   for (let idx = 0; idx < all.length; idx++) {
     const line = all[idx]
-    const strongTitle = isTitleLine(line, bodySize)
+    // Croissant Sweater (07/12/2026) : la ligne de tailles juste sous un titre « Sizes: » seul est
+    // l'en-tête du tableau, jamais un titre. Ailleurs (corpus, 643 patrons) une ligne de tailles
+    // seule garde son ancien rôle : la refuser éparpillait son contenu en tête de patron.
+    // Et seulement si la ligne SUIVANTE ne porte aucun chiffre (un autre libellé : « Finished garment
+    // measurements: », « MESURES ») : suivie de données (« Tour de tête: 54/56 cm », Cinnamon Beanie),
+    // la ligne de tailles titre ces données et reste un titre.
+    const afterSizesHeader = idx > 0 && SIZES_HEADER_ONLY_RE.test(all[idx - 1].text.trim()) &&
+      isSizeOnlyLine(line.text) && !!all[idx + 1] && !/\d/.test(all[idx + 1].text)
+    const strongTitle = !afterSizesHeader && isTitleLine(line, bodySize)
     // Dans un bloc ÉCHANTILLON déjà ouvert (cur.ref === 'echantillon'), on n'arme PAS le
     // repli faible isSpacedTitle (aucun signal fort de gras/majuscules/grande police) : un
     // simple saut de paragraphe DANS le bloc y est fréquent (phrase de continuation) et une
@@ -1312,6 +1383,7 @@ export function segmentSections(pages, { isGerman = false, onMerge = null } = {}
     // signaux fiables, même sur une rangée de grille.
     const spacedTitle =
       cur?.ref !== 'echantillon' && !measureLabelFollowedByBareValue && !line.pairedRow &&
+      !afterSizesHeader &&
       isSpacedTitle(line, gaps.get(line), modalGap, nextLine, gaps.get(nextLine), isGerman)
     const titled = strongTitle || spacedTitle
     // Label de diagramme FAIBLE (« Dos-Devant ») : détecté seulement par espacement (ni gras,
@@ -1427,6 +1499,9 @@ export function segmentSections(pages, { isGerman = false, onMerge = null } = {}
       !REF_KEYS.has(kindForTitle(line.text) || '')
     if (titled && !isDiagramLabel && !emptiesPrecedingSection && !subLabelUnderDimensionalTitle) {
       let key = kindForTitle(line.text)
+      // Titre de tailles partielles (Croissant Sweater) : du travail, pas le tableau des
+      // mesures. Même traitement que le garde SEULEMENT (key null → ref null, kind pelote).
+      if (key === 'mesures' && isPartialSizeTitle(line.text, sizeLabels)) key = null
       // Bandeaux de couverture/vente écartés d'emblée (bruit) : bandeau craft
       // (page 0, court, capitales/gras) et accroche de vente croisée (partout).
       const t0 = line.text.trim()
@@ -1589,6 +1664,32 @@ export function segmentSections(pages, { isGerman = false, onMerge = null } = {}
       // round-trip → rangs supprimés), on donne donc un en-tête « Instructions ».
       cur = { title: 'Instructions', kind: 'pelote', ref: null, intro: false, page: pageOf.get(line) ?? 0, titleLine: null, lines: [] }
       sections.push(cur)
+    }
+    // Paragraphe « Toe: … », « Foot: … » (mot-clé de travail + « : » + texte, après un vrai
+    // blanc de paragraphe) : il ouvre sa propre section de travail. La ligne reste verbatim
+    // dans le corps (c'est la consigne, pas un titre). Une première ligne de page compte
+    // comme blanc de paragraphe (gaps nul). Règle pure : keyword-opener.js.
+    // Jamais sur une section dont le titre vient de s'ouvrir et qui est encore vide : on perdrait
+    // ce titre (meme garde que emptiesPrecedingSection plus haut).
+    if (modalGap > 0 && !(cur.titleLine && cur.lines.length === 0)) {
+      const opener = keywordSectionStart(line.text, {
+        gapBefore: gaps.get(line) ?? Infinity,
+        modalPitch: modalGap,
+        inRefSection: !!cur.ref,
+      })
+      if (opener) {
+        cur = {
+          title: opener.title,
+          kind: opener.kind,
+          ref: null,
+          intro: false,
+          noise: false,
+          page: pageOf.get(line) ?? 0,
+          titleLine: null,
+          lines: [],
+        }
+        sections.push(cur)
+      }
     }
     cur.lines.push(line)
     prevLineText = line.text

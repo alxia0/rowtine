@@ -67,3 +67,18 @@ describe('useImportReportStore', () => {
     expect(s.consume('9')).toEqual({ warnings: [], lowConfidence: false })
   })
 })
+
+// Import multiple (lot 1.5.2) : un lot enregistre plusieurs patrons d'affilée ; chacun garde
+// ses avertissements jusqu'à l'ouverture de SA fiche.
+describe('useImportReportStore : plusieurs patrons en attente', () => {
+  it('set(1) puis set(2) : consume(1) rend encore les avertissements du patron 1, puis consume(2) ceux du 2', () => {
+    const s = useImportReportStore()
+    s.set(1, ['w-un'], true)
+    s.set(2, ['w-deux'])
+    expect(s.consume('1')).toEqual({ warnings: ['w-un'], lowConfidence: true })
+    expect(s.consume(2)).toEqual({ warnings: ['w-deux'], lowConfidence: false })
+    // Consommés une seule fois chacun.
+    expect(s.consume(1)).toEqual({ warnings: [], lowConfidence: false })
+    expect(s.consume(2)).toEqual({ warnings: [], lowConfidence: false })
+  })
+})

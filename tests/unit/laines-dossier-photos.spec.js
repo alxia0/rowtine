@@ -24,6 +24,10 @@ import { MemoryBackupStorage } from '@/backup/memory-storage'
 
 const PHOTO = 'data:image/jpeg;base64,AAAA'
 
+// Contenu de `Laines/` sans son marqueur `.nomedia` (posé depuis la 1.5.2 pour cacher le
+// dossier à la galerie du téléphone, cf. gallery-visibility.js) : seules les photos comptent ici.
+const photosDeLaines = async (storage) => (await storage.readdir('Laines')).filter((e) => e.name !== '.nomedia')
+
 const snapshotAvecLaines = (yarns) => ({
   projects: [],
   patterns: [],
@@ -71,7 +75,7 @@ describe('la restauration lit les DEUX dispositions', () => {
     // Et le fichier est bien rangé, pas à la racine.
     const racine = await storage.readdir('')
     expect(racine.some((e) => e.name.startsWith('laine-photo-'))).toBe(false)
-    expect((await storage.readdir('Laines')).length).toBe(1)
+    expect((await photosDeLaines(storage)).length).toBe(1)
   })
 
   it('rend la photo quand le fichier est resté à la racine (sauvegarde d’avant le 21/08)', async () => {
@@ -100,24 +104,24 @@ describe('le ménage emporte les photos de laine orphelines', () => {
   it('supprime de Laines/ un fichier que plus aucune laine ne référence', async () => {
     const storage = new MemoryBackupStorage()
     await backupAll(storage, snapshotAvecLaines([{ id: 1, photo: PHOTO }]))
-    const avant = (await storage.readdir('Laines')).map((e) => e.name)
+    const avant = (await photosDeLaines(storage)).map((e) => e.name)
     expect(avant.length).toBe(1)
 
     // La laine perd sa photo : le fichier n'est plus référencé par personne.
     const stats = await backupAll(storage, snapshotAvecLaines([{ id: 1, photo: null }]))
 
-    expect((await storage.readdir('Laines')).length).toBe(0)
+    expect((await photosDeLaines(storage)).length).toBe(0)
     expect(stats.removed).toBeGreaterThan(0)
   })
 
   it('ne touche PAS un fichier encore référencé', async () => {
     const storage = new MemoryBackupStorage()
     await backupAll(storage, snapshotAvecLaines([{ id: 1, photo: PHOTO }]))
-    const nom = (await storage.readdir('Laines'))[0].name
+    const nom = (await photosDeLaines(storage))[0].name
 
     // Deuxième sauvegarde identique : rien ne doit disparaître.
     await backupAll(storage, snapshotAvecLaines([{ id: 1, photo: PHOTO }]))
-    expect((await storage.readdir('Laines')).map((e) => e.name)).toEqual([nom])
+    expect((await photosDeLaines(storage)).map((e) => e.name)).toEqual([nom])
   })
 
   it('ne touche pas un fichier étranger déposé à la main dans Laines/', async () => {

@@ -86,6 +86,10 @@ export const WARNING_CODES = Object.freeze({
   SAF_CHUNK_ALIGN: 'saf.chunkAlign',
   SAF_READ_STUCK: 'saf.readStuck',
   SAF_SIZE_MISMATCH: 'saf.sizeMismatch',
+  // Croissant Sweater (09/12/2026) : un bloc de RÉFÉRENCE (Aiguilles, Échantillon, Fil, Tailles…)
+  // a avalé de vrais rangs, rendus dans la fiche Matériel sans être cochables. Émis par
+  // l'import PDF (assemble.js) ; params { blockKey, count }.
+  IMPORT_WORK_IN_REFERENCE: 'import.workInReference',
 })
 
 // Fabrique. `params` est toujours un objet (jamais `undefined`) : les sites d'affichage
@@ -197,6 +201,7 @@ const FR = {
   // Erreurs SAF (codes saf.* ci-dessus) : miroir des phrases FR de l'app (warnings.saf.* de
   // src/i18n/fr.json), posées avec elles le 09/09/2026 — le banc mdlab doit pouvoir formater
   // ces codes s'il en rencontre. Copies tenues à la main, mêmes réserves que sync.*/meta.*.
+  'import.workInReference': (p) => `Le bloc ${p.block} contient ${p.count} ligne(s) d'instructions qui ne sont pas dans les étapes : vérifie-les dans le patron d'origine.`,
   'saf.chunkSize': (p) => `taille de tranche invalide (${p.bytes} — multiple de 3 positif attendu)`,
   'saf.desync': (p) => `pont natif désynchronisé pour ${p.path} : lecture par tranches non supportée`,
   'saf.chunkAlign': (p) => `tranche non alignée à l'octet ${p.offset} de ${p.path} (concaténation base64 impossible)`,

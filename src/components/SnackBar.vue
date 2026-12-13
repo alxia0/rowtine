@@ -5,19 +5,23 @@ import { useSnackbarStore } from '@/stores/snackbar'
 // `embedded` : instance montée DANS une surface plein écran opaque (composeur de badge) qui
 // recouvre la barre globale. Elle réclame l'affichage (claimHost) pour toute sa vie : la barre
 // globale se tait, celle-ci montre le même message, la même action, le même minuteur.
-const props = defineProps({ embedded: { type: Boolean, default: false } })
+// `docked` : instance montée DANS une barre fixe du bas (barre « Enregistrer sur le téléphone »
+// du mode sélection, ProjectDetailView.vue), au-dessus de son bouton. La barre globale, posée au
+// même endroit, était dessinée SOUS cette barre (capture du 30/11 : l'action « Choisir le
+// dossier », seul chemin de reprise, était recouverte). Même mécanisme d'hôte que `embedded`.
+const props = defineProps({ embedded: { type: Boolean, default: false }, docked: { type: Boolean, default: false } })
 const snackbar = useSnackbarStore()
 let release = null
 onMounted(() => {
-  if (props.embedded) release = snackbar.claimHost()
+  if (props.embedded || props.docked) release = snackbar.claimHost()
 })
 onBeforeUnmount(() => release?.())
-const shown = computed(() => snackbar.visible && (props.embedded || snackbar.hosts === 0))
+const shown = computed(() => snackbar.visible && (props.embedded || props.docked || snackbar.hosts === 0))
 </script>
 
 <template>
   <Transition name="snack">
-    <div v-if="shown" class="snack" :class="{ 'snack--embedded': embedded }" role="status">
+    <div v-if="shown" class="snack" :class="{ 'snack--embedded': embedded, 'snack--docked': docked }" role="status">
       <span class="snack__msg">{{ snackbar.message }}</span>
       <button v-if="snackbar.actionLabel" class="snack__action" @click="snackbar.runAction()">
         {{ snackbar.actionLabel }}
@@ -52,8 +56,15 @@ const shown = computed(() => snackbar.visible && (props.embedded || snackbar.hos
    galerie de la pop-up photo, celui qu'on touche pour réessayer (vu en capture, 26/09). */
 .snack--embedded {
   position: absolute;
-  top: max(64px, calc(var(--sa-top) + 56px));
+  /* Sous les deux boutons de droite du composeur (« Partager », « Enregistrer sur le téléphone »). */
+  top: max(116px, calc(var(--sa-top) + 108px));
   bottom: auto;
+}
+/* Dans la barre du bas (colonne flex) : dans le flux, au-dessus du bouton, pleine largeur. */
+.snack--docked {
+  position: static;
+  transform: none;
+  width: 100%;
 }
 .snack__msg {
   font-size: 14px;
@@ -79,6 +90,10 @@ html[data-theme='dark'] .snack__action {
   :root:not([data-theme='light']) .snack__action {
     color: #925212;
   }
+}
+.snack--docked.snack-enter-from,
+.snack--docked.snack-leave-to {
+  transform: translateY(12px);
 }
 .snack-enter-active,
 .snack-leave-active {

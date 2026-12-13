@@ -67,7 +67,7 @@ En ouvrant l'app, tu retrouves :
   aiguilles/crochet, mémo des techniques de points), au bouton **+ Créer un projet** et au bouton **Importer un
   PDF**, qui ouvre ta **Bibliothèque de patrons** directement sur l'ajout d'un patron.
 - Au tout début, tant que l'app ne contient que les exemples, l'accueil va à
-  l'essentiel : une carte **Importer un patron PDF** prend la place de la tuile
+  l'essentiel : une carte **Importer un ou plusieurs patrons PDF** prend la place de la tuile
   Reprendre et du récapitulatif. Ils reviennent dès que tu as créé ton premier
   projet ou importé ton premier patron.
 - Enfin, **le menu en haut à droite** mène à tout moment au stock de laines, à
@@ -120,6 +120,25 @@ de prix à lui.
   écran : tu peux alors zoomer (pincer à deux doigts ou double-tap) pour
   étudier un détail de maille, te déplacer dans l'image agrandie, puis
   refermer avec le bouton ×.
+  Pour ajouter des photos, touche **Ajouter une photo** : tu choisis entre ta galerie et
+  l'appareil photo. Dans la galerie, tu peux cocher jusqu'à 20 photos d'un coup : elles
+  sont ajoutées sans recadrage (une photo de galerie est souvent déjà recadrée), avec
+  l'avancement « Ajout : 3 sur 8 » puis « 8 photos ajoutées. ». L'appareil photo
+  te propose toujours de recadrer la photo à la prise. Pour recadrer une photo plus
+  tard, ouvre-la en plein écran et touche le bouton aux deux équerres : le message « Photo
+  recadrée. » qui suit propose **Annuler** si le résultat ne te convient pas.
+  Pour garder des photos sur ton téléphone, touche **Sélectionner** au-dessus des
+  photos, coche celles que tu veux (ou **Tout sélectionner**), puis **Enregistrer sur
+  le téléphone** en bas de l'écran. Elles rejoignent le dossier **Partage** de ton
+  dossier {app}, le seul que la galerie de ton téléphone affiche : tu les y retrouves
+  pour les partager quand tu veux, depuis n'importe quelle appli. Enregistrer à nouveau
+  la même photo remplace l'image, sans doublon. Une photo ouverte en plein écran
+  s'enregistre aussi seule, avec le bouton à flèche vers le bas.
+
+![L'onglet Photos de « Bonnet d'hiver » en mode Sélectionner : « Tout sélectionner » et « Annuler » au-dessus de trois photos (un bonnet torsadé, une écharpe, un sac granny), la première et la troisième cochées, puis en bas le bouton « Enregistrer sur le téléphone (2) »](images/fr/02d-photos-selection.webp)
+
+*L'onglet Photos en mode Sélectionner : on coche les photos voulues, puis un seul bouton les enregistre dans le dossier Partage.*
+
 - **Sessions** : l'historique de tes sessions de tricot/crochet, avec la durée de
   chacune, et la possibilité d'ajouter une session
   manuellement (si tu as tricoté sans l'app ouverte). La session en cours
@@ -209,6 +228,11 @@ Le bouton **Partager**, en haut de l'écran, génère l'image, l'enregistre dans
 refermer sans rien envoyer : le badge reste dans les photos. Et si tu changes un réglage
 puis partages à nouveau, le badge précédent de cette même ouverture est remplacé, pas
 dupliqué.
+
+Juste en dessous, **Enregistrer sur le téléphone** génère la même image et la range dans
+le dossier **Partage** de ton dossier {app}, visible dans la galerie de ton téléphone :
+tu la partages plus tard, à ton rythme. Les autres photos de {app} (projets, patrons,
+laines, outils) restent hors de la galerie.
 
 ## 3. Le patron qui s'adapte à toi : le lecteur interactif
 
@@ -478,6 +502,21 @@ régler : c'est le même écran, simplement plus à l'aise.
   choisis ton fichier, puis coche sur les miniatures les pages du patron voulu,
   sans oublier ses pages communes (matériel, abréviations). Quand l'app reconnaît
   elle-même un recueil, elle te propose directement de choisir les pages.
+  **Plusieurs PDF d'un coup** : dans « + Ajouter un patron », le choix
+  **Importer un ou plusieurs patrons PDF** accepte plusieurs fichiers, chacun étant un patron
+  à lui seul (5 au plus par import). L'app les lit l'un après l'autre, en
+  affichant « Patron 2 sur 5 » et le nom du fichier en cours ; « Arrêter
+  l'import » laisse de côté les fichiers pas encore lus. À la fin, un bilan
+  liste chaque fichier : importé, avec un bouton **Voir la fiche**, ou laissé
+  de côté avec sa raison (PDF scanné, pas un patron, recueil, mise en page en
+  colonnes). Un recueil ou un PDF en colonnes s'importe ensuite seul, pour en
+  choisir les pages ou décider. Chaque patron importé se relit, comme après un
+  import unique.
+
+![Le bilan d'un import de plusieurs PDF : « 2 patrons importés sur 3 fichiers », le rappel « Relis le patron avant de commencer », puis bonnet.pdf et echarpe.pdf importés avec chacun un bouton « Voir la fiche », et scan-recu.pdf refusé (« PDF scanné, sans texte à lire »)](images/fr/04f-import-plusieurs-pdf.webp)
+
+*Le bilan d'un import de plusieurs PDF : deux patrons importés, un fichier laissé de côté avec sa raison.*
+
 - **Importer un fichier {app}** : dans « + Ajouter un patron », ce choix
   accepte un fichier **.rowtine**, c'est-à-dire un patron déjà mis au
   format de {app} (son texte et ses images). Il entre tel quel dans ta
@@ -616,11 +655,11 @@ classiques). Pour une image déjà suivie comme diagramme, une étiquette
 **Diagramme interactif** dit l'état actuel, à côté d'un bouton **Changer le
 type** (même choix, pour corriger un type mal deviné) et d'un bouton **Juste une image** pour revenir à une simple photo, utile si l'import a raté un diagramme ou si tu veux au contraire qu'une simple photo reste une simple photo.
 
-**Ajouter des images : trois portes.** Dans les photos d'un patron, depuis sa fiche ou depuis l'éditeur de correction, le bouton **Ajouter une image**
-propose trois sources : **Caméra ou galerie** (une feuille te laisse choisir
-entre prendre une photo et piocher dans tes images), **Parcourir les fichiers**
-(le sélecteur de ton appareil, pour une image rangée ailleurs), et **Depuis le PDF du patron** quand il existe : tu y choisis la page et l'app te la fait recadrer, seule source à passer par ce recadrage. Chaque image
+**Ajouter des images : deux portes.** Dans les photos d'un patron, depuis sa fiche ou depuis l'éditeur de correction, le bouton **Ajouter une image**
+propose deux sources : une feuille qui te laisse **Choisir dans la galerie** (le sélecteur de ton appareil s'ouvre alors, pour une image rangée ailleurs) ou **Prendre une photo**, et **Depuis le PDF du patron** quand il existe : tu y choisis la page et l'app te la fait recadrer, seule source à passer par ce recadrage. Chaque image
 rejoint les photos du patron, prête à être insérée ou suivie.
+
+**Ajouter un diagramme du PDF, en un geste.** Quand le patron a un PDF, le bouton **Ajouter un diagramme du PDF** se trouve dans l'éditeur de correction, au-dessus du texte. Pose d'abord le curseur sur l'étape qui doit porter le diagramme. Puis appuie sur le bouton : tu choisis la page du PDF, tu recadres le diagramme, et l'image se place sous cette étape. Si le curseur n'est sur aucune étape, l'image rejoint les photos du patron, prête à être insérée plus tard. L'écran qui s'affiche à la fin d'un import y mène directement, avec une ligne et un bouton, sans passer par les photos.
 
 **Le menu d'une image.** Dans le texte de l'éditeur, un appui sur une image
 ouvre un petit menu immédiat : la **suivre comme diagramme** si elle ne l'est pas encore, ou **changer son type** sinon, la rabaisser au rang de simple illustration (**Juste une image**), ou l'**envoyer vers les photos** du patron.
@@ -820,13 +859,13 @@ L'écran **Mes outils**, dans le menu juste après le stock de laine, range tes 
 - **Le kit de crochets** marche pareil : tu coches les tailles de ses crochets, dans l'échelle des crochets (4 mm · G-6). Coche **Crochets tunisiens interchangeables** pour y ajouter les câbles ; sans cette case, le kit n'a pas de câbles. Pour la taille manquante d'un projet, un kit de crochets compte pour le crochet seulement, un kit d'aiguilles pour le tricot seulement. Sous une taille, il s'affiche comme « crochets du kit ».
 - **Par type ou par taille** : deux boutons en haut de l'écran changent la présentation. **Par type** range tes outils par famille (Aiguilles, Kits, Crochets), puis par type. **Par taille** les regroupe taille par taille, toutes familles mêlées ; les câbles seuls et les outils sans taille viennent en dernier. Un kit apparaît sous chacune de ses tailles, avec une ligne comme « pointes du kit KnitPro » : tu sais tout de suite que ta pointe de 4 mm est dans le kit. L'app retient ton choix sur cet appareil.
 - **Les pastilles de taille** : sous ces deux boutons, une pastille par taille que tu possèdes. Touche une pastille pour n'afficher que les outils de cette taille ; touche-la à nouveau pour retirer le filtre. Le champ de recherche, juste en dessous, cherche dans la marque, la gamme, les notes et le rangement. Si rien ne correspond, **Effacer la recherche et la taille** remet tout.
-- **La fiche d'un outil** : un appui sur un outil l'ouvre. Elle rassemble tout ce que tu as noté et tes photos ; un appui sur l'étoile choisit la photo de couverture. Dans la liste, chaque outil s'affiche sur deux lignes : la première commence par la marque et la gamme, puis la taille ; la seconde donne le type, la longueur, la matière, le nombre s'il y en a plusieurs, et finit toujours par l'état (disponible, prêté, perdu…), pour qu'une aiguille prêtée ou perdue ne te trompe pas.
+- **La fiche d'un outil** : un appui sur un outil l'ouvre. Elle rassemble tout ce que tu as noté et tes photos ; un appui sur l'étoile choisit la photo de couverture. Dans la liste, chaque outil s'affiche sur deux lignes : la première commence par la marque et la gamme, puis la taille ; la seconde donne le type, la longueur, la matière, le nombre s'il y en a plusieurs, et finit toujours par l'état (un pictogramme, ou le mot pour perdu et abîmé), pour qu'une aiguille prêtée ou perdue ne te trompe pas.
 - **Modifier, dupliquer ou supprimer** un outil depuis le menu **Actions** (icône verticale à trois points) en haut de sa fiche. **Dupliquer** ouvre le formulaire déjà rempli, avec tout sauf les photos : pratique pour la même aiguille dans une autre taille. **Supprimer** envoie l'outil à la corbeille. **Annuler**, juste après, le remet en place, et la corbeille des réglages le garde jusqu'à ce que tu la vides.
 - **Tes outils suivent ta sauvegarde** : ils sont copiés dans le dossier {app} avec tout le reste, et leurs photos dans un sous-dossier **Outils**. Une restauration te les rend tels quels.
 - **Export en tableur** : le bouton **Mes outils**, dans la section export des Réglages, sort ton stock d'outils en tableur (CSV), comme celui de ta laine. Chaque fiche y tient sur une ligne, avec son équivalent de taille, son prix et sa devise.
 - **Taille absente de ton stock** : sur la fiche d'un projet, sous la tuile Aiguilles (ou Crochet), une ligne discrète signale chaque taille demandée qui n'est pas dans tes outils. Elle n'apparaît que si tu as déjà au moins un outil.
-- **Lier tes outils à un projet** : sur la fiche d'un projet, onglet **Détails**, la tuile **Mes outils** liste les outils que tu y as liés, et **Choisir des outils** ouvre la liste à cocher, avec d'abord ceux aux tailles du projet. Un outil lié à un projet En cours porte « en cours : » suivi du nom du projet dans **Mes outils** et dans la liste à cocher, et sa fiche nomme les projets qui l'utilisent. Comme la mention de taille, la tuile n'apparaît que si tu as au moins un outil. Quand tu mets un projet en pause, l'appli te propose de libérer ses outils pour un autre projet ; à la reprise, elle te propose de reprendre ceux qui sont encore libres.
-- **Prendre une taille dans un kit** : dans la liste à cocher, un kit n'a pas de case à lui, il se déplie en ses tailles, celles du projet d'abord. Coche la taille que tu prends ; si le kit a des câbles, choisis aussi le câble, ou **aucun câble**. Seule cette taille est occupée, pas tout le kit : dans **Mes outils**, la ligne du kit dit « en cours : 4 mm (Bonnet) » ou « disponible ». Une taille ou un câble déjà pris par un autre projet En cours reste cochable, avec la mention « pris : » suivie du nom du projet, pour déplacer une pointe d'un projet à l'autre. La fiche du kit nomme le projet de chaque taille prise et compte les câbles pris (« 80 cm ×2, 1 pris (Bonnet) ») ; la tuile du projet affiche « KnitPro Zing · 4 mm + 80 cm ». Un kit lié en entier avant cette version garde sa case **Kit entier (lien d’avant)** : décoche-la, ou coche une taille pour la remplacer.
+- **Lier tes outils à un projet** : sur la fiche d'un projet, onglet **Détails**, la tuile **Mes outils** liste les outils que tu y as liés, et **Choisir des outils** ouvre la liste à cocher, avec d'abord ceux aux tailles du projet. Dans **Mes outils** et dans la liste à cocher, l'état d'un outil se lit d'un coup d'œil : une coche verte veut dire disponible ; une croix rouge, pris par un projet En cours, dont le nom est écrit à côté ; deux flèches opposées, prêté ; deux flèches en cercle, à remplacer. Perdu et abîmé restent écrits en toutes lettres. La fiche d'un outil écrit son état en entier et nomme les projets qui l'utilisent. Comme la mention de taille, la tuile n'apparaît que si tu as au moins un outil. Quand tu mets un projet en pause, l'appli te propose de libérer ses outils pour un autre projet ; à la reprise, elle te propose de reprendre ceux qui sont encore libres.
+- **Prendre une taille dans un kit** : dans la liste à cocher, un kit n'a pas de case à lui, il se déplie en ses tailles, celles du projet d'abord. Coche la taille que tu prends ; si le kit a des câbles, choisis aussi le câble, ou **aucun câble**. Seule cette taille est occupée, pas tout le kit : dans **Mes outils**, la ligne du kit montre un demi-rond orange, avec la taille prise écrite à côté (« 4 mm (Bonnet) »), tant qu'il reste des tailles libres ; une croix rouge quand toutes ses tailles sont prises, et une coche verte quand aucune ne l'est. Une taille ou un câble déjà pris par un autre projet En cours reste cochable, avec la mention « pris : » suivie du nom du projet, pour déplacer une pointe d'un projet à l'autre. La fiche du kit nomme le projet de chaque taille prise et compte les câbles pris (« 80 cm ×2, 1 pris (Bonnet) ») ; la tuile du projet affiche « KnitPro Zing · 4 mm + 80 cm ». Un kit lié en entier avant cette version garde sa case **Kit entier (lien d’avant)** : décoche-la, ou coche une taille pour la remplacer.
 
 Tant que tu n'as aucun outil, l'écran montre une ligne d'exemple, une circulaire de 4 mm en bambou : elle n'est jamais enregistrée.
 

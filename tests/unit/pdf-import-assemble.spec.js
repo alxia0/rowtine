@@ -318,6 +318,123 @@ describe('buildReaderFromPages — titres de légende des sections vidées resca
     expect(reader.sections.some((s) => s.title === 'Lado anverso')).toBe(false)
   })
 
+  // Creamohne p5 : les titres « Chart-E », « Chart-D », « Chart-D left » et « Chart-D right »
+  // se suivent, chacun au-dessus de son diagramme rendu en image (aucune ligne de texte entre
+  // eux). Seule « Chart-D right » garde une ligne (le pied de page). Les trois autres sont des
+  // sections vides de même premier mot : la règle du jumeau parcourt toute la suite jusqu'à la
+  // section gardée, pas seulement le voisin immédiat.
+  const PAGES_CHARTS = [
+    [L('Creamohne', { size: 24 })],
+    [
+      L('Instructions', { bold: true, size: 14, y: 700 }),
+      L('Cast on 8 stitches and join in the round.', { y: 680 }),
+      L('Work the charts as follows.', { y: 667 }),
+    ],
+    [
+      L('Version 1.1 | January 2016 Creamohne | Herbert Niebling', { size: 10.5, y: 548.1 }),
+      L('Chart-E', { y: 444.2 }),
+      L('Chart-D', { y: 343.8 }),
+      L('Chart-D left', { y: 213.6 }),
+      L('Chart-D right', { y: 118.2 }),
+      L('Copyright 2015. This work is licensed under Creative Commons.', { size: 6, y: 46.8 }),
+    ],
+  ]
+
+  it('Creamohne : une suite de titres « Chart » vides se rattache à la section gardée de même premier mot, les quatre titres sont présents', () => {
+    const { reader } = buildReaderFromPages(PAGES_CHARTS, { fileName: 'creamohne.pdf' })
+    const all = reader.sections.flatMap((s) => [s.title, ...s.steps.map((st) => st.t)])
+    for (const t of ['Chart-E', 'Chart-D', 'Chart-D left', 'Chart-D right']) {
+      expect(all.some((x) => x === t || x === `**${t}**`)).toBe(true)
+    }
+    // Ordre relatif des trois titres rescapés (en remarques de tête de la section suivante).
+    const iE = all.indexOf('**Chart-E**')
+    const iD = all.indexOf('**Chart-D**')
+    const iL = all.indexOf('**Chart-D left**')
+    expect(iE).toBeGreaterThanOrEqual(0)
+    expect(iE).toBeLessThan(iD)
+    expect(iD).toBeLessThan(iL)
+  })
+
+  it('suite vers l\'arrière : « Chart-C » vide en fin de document, derrière « Chart-B » vide, se rattache à « Chart-A » gardée', () => {
+    const pages = [
+      PAGES_CHARTS[0],
+      PAGES_CHARTS[1],
+      [
+        L('Chart-A', { y: 500 }),
+        L('Work rows 1 to 24 of Chart-A.', { y: 487 }),
+        L('Chart-B', { y: 300 }),
+        L('Chart-C', { y: 150 }),
+      ],
+    ]
+    const { reader } = buildReaderFromPages(pages, { fileName: 'creamohne.pdf' })
+    const a = reader.sections.find((s) => s.title === 'Chart-A')
+    expect(a).toBeTruthy()
+    const ts = a.steps.map((s) => s.t)
+    expect(ts).toContain('**Chart-B**')
+    expect(ts).toContain('**Chart-C**')
+  })
+
+  it('contre-test suite : un premier mot différent au milieu arrête le parcours', () => {
+    const pages = [
+      PAGES_CHARTS[0],
+      PAGES_CHARTS[1],
+      [
+        L('Chart-E', { y: 444.2 }),
+        L('Legend', { y: 343.8 }),
+        L('Chart-D right', { y: 118.2 }),
+        L('Copyright 2015. This work is licensed under Creative Commons.', { size: 6, y: 46.8 }),
+      ],
+    ]
+    const { reader } = buildReaderFromPages(pages, { fileName: 'creamohne.pdf' })
+    expect(JSON.stringify(reader.sections)).not.toContain('**Chart-E**')
+  })
+
+  // spring-spirits-kerchief-ru (corpus) : tableau de légende des symboles. « Symbols » puis une
+  // ligne de tableau « K | Pattern rep » (deux cellules très écartées) se retrouvent titres vides
+  // devant « YO Point of blocking » qui porte la suite. Leurs mots sont réels : ils survivent.
+  it('légende en tableau : une ligne à deux cellules écartées et son titre « Symbols » vides ne sont pas perdus', () => {
+    const pages = [
+      [L('Spring Spirits Kerchief', { size: 24 })],
+      [
+        L('CORPS', { bold: true, size: 14, y: 700 }),
+        L('Rang 1: monter 100 m.', { y: 680 }),
+      ],
+      [
+        L('Symbols', { bold: true, size: 14, y: 500 }),
+        {
+          ...L('K Pattern rep', { bold: true, size: 14, y: 480 }),
+          parts: [{ x: 514, text: 'K' }, { x: 661, text: 'Pattern rep' }],
+        },
+        L('YO Point of blocking', { bold: true, size: 14, y: 460 }),
+        L('K2tog (knit 2 stitches together)', { y: 440 }),
+      ],
+    ]
+    const { reader } = buildReaderFromPages(pages, { fileName: 'spring-spirits.pdf' })
+    const all = JSON.stringify(reader.sections)
+    expect(all).toContain('Symbols')
+    expect(all).toContain('Pattern rep')
+  })
+
+  it('contre-test : une ligne à deux cellules écartées vide, sans intitulé « Symbols » avant elle, reste écartée', () => {
+    const pages = [
+      [L('Spring Spirits Kerchief', { size: 24 })],
+      [
+        L('CORPS', { bold: true, size: 14, y: 700 }),
+        L('Rang 1: monter 100 m.', { y: 680 }),
+      ],
+      [
+        {
+          ...L('Taille Largeur', { bold: true, size: 14, y: 480 }),
+          parts: [{ x: 514, text: 'Taille' }, { x: 661, text: 'Largeur' }],
+        },
+        L('Finitions', { bold: true, size: 14, y: 460 }),
+        L('Rabattre toutes les mailles.', { y: 440 }),
+      ],
+    ]
+    const { reader } = buildReaderFromPages(pages, { fileName: 'mesures.pdf' })
+    expect(JSON.stringify(reader.sections)).not.toContain('Taille Largeur')
+  })
+
   // Contre-tests : le bruit que le mécanisme ferme reste jeté (inventaire complet des
   // sections vides des 26 témoins du banc, re-vérifié jeté avec le rescapture élargi).
   it('contre-test bandeau : « HASHTAGS PARA LAS REDES » + « SOCIALES » vidés restent écartés (12 occurrences dans le banc)', () => {
@@ -1043,5 +1160,454 @@ describe('buildReaderFromPages — exemplaires par défaut des types appariés',
     const two = buildReaderFromPages(pagesWith('MANCHE GAUCHE', 'MANCHE DROITE'), { fileName: 'x.pdf' }).reader
     expect(two.sections.filter((s) => s.kind === 'manche')).toHaveLength(2)
     expect(two.sections.every((s) => s.copies === undefined)).toBe(true)
+  })
+})
+
+// Lot 1.5.2, tâche 9 : une ligne réduite à un « & » seul (liaison entre deux pictogrammes d'un
+// tableau de légende, déjà rendu en image) ne veut rien dire dans un patron : elle est retirée.
+// Un « & » au milieu d'une phrase reste intact.
+describe('buildReaderFromPages : ligne « & » seule', () => {
+  const allTexts = (reader) => reader.sections.flatMap((s) => (s.steps || []).map((st) => st.t))
+  const pagesWith = (...extra) => [[
+    L('Corps', { bold: true, size: 14 }),
+    L('Rang 1 : tricoter 20 m.'),
+    ...extra,
+    L('Rang 2 : tricoter 20 m.'),
+  ]]
+
+  it('retire les lignes « & » seules, entourées d\'espaces ou non', () => {
+    const { reader } = buildReaderFromPages(pagesWith(L('&'), L('  &  ')), { fileName: 'x.pdf' })
+    const texts = allTexts(reader)
+    expect(texts.some((t) => /^\s*&\s*$/.test(t))).toBe(false)
+    expect(JSON.stringify(reader.sections)).not.toMatch(/"t":"\s*&\s*"/)
+    expect(texts.join('\n')).toMatch(/Rang 1/)
+    expect(texts.join('\n')).toMatch(/Rang 2/)
+  })
+
+  it('conserve un « & » au milieu d\'une phrase', () => {
+    const { reader } = buildReaderFromPages(pagesWith(L('Rang 1b : k2tog & p1')), { fileName: 'x.pdf' })
+    expect(allTexts(reader).join('\n')).toMatch(/k2tog & p1/)
+  })
+})
+
+// Croissant Sweater (07/12/2026), pages 2 et 8 : les blocs par taille (« Sizes M and 2XL: »)
+// ouvrent une section ; leur titre ne doit pas être recopié en première note de cette section.
+describe('buildReaderFromPages : titre de bloc par taille non répété en note', () => {
+  const T = (text, y) => L(text, { size: 9, bold: false, y })
+  const pages = () => [
+    [L('Croissant Sweater', { size: 20.8, y: 796.7 }), T('Sizes:', 756.6), T('XS (S, M) (L, XL, 2XL) (3XL, 4XL, 5XL)', 742.3),
+      T('Finished garment measurements:', 713.8), T('Bust circumference: 91.5 (101, 110.5) (123, 135.5, 146) (154.5, 163, 173) cm', 699.5)],
+    [
+      L('Croissant Sweater', { size: 20.8, y: 796.7 }),
+      L('YOKE IN THE ROUND', { size: 13, y: 753 }),
+      T('Rnd 1: K1 (=raglan), SM, k to m.', 720.6), T('Rnd 2: K1 (=raglan), SM, k to m.', 702.6),
+      T('Rnd 3: K1 (=raglan), SM, k to m.', 684.6), T('Rnd 4: K1 (=raglan), SM, k to m.', 666.6),
+      T('Sizes S and XL:', 522.6),
+      T('Rnds 7-8: Continue in the same manner: complete Chart B and D rows 7-8 once. Yoke is complete.', 504.6),
+      T('Sizes M and 2XL:', 468.5),
+      T('Rnds 7-12: Continue in the same manner: complete Chart B and D rows 7-8 once, and then rows 1-4 once.', 450.5),
+      T('Sizes L and 3XL:', 396.5),
+      T('Rnds 7-16: Continue in the same manner: complete Chart B and D rows 7-8 once, and then rows 1-8 once.', 378.5),
+    ],
+  ]
+  const stepTexts = (s) => (s.steps || []).map((st) => st.t)
+  it('le premier élément de la section n\'est pas son propre titre', () => {
+    const { reader } = buildReaderFromPages(pages(), { fileName: 'x.pdf' })
+    const sec = reader.sections.find((s) => /Sizes M and 2XL/.test(s.title))
+    expect(sec).toBeTruthy() // anti-test-vide
+    expect(stepTexts(sec).some((t) => /^Rnds 7-12/.test(t))).toBe(true)
+    expect(stepTexts(sec).some((t) => /^Sizes M and 2XL:?$/.test(t.trim()))).toBe(false)
+    expect(JSON.stringify(sec)).not.toMatch(/"t":"Sizes M and 2XL:?"/)
+  })
+})
+
+// Croissant Sweater (07/12/2026), pages 4 et 7 : « Work as follows: » et « Distribution of sts: »
+// restent des notes de la section YOKE, et les « Rnd 5: » qui suivent restent des rangs cochables.
+describe('buildReaderFromPages : formules d\'explication en « : » avant des rangs', () => {
+  const T = (text, y) => L(text, { size: 9, bold: false, y })
+  const pages = () => [
+    [L('Croissant Sweater', { size: 20.8, y: 796.7 }), T('Sizes:', 756.6), T('XS (S, M) (L, XL, 2XL) (3XL, 4XL, 5XL)', 742.3)],
+    [
+      L('Croissant Sweater', { size: 20.8, y: 796.7 }),
+      L('YOKE IN THE ROUND', { size: 13, y: 753 }),
+      T('Rnd 1: K1 (=raglan), SM, k to m.', 712), T('Rnd 2: K1 (=raglan), SM, k to m.', 694),
+      T('Rnd 3: K1 (=raglan), SM, k to m.', 676), T('Rnd 4: K1 (=raglan), SM, k to m.', 658),
+      T('Distribution of sts:', 622), T('Front & Back: 31 sts for each front and back.', 604),
+      T('Continue shaping the yoke by increasing on every rnd.', 568),
+      T('Work as follows:', 532),
+      T('Rnd 5: K1 (=raglan), SM, k to m.', 514), T('Rnd 6: K1 (=raglan), SM, k to m.', 496),
+    ],
+  ]
+  it('les rangs restent des items cochables, les formules des notes, dans la même section', () => {
+    const { reader } = buildReaderFromPages(pages(), { fileName: 'x.pdf' })
+    expect(reader.sections.some((s) => /work as follows|distribution/i.test(s.title))).toBe(false)
+    const yoke = reader.sections.find((s) => /^YOKE IN THE ROUND/.test(s.title))
+    expect(yoke).toBeTruthy() // anti-test-vide
+    const steps = yoke.steps || []
+    const rows = steps.filter((st) => !st.note && /^Rnd \d/.test(st.t)).map((st) => st.t.slice(0, 5))
+    expect(rows).toEqual(['Rnd 1', 'Rnd 2', 'Rnd 3', 'Rnd 4', 'Rnd 5', 'Rnd 6'])
+    for (const f of ['Work as follows:', 'Distribution of sts:']) {
+      expect(steps.some((st) => st.note && st.t.trim() === f)).toBe(true)
+    }
+  })
+})
+
+// Croissant Sweater (07/12/2026) : couverture « KUTOVAKIKA | KNIT PATTERN » (12 pt, tout en haut,
+// avant le titre), pieds de page « ©Veronika Lindberg Kutovakika ». L'en-tête ne doit pas ouvrir
+// une section, l'auteur se lit dans la mention © (la suppression des pieds est une autre tâche).
+describe('buildReaderFromPages : couverture « MARQUE | KNIT PATTERN » et auteur en « © »', () => {
+  const C = (text, size, y) => L(text, { size, bold: false, y })
+  const pages = () => [
+    [
+      C('KUTOVAKIKA | KNIT PATTERN', 12, 779.4),
+      C('Croissant Sweater', 33.3, 728.3),
+      C('#CROISSANTSWEATER', 12, 314.7),
+      C('The Croissant Sweater is a cozy cable knit with a folded turtleneck that gives it a chic yet relaxed', 10, 279),
+      C('fit. This raglan-style sweater is worked top down seamlessly.', 10, 264),
+      C('The idea for the Croissant Sweater came to me while watching a video about the best croissants.', 10, 204),
+      C('©Veronika Lindberg @Kutovakika', 10, 17.2),
+    ],
+    [C('Croissant Sweater', 20.8, 772), C('©Veronika Lindberg Kutovakika', 10, 18.7)],
+    [
+      C('Croissant Sweater', 20.8, 796.7), C('Sizes:', 9, 756.6),
+      C('XS (S, M) (L, XL, 2XL) (3XL, 4XL, 5XL)', 9, 742.3),
+      C('©Veronika Lindberg Kutovakika', 10, 18.7),
+    ],
+  ]
+  it('aucune section ne s\'intitule « KUTOVAKIKA | KNIT PATTERN »', () => {
+    const { reader } = buildReaderFromPages(pages(), { fileName: 'croissant.pdf' })
+    expect(reader.sections.length).toBeGreaterThan(0) // anti-test-vide
+    expect(reader.sections.some((s) => /KUTOVAKIKA|KNIT PATTERN/.test(s.title))).toBe(false)
+  })
+  it('l\'auteur du patron est Veronika Lindberg', () => {
+    const { pattern } = buildReaderFromPages(pages(), { fileName: 'croissant.pdf' })
+    expect(pattern.author).toBe('Veronika Lindberg')
+  })
+  it('un « MOT | KNIT PATTERN » hors couverture (pas avant le titre) n\'est pas retiré', () => {
+    const p = [[
+      C('Croissant Sweater', 33.3, 728),
+      C('MARQUE | KNIT PATTERN', 12, 500),
+      C('Cast on 98 sts.', 10, 480),
+    ]]
+    const { reader } = buildReaderFromPages(p, { fileName: 'x.pdf' })
+    expect(JSON.stringify(reader.sections)).toContain('KNIT PATTERN')
+  })
+})
+
+describe('parseAuthorLine : mention « ©Prénom Nom Marque »', () => {
+  it('lit Prénom Nom, avec ou sans @ devant la marque', () => {
+    expect(parseAuthorLine('©Veronika Lindberg Kutovakika')).toBe('Veronika Lindberg')
+    expect(parseAuthorLine('©Veronika Lindberg @Kutovakika')).toBe('Veronika Lindberg')
+    expect(parseAuthorLine('©Veronika Lindberg Kutovakika 01')).toBe('Veronika Lindberg')
+  })
+  it('n\'invente rien avec une année ou une formule légale', () => {
+    expect(parseAuthorLine('© 2024 Kutovakika')).toBeNull()
+    expect(parseAuthorLine('©2024 Brand')).toBeNull()
+    expect(parseAuthorLine('© Hobbii All rights reserved')).toBeNull()
+    expect(parseAuthorLine('© Hobbii')).toBeNull()
+    expect(parseAuthorLine('© Veronika Lindberg 2024')).toBe('Veronika Lindberg')
+    expect(parseAuthorLine('© Coco Amour Knitwear')).toBeNull()
+    // forme existante, inchangée : « Copyright © année Nom » n'a jamais été lue comme auteur
+    expect(parseAuthorLine('Copyright © 2020 Sys Fredens')).toBeNull()
+  })
+})
+
+// Croissant Sweater (09/12/2026) : un bloc de référence (Aiguilles, Échantillon, Fil, Tailles…)
+// qui avale de VRAIS rangs ressort dans la fiche « Matériel » sans être cochable, et l'import
+// annonce « confiance haute ». Le moteur doit le dire : avertissement structuré + confiance
+// plafonnée à « medium ». Ne doit PAS attraper un bloc qui ne contient que des mesures.
+describe('buildReaderFromPages : un bloc de référence qui contient des instructions est signalé', () => {
+  const C = (text, y, size = 9) => L(text, { size, bold: false, y })
+  const pages = (blockLines) => {
+    let y = 740
+    return [[
+      C('Croissant Sweater', 780, 24),
+      ...blockLines.map((t) => C(t, (y -= 14))),
+      C('Collar', (y -= 30), 13),
+      C('Cast on 98 sts.', (y -= 14)),
+      C('Rnd 1: knit.', (y -= 14)),
+      C('Rnd 2: purl.', (y -= 14)),
+    ]]
+  }
+  it('des rangs dans un bloc Aiguilles : un avertissement import.workInReference, confiance plafonnée', () => {
+    const { warnings, confidence, reader, stats } = buildReaderFromPages(
+      pages(['Needles:', '4.5 mm circular needles', 'Rnd 1: k2tog to end.', 'Work the other sleeve the same.']),
+      { fileName: 'x.pdf' },
+    )
+    expect(reader.sections.length).toBeGreaterThan(0) // anti-test-vide
+    // Base de comparaison : la même confiance SANS l'avertissement ni le plafond.
+    const baseline = computeConfidence({ stats, warnings: warnings.filter((x) => x.code !== 'import.workInReference') })
+    expect(baseline.level).toBe('high') // sinon le plafond ne se voit pas
+    expect(confidence.global).toBeLessThan(baseline.global) // le score baisse (validScore), pas seulement le niveau
+    expect(confidence.level).toBe('medium')
+    const w = warnings.filter((x) => x && x.code === 'import.workInReference')
+    expect(w).toHaveLength(1)
+    expect(w[0].params.blockKey).toBe('needles')
+    expect(w[0].params.count).toBeGreaterThanOrEqual(1)
+    expect(confidence.level).not.toBe('high')
+  })
+  it('un bloc Aiguilles qui ne contient que des mesures : aucun avertissement, confiance inchangée', () => {
+    const { warnings, confidence, reader } = buildReaderFromPages(
+      pages(['Needles:', '4.5 mm circular needles', '3 mm circular needles for the cuffs']),
+      { fileName: 'x.pdf' },
+    )
+    expect(reader.reference.tabs.length).toBeGreaterThan(0) // anti-test-vide : le bloc est bien lu
+    expect(warnings.filter((x) => x && x.code === 'import.workInReference')).toHaveLength(0)
+    expect(confidence.level).toBe('high')
+  })
+})
+
+describe('computeConfidence : workInReference', () => {
+  const stats = { sectionsTotal: 4, sectionsKnown: 4, totalLines: 10, structuredLines: 10, vectorsSeen: 0, vectorsOk: 0, bySection: {} }
+  it('plafonne à medium un niveau high (le score ne baisse que par les avertissements fournis)', () => {
+    const a = computeConfidence({ stats, warnings: [] })
+    const b = computeConfidence({ stats, warnings: [], workInReference: true })
+    expect(a.level).toBe('high')
+    expect(b.level).toBe('medium')
+    expect(b.global).toBe(a.global)
+  })
+  it('ne remonte jamais un niveau bas', () => {
+    const low = { ...stats, structuredLines: 0 }
+    expect(computeConfidence({ stats: low, warnings: [], workInReference: true }).level).toBe('low')
+  })
+})
+
+describe('buildReaderFromPages : numéros d\'axe collés sous un diagramme (Croissant Sweater, bug 9)', () => {
+  const AXE_DESC = '5352515049484746454443424140393837363534333231302928272625242322212019181716151413121110987654321'
+  const AXE_ASC_ESPACE = '27262524232221201918171615141312111098765432 1'
+  const AXE_INSECABLE = '2726252423222120191817161514131211109876543\u00A02\t1'
+  const texts = (r, title) => r.sections.find((s) => s.title === title).steps.map((s) => s.t || '')
+  const build = (title, ...lines) => buildReaderFromPages(
+    [[L('Pull Exemple', { size: 24 }), L(title, { bold: true, size: 14 }), ...lines.map((x) => L(x))]],
+    { fileName: 'x.pdf' },
+  ).reader
+
+  it('sous un titre de diagramme, les deux lignes d\'axe disparaissent et la légende reste', () => {
+    const r = build('CHART B', AXE_DESC, AXE_ASC_ESPACE, 'Knit')
+    expect(r.sections.find((s) => s.title === 'CHART B').kind).toBe('diagramme') // anti-test-vide
+    const t = texts(r, 'CHART B').join('\n')
+    expect(t).toContain('Knit')
+    expect(t).not.toContain('2726')
+    expect(t).not.toContain('5352')
+  })
+  it('une ligne d\'axe à espace insécable ou tabulation disparaît aussi', () => {
+    const r = build('CHART B', AXE_INSECABLE, 'Knit')
+    expect(r.sections.find((s) => s.title === 'CHART B').kind).toBe('diagramme') // anti-test-vide
+    expect(texts(r, 'CHART B').join('\n')).not.toContain('2726')
+  })
+  // Cas réel (Knits-to-Wear « CHART A3 PART 1 ») : un titre de diagramme qui ne porte qu'une ligne
+  // d'axe ne doit pas disparaître avec elle.
+  it('un diagramme réduit à une ligne d\'axe garde son titre', () => {
+    const r = build('CHART B', AXE_DESC)
+    const sec = r.sections.find((s) => s.title === 'CHART B')
+    expect(sec).toBeTruthy()
+    expect(sec.kind).toBe('diagramme')
+    expect(sec.steps).toEqual([])
+  })
+  it('la même ligne d\'axe dans une section de travail reste (hors diagramme, rien ne change)', () => {
+    const r = build('Corps', AXE_DESC, 'Knit')
+    expect(texts(r, 'Corps').join('\n')).toContain('5352')
+  })
+  it('une suite de 8 termes ou une année ne sont pas des numéros d\'axe, même sous un diagramme', () => {
+    const r = build('CHART B', '1 2 3 4 5 6 7 8', '2024', 'Knit')
+    const t = texts(r, 'CHART B').join('\n')
+    expect(t).toContain('1 2 3 4 5 6 7 8')
+    expect(t).toContain('2024')
+  })
+})
+
+describe('buildReaderFromPages : légende collée sous un diagramme (Croissant Sweater, bug 9)', () => {
+  const ABBR = ['K1 = knit 1', 'M1L = make 1 left', 'M1Lp = make 1 left purl', 'M1R = make 1 right', 'M1Rp = make 1 right purl', 'ret = retourner', 'lm = lancer maille', 'RS = right side', 'P = purl', 'S = slip', 'K = knit']
+  const COLLE = 'RS: Knit. WS: Purl.RS: Purl. WS: Knit.Transfer 3 sts onto a DPN, k3, then k3 from DPNTransfer 3 sts onto a DPN, k3DPNM1LM1LpM1RpM1RK1, then place marker'
+  const build = (title, ...lines) => buildReaderFromPages(
+    [[
+      L('Pull Exemple', { size: 24 }),
+      L('Abbreviations', { bold: true, size: 14 }), ...ABBR.map((x) => L(x)),
+      L(title, { bold: true, size: 14 }), ...lines.map((x) => L(x)),
+    ]],
+    { fileName: 'x.pdf' },
+  ).reader
+  const texts = (r, title) => r.sections.find((s) => s.title === title).steps.map((s) => s.t || '')
+
+  it('la table d\'abréviations est bien lue (anti-test-vide)', () => {
+    expect(Object.keys(build('CHART A', 'Knit').reference.abbr)).toEqual(expect.arrayContaining(['M1L', 'M1Lp', 'M1R', 'M1Rp', 'K1']))
+  })
+  it('sous un diagramme, la légende collée est coupée entre les entrées, sans perdre un caractère', () => {
+    const r = build('CHART A', COLLE)
+    expect(r.sections.find((s) => s.title === 'CHART A').kind).toBe('diagramme')
+    const t = texts(r, 'CHART A')
+    expect(t).toEqual([
+      'RS: Knit. WS: Purl.',
+      'RS: Purl. WS: Knit.',
+      'Transfer 3 sts onto a DPN, k3, then k3 from DPN',
+      'Transfer 3 sts onto a DPN, k3DPN',
+      'M1L', 'M1Lp', 'M1Rp', 'M1R',
+      'K1, then place marker',
+    ])
+    expect(t.join('')).toBe(COLLE)
+  })
+  it('« WS: PurlRS: » collé sans point est coupé aussi', () => {
+    expect(texts(build('CHART A', 'RS: Knit. WS: PurlRS: Purl. WS: Knit.'), 'CHART A'))
+      .toEqual(['RS: Knit. WS: Purl', 'RS: Purl. WS: Knit.'])
+  })
+  it('« Transferred sts » et « RSS » ne sont pas coupés', () => {
+    const t = texts(build('CHART A', 'Transferred sts stay.RSS and M1L stay'), 'CHART A')
+    expect(t).toEqual(['Transferred sts stay.RSS and M1L stay'])
+  })
+  // Cas réel du balayage : « SSK2tog » devenait « SS|K2tog » et « SK2P » « S|K2P » : une clé d'une
+  // lettre n'est jamais coupée derrière une majuscule.
+  it('« SSK2tog » et « SK2P » ne sont pas coupés devant leur K', () => {
+    const ligne = 'Work SSK2tog then SK2P here'
+    expect(texts(build('CHART A', ligne), 'CHART A')).toEqual([ligne])
+    expect(texts(build('CHART A', 'SSK2tog and K2tog'), 'CHART A')).toEqual(['SSK2tog and K2tog'])
+  })
+  it('un numéro d\'axe collé devant « RS: » est retiré, un nombre ailleurs reste', () => {
+    expect(texts(build('CHART A', '51 RS: Knit. WS: Purl.RS: Purl. WS: Knit.'), 'CHART A'))
+      .toEqual(['RS: Knit. WS: Purl.', 'RS: Purl. WS: Knit.'])
+    expect(texts(build('CHART A', '51 sts remain'), 'CHART A')).toEqual(['51 sts remain'])
+  })
+  // Un « CHART A LEFT » vide devant un « CHART A RIGHT » qui porte axe et légende collée : le
+  // nettoyage doit précéder la fusion des titres vides (les presteps lisaient les lignes brutes).
+  it('titre vide jumeau devant un diagramme avec axe et légende collée : nettoyé quand même', () => {
+    const r = buildReaderFromPages(
+      [[
+        L('Pull Exemple', { size: 24 }),
+        L('Abbreviations', { bold: true, size: 14 }), ...ABBR.map((x) => L(x)),
+        L('CHART A LEFT', { bold: true, size: 14 }),
+        L('CHART A RIGHT', { bold: true, size: 14 }),
+        L('5352515049484746454443424140393837363534333231302928272625242322212019181716151413121110987654321'),
+        L('RS: Knit. WS: Purl.RS: Purl. WS: Knit.'),
+      ]],
+      { fileName: 'x.pdf' },
+    ).reader
+    const t = r.sections.flatMap((s) => s.steps.map((st) => st.t || '')).join('\n')
+    expect(r.sections.some((s) => s.kind === 'diagramme')).toBe(true) // anti-test-vide
+    expect(t).toContain('CHART A LEFT') // titre vide rescapé
+    expect(t).not.toContain('5352')
+    expect(texts(r, 'CHART A RIGHT')).toEqual(expect.arrayContaining(['RS: Knit. WS: Purl.', 'RS: Purl. WS: Knit.']))
+  })
+  it('une abréviation en minuscules (« ret », « lm ») n\'est jamais coupée au milieu d\'un mot ou d\'un nombre', () => {
+    // Cas réels du balayage (Antanilla, Lullaby) : « Dret », « 1lm » ne doivent pas être coupés.
+    const ligne = 'R1, D4, R1, Dret, 1lm, Retour M1L et lmret'
+    expect(texts(build('CHART A', ligne), 'CHART A')).toEqual([ligne])
+  })
+  it('la même ligne hors diagramme ne change pas', () => {
+    const t = texts(build('Corps', COLLE), 'Corps')
+    expect(t.join('')).toContain('DPNM1LM1LpM1RpM1RK1')
+  })
+})
+
+// Creamohne p5 à p7 (diagrammes écrits en police de symboles) : une zone de police de symboles
+// (provenance `symbolFont`, une boîte par page) devient UNE section de diagramme, titrée par les
+// titres de diagramme lus dans sa boîte ou juste sous elle, joints par « · ». Les annotations de
+// la page qui ne sont pas des titres en sont des notes. Plus aucune note `**Chart-…**`.
+describe('buildReaderFromPages : une section par zone de police de symboles', () => {
+  const COVER = [L('Creamohne', { size: 24 })]
+  const BODY = [
+    L('Instructions', { bold: true, size: 14, y: 700 }),
+    L('Cast on 8 stitches and join in the round.', { y: 680 }),
+    L('Work the charts as follows.', { y: 667 }),
+  ]
+  // Page 3 : titres SOUS chaque diagramme ; « Chart-D right » 8 pt sous le bas de la boîte.
+  const ZONE_PAGE = [
+    L('Version 1.1 | January 2016 Creamohne', { size: 10.5, y: 548 }),
+    L('Chart-E', { y: 444 }),
+    L('junction to Chart D', { size: 8, y: 400 }),
+    L('Chart-D', { y: 344 }),
+    L('Chart-D left', { y: 214 }),
+    L('Chart-D right', { y: 118 }),
+    L('Copyright 2015. This work is licensed under Creative Commons.', { size: 6, y: 47 }),
+  ]
+  const ZONE = { page: 3, x0: 40, y0: 126, x1: 760, y1: 527 }
+  const all = (reader) => reader.sections.flatMap((s) => s.steps.map((st) => st.t || ''))
+
+  it('Creamohne p5 : une seule section diagramme titrée par les quatre titres, la note « junction to Chart D », aucune note **Chart-…**', () => {
+    const { reader } = buildReaderFromPages([COVER, BODY, ZONE_PAGE], { fileName: 'c.pdf', symbolZones: [ZONE] })
+    const charts = reader.sections.filter((s) => /Chart-/.test(s.title))
+    expect(charts.map((s) => s.title)).toEqual(['Chart-E · Chart-D · Chart-D left · Chart-D right'])
+    expect(charts[0].kind).toBe('diagramme')
+    expect(charts[0].steps.map((st) => st.t)).toContain('junction to Chart D')
+    expect(all(reader).filter((t) => /^\*\*Chart-/.test(t))).toEqual([])
+  })
+
+  it('rend la section de chaque zone (page 1..n, id) pour ranger son image', () => {
+    const { reader, symbolZoneSections } = buildReaderFromPages([COVER, BODY, ZONE_PAGE], { fileName: 'c.pdf', symbolZones: [ZONE] })
+    const sec = reader.sections.find((s) => s.title.startsWith('Chart-E'))
+    expect(symbolZoneSections).toEqual([{ page: 3, id: sec.id, titles: ['Chart-E', 'Chart-D', 'Chart-D left', 'Chart-D right'] }])
+  })
+
+  it('Creamohne p7 : une page de zone sans titre de diagramme sous la boîte garde ses titres, chacun à sa page', () => {
+    // Page 4 : zone ; page 5 : même suite de titres, sans zone (comportement actuel : notes `**…**`).
+    const NO_ZONE_PAGE = [
+      L('Chart-C', { y: 362 }),
+      L('Chart-B', { y: 216 }),
+      L('Chart-A', { y: 104 }),
+      L('Work rows 1 to 24 of Chart-A.', { y: 90 }),
+    ]
+    const { reader } = buildReaderFromPages([COVER, BODY, ZONE_PAGE, NO_ZONE_PAGE], { fileName: 'c.pdf', symbolZones: [ZONE] })
+    const titles = reader.sections.map((s) => s.title)
+    expect(titles).toContain('Chart-E · Chart-D · Chart-D left · Chart-D right')
+    expect(titles).toContain('Chart-A')
+    const ts = all(reader)
+    expect(ts).toContain('**Chart-C**')
+    expect(ts).toContain('**Chart-B**')
+  })
+
+  it('un titre de diagramme lu sur la page de zone, hors de la boîte et du dessous, reste où il était', () => {
+    const page = [L('Chart-F', { y: 600 }), L('Knit all rows of Chart-F twice.', { y: 587 }), ...ZONE_PAGE.slice(1)]
+    const { reader } = buildReaderFromPages([COVER, BODY, page], { fileName: 'c.pdf', symbolZones: [ZONE] })
+    const f = reader.sections.find((s) => s.title === 'Chart-F')
+    expect(f).toBeTruthy()
+    expect(f.steps.map((st) => st.t)).toContain('Knit all rows of Chart-F twice.')
+    expect(reader.sections.map((s) => s.title)).toContain('Chart-E · Chart-D · Chart-D left · Chart-D right')
+  })
+
+  it('une zone sans aucun titre de diagramme ne crée pas de section : comportement actuel', () => {
+    const page = [L('Version 1.1 | January 2016 Creamohne', { size: 10.5, y: 548 }), L('junction to Chart D', { size: 8, y: 493 })]
+    const withZone = buildReaderFromPages([COVER, BODY, page], { fileName: 'c.pdf', symbolZones: [ZONE] })
+    const without = buildReaderFromPages([COVER, BODY, page], { fileName: 'c.pdf' })
+    expect(withZone.symbolZoneSections).toEqual([])
+    expect(withZone.reader.sections.map((s) => s.title)).not.toContain('Diagramme')
+    expect(withZone.reader.sections).toEqual(without.reader.sections)
+  })
+
+  it('Knits-to-Wear : sans titre dans ou sous la boîte, les titres de diagramme juste AU-DESSUS sont pris', () => {
+    // Titre 8 pt au-dessus du haut de la boîte (y1 = 527), puis les lignes du diagramme.
+    const page = [
+      L('CHART A3 PART 1', { y: 535 }),
+      L('knit through back loop', { size: 8, y: 300 }),
+      L('Copyright 2015. This work is licensed under Creative Commons.', { size: 6, y: 47 }),
+    ]
+    const { reader, symbolZoneSections } = buildReaderFromPages([COVER, BODY, page], { fileName: 'k.pdf', symbolZones: [ZONE] })
+    expect(symbolZoneSections.map((z) => z.titles)).toEqual([['CHART A3 PART 1']])
+    const charts = reader.sections.filter((s) => /CHART A3|Diagramme/.test(s.title))
+    expect(charts.map((s) => s.title)).toEqual(['CHART A3 PART 1'])
+    expect(charts[0].steps.map((st) => st.t)).toContain('knit through back loop')
+  })
+
+  it('un titre au-dessus de la boîte n\'est pas pris quand un titre est dans la boîte ou dessous', () => {
+    const page = [L('Chart-F', { y: 535 }), L('Knit all rows of Chart-F twice.', { y: 532 }), ...ZONE_PAGE.slice(1)]
+    const { symbolZoneSections } = buildReaderFromPages([COVER, BODY, page], { fileName: 'c.pdf', symbolZones: [ZONE] })
+    expect(symbolZoneSections[0].titles).toEqual(['Chart-E', 'Chart-D', 'Chart-D left', 'Chart-D right'])
+  })
+
+  it('texture-twist-shawl-da p5 : le texte d’une section ordinaire couvert par la boîte reste dans sa section', () => {
+    // Boîte de zone sur toute la page (légende en police de symboles à droite) : les rangs de
+    // « Final Border » restent des rangs de cette section, dans l'ordre.
+    const page = [
+      L('Final Border', { bold: true, size: 14, y: 300 }),
+      L('Row 1: K5, knit to marker, M1L, K5.', { y: 280 }),
+      L('Row 2: Knit to end of row.', { y: 268 }),
+      L('Repeat R1-R2 once more.', { y: 256 }),
+    ]
+    const { reader } = buildReaderFromPages([COVER, BODY, page], { fileName: 't.pdf', symbolZones: [{ page: 3, x0: 0, y0: 40, x1: 600, y1: 700 }] })
+    const fb = reader.sections.find((s) => s.title === 'Final Border')
+    expect(fb.steps.map((st) => st.t)).toEqual(['Row 1: K5, knit to marker, M1L, K5.', 'Row 2: Knit to end of row.', 'Repeat R1-R2 once more.'])
+  })
+
+  it('sans zone : comportement actuel, les titres vides sont sauvés en notes **…**', () => {
+    const { reader, symbolZoneSections } = buildReaderFromPages([COVER, BODY, ZONE_PAGE], { fileName: 'c.pdf' })
+    expect(all(reader)).toContain('**Chart-D**')
+    expect(symbolZoneSections).toEqual([])
   })
 })

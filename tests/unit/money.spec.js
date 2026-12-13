@@ -100,6 +100,12 @@ describe('currencySymbol', () => {
     // le symbole du dollar US (aucun code de devise ne distingue les deux à l'affichage).
     expect(currencySymbol('CHF', 'fr')).toBe('CHF')
     expect(currencySymbol('CAD', 'fr')).toBe('$')
+    // Le dollar australien partage lui aussi le « $ » : seul le libellé du sélecteur
+    // (« AUD ($) ») le distingue, il garde donc le code devant le symbole.
+    expect(currencySymbol('AUD', 'fr')).toBe('$')
+    expect(currencySymbol('AUD', 'en')).toBe('$')
+    expect(CURRENCIES).toContain('AUD')
+    expect(`${'AUD'} (${currencySymbol('AUD', 'de')})`).toBe('AUD ($)')
   })
 
   it('rend un symbole non vide pour chacune des devises proposées', () => {

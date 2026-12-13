@@ -107,3 +107,20 @@ describe('router — scrollBehavior laisse la main au lecteur ouvert sur une sec
     expect(router.options.scrollBehavior(to, versEcran('home'), null)).toEqual({ top: 0 })
   })
 })
+
+describe('router — scrollBehavior laisse la main à la correction ouverte sur le bouton du diagramme', () => {
+  it('pattern-correct?pdfImage=1 : ne défile pas lui-même (`false`), CorrectionView centre le bouton', () => {
+    const to = versEcran('pattern-correct', { pdfImage: '1' })
+    expect(router.options.scrollBehavior(to, versEcran('home'), null)).toBe(false)
+  })
+
+  it('pattern-correct SANS le paramètre garde le comportement commun : remonte en haut', () => {
+    expect(router.options.scrollBehavior(versEcran('pattern-correct'), versEcran('home'), null)).toEqual({ top: 0 })
+  })
+
+  it('… SAUF au retour arrière : une position sauvegardée passe AVANT l exception', () => {
+    const saved = { top: 300, left: 0 }
+    const to = versEcran('pattern-correct', { pdfImage: '1' })
+    expect(router.options.scrollBehavior(to, versEcran('home'), saved)).toBe(saved)
+  })
+})

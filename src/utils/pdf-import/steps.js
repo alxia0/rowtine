@@ -130,6 +130,13 @@ function emphasize(t, bold) {
   return bold && String(t ?? '').trim() ? `**${t}**` : t
 }
 
+// Verbes de répétition de REP_RE (même liste, extraite de sa source : une seule à tenir à jour).
+const REP_VERBS_AT_START_RE = new RegExp(
+  `^\\s*(?:${REP_RE.source.slice(3, REP_RE.source.indexOf(')[^.]*?(\\d+)'))})`, 'i')
+
+const CHART_REP_LEGEND_RE =
+  /pattern\s+repeat|inside\s+(?:the\s+)?repeat|motif\s+[àa]\s+r[ée]p[ée]ter|[àa]\s+l['\u2019]int[ée]rieur\s+de\s+la\s+r[ée]p[ée]tition/i
+
 export function linesToSteps(lines, { kind = 'pelote', n = 1 } = {}) {
   return (lines || []).map((line) => {
     const src = line.text
@@ -144,6 +151,13 @@ export function linesToSteps(lines, { kind = 'pelote', n = 1 } = {}) {
     // AVANT REP_RE, sinon toute incise « repeat N times » d'un rang chiffré devient
     // un « × » parasite que les références ne mettent pas.
     if (ROW_RE.test(src) || NUM_ROW_RE.test(src)) return { t: et, c }
+    // Légende de répétition d'un diagramme (Croissant Sweater, CHART B et D : « SIZES XS-L:
+    // work sts inside pattern repeat 2 times. ») : elle décrit l'image, ce n'est pas une
+    // directive à cocher, et REP_RE la lisait comme « × ». Confinée au kind diagramme ; ne
+    // doit pas attraper une vraie directive (« Repeat rows 1-8 3 times. ») ni rien hors diagramme :
+    // une ligne qui COMMENCE par un verbe de répétition reste une répétition, même si elle cite
+    // « inside the repeat » (« Repeat rows 1-8 inside the repeat 3 times. »).
+    if (kind === 'diagramme' && CHART_REP_LEGEND_RE.test(src) && !REP_VERBS_AT_START_RE.test(src)) return { t: et, c, note: true }
     // Borne de longueur AVANT REP_RE (même parade que `NEEDLE_SF_MAX_LEN` dans
     // reference.js) : son `[^.]*?` paresseux s'arrête à chaque position de la ligne, et
     // le `(\d+)` qui suit y reparcourt tout le run de chiffres — quadratique. Mesuré sur

@@ -110,7 +110,20 @@ watch(
 // Deux portes (décision du 23/09, qui lève la porte de service cachée du 08/08) : l'import PDF,
 // et l'import au format de l'app (.rowtine ou .zip), passé à l'écran d'import par
 // `?format=rowtine`. L'écran reconnaît le fichier à son contenu (cf. utils/import-kind.js).
+//
+// Import multiple (lot 1.5.2) : la porte PDF accepte plusieurs fichiers. Deux fichiers ou plus
+// partent vers l'écran du lot ; UN seul fichier suit exactement le chemin d'avant (ci-dessous).
+// La porte du format de l'app (.rowtine / .zip) reste à un fichier (hors périmètre du lot).
 function onImportFile(e, format) {
+  const picked = e.target.files
+  if (!format && picked && picked.length > 1) {
+    const list = Array.from(picked)
+    e.target.value = ''
+    closeAddSheet()
+    handoff.setBatch(list)
+    router.push({ name: 'import-batch' })
+    return
+  }
   const file = e.target.files?.[0]
   e.target.value = ''
   if (!file) return
@@ -326,7 +339,7 @@ function open(id) {
                      dit la même chose au bon moment — quand ça arrive vraiment, pas en
                      permanence sous un bouton. -->
               </span>
-              <input type="file" :accept="PDF_ACCEPT" class="lib-import__input lib-import__input--pdf" @change="onImportFile($event)" />
+              <input type="file" :accept="PDF_ACCEPT" multiple class="lib-import__input lib-import__input--pdf" @change="onImportFile($event)" />
             </label>
             <!-- Sous-ligne (29/09) : un fichier .rowtine se fabrique sur le site, depuis
                  l'ordinateur ; le dire ici, AVANT l'appui, puisque ce label ouvre directement

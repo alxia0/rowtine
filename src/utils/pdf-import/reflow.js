@@ -756,6 +756,8 @@ function isDashIncise(p, nt, nn) {
   return !nn || !DASH_BULLET_HEAD_RE.test(nn.trim())
 }
 
+const LOWERCASE_ROW_MID_SENTENCE_RE = /^(?:rows|rnds|rounds)\s*\d+\s*[-–]\s*\d+(?!\s*[-–\d:])/
+
 function shouldJoin(prevText, nextText, isGerman = false, nextNextText) {
   const p = prevText.trim()
   const nt = nextText.trim()
@@ -833,6 +835,24 @@ function shouldJoin(prevText, nextText, isGerman = false, nextNextText) {
   // NEW_ITEM_RE, dont l'alternative `[-•*›>«"(]` matcherait sinon systématiquement le tiret de
   // tête et bloquerait cette fusion.
   if (isDashIncise(p, nt, nextNextText)) return true
+  // Phrase coupée juste avant « rows 1-4 » (Croissant Sweater, 07/12 : « …rows 1-8 once, and
+  // then » + « rows 1-4 once. Yoke is complete. »). Un « rows/rnds N-M » PLURIEL EN MINUSCULE
+  // (un « rnd 4 » singulier reste un rang, test mdlab-engine), sans deux-points derrière le
+  // numéro, après une ligne non terminée (finit par une lettre ou une virgule, 5 mots ou
+  // plus), continue la phrase. N'attrape PAS : un vrai rang (« rows 1-4: k all sts »), une
+  // capitale (« Rows 1-4 »), une ligne précédente terminée par un point (déjà refusée plus
+  // haut) ni un titre court sans ponctuation (« Body » + « rows 1-4 k all sts »).
+  if (LOWERCASE_ROW_MID_SENTENCE_RE.test(nt) && /[\p{L},]$/u.test(p) && wordCount(p) >= MIN_INSTRUCTION_WORDS) return true
+  // « German Short » + « Rows flat. » (Croissant Sweater, 07/12) : « short » en fin de ligne
+  // attend son « rows » ; la capitale de « Rows » bloquait la suite. Exige « Rows » SANS chiffre
+  // derrière (un vrai « Rows 1-4: » ou « Row 1 (RS): » reste un nouvel élément, NEW_ITEM_RE
+  // juste après).
+  if (/\bshort$/i.test(p) && /^rows?\b(?!\s*[:.-]?\s*\d)/i.test(nt)) return true
+  // « 210 m » + « / 230 yds / 25 g) » (Croissant Sweater, 07/12) : une suite qui s'ouvre sur
+  // « / » + un nombre est l'équivalence d'une mesure. Exige p non terminé, finissant sur une
+  // unité ET avec une parenthèse encore ouverte : sinon « …20 cm » + « / 7 – 8” ease »
+  // (Amelia Colourwork Vest) perdait subsizes et le tableau des mesures.
+  if (/^\/\s*\d/.test(nt) && /\d\s*(?:m|g|yds?|cm|mm|oz|in)$/i.test(p) && hasOpenParen(p)) return true
   if (NEW_ITEM_RE.test(nt)) return false
   // Continuation numérique après un mot d'aiguille ou de mesure (cf. NEEDLE_WORD_END_RE/
   // MEASURE_WORD_END_RE ci-dessus).

@@ -47,8 +47,8 @@
     "lastProject": "Letztes Projekt",
     "noProjects": "Noch keine Projekte. Importiere eine PDF-Anleitung oder erstelle dein erstes Projekt, um loszulegen.",
     "createProject": "Projekt erstellen",
-    "importPdf": "PDF-Anleitung importieren",
-    "importPdfHint": "Sie wird in deinen Anleitungen gespeichert",
+    "importPdf": "Eine oder mehrere PDF-Anleitungen importieren",
+    "importPdfHint": "Sie werden in deinen Anleitungen gespeichert",
     "importPdfShort": "PDF importieren",
     "seeAll": "Alle anzeigen",
     "collapse": "Einklappen",
@@ -723,7 +723,7 @@
   "pattern": {
     "all": "Alle",
     "add": "Anleitung hinzufügen",
-    "importPdf": "PDF-Anleitung importieren",
+    "importPdf": "Eine oder mehrere PDF-Anleitungen importieren",
     "importRowtine": "Rowtine-Datei importieren",
     "importRowtineHint": "Erstelle sie am Computer auf {site} und kopiere sie dann auf dein Smartphone.",
     "importing": "PDF wird gelesen…",
@@ -827,6 +827,7 @@
     "caveatTitle": "Lies die Anleitung durch, bevor du startest",
     "caveatBody": "Der Import ist nie perfekt: Überprüfe die Zahlen, die Größen und die Wiederholungen.",
     "doneHowToFix": "Wie korrigiere ich?",
+    "pdfDiagramLead": "Fehlt ein Diagramm? Füge es aus dem PDF der Anleitung hinzu.",
     "viewPattern": "Anleitung ansehen",
     "warnings": "{n} Punkt(e) zu prüfen",
     "blockTitle": "Riskanter Import",
@@ -850,6 +851,31 @@
     "title": "Eine importierte Anleitung wird gegengelesen",
     "body": "Die App liest deine PDF ganz allein. Manchmal irrt sie sich: eine übersprungene Reihe, zwei vermischte Größen, eine schlecht getrennte Tabelle. Lies eine importierte Anleitung immer durch, bevor du ihr folgst. Alles lässt sich in der App korrigieren.",
     "howToFix": "Wie du korrigierst"
+  },
+  "importBatch": {
+    "title": "Mehrere PDFs importieren",
+    "lead": "Die PDFs werden nacheinander auf deinem Gerät analysiert. Jede gelungene Anleitung kommt in deine Bibliothek.",
+    "progress": "Anleitung {n} von {total}",
+    "cancel": "Import stoppen",
+    "overLimit": "Du hast {chosen} Dateien gewählt. Ein Import nimmt höchstens {max}: Die ersten {max} werden importiert, wähle die anderen danach.",
+    "doneTitle": "Bilanz des Imports",
+    "doneCount": "Keine Anleitung von {total} Dateien importiert | {n} Anleitung von {total} Dateien importiert | {n} Anleitungen von {total} Dateien importiert",
+    "filesLabel": "Dateien des Imports",
+    "openPattern": "Anleitung öffnen",
+    "backLibrary": "Zurück zur Bibliothek",
+    "line": {
+      "imported": "Importiert",
+      "scanned": "Abgelehnt: gescanntes PDF, kein lesbarer Text.",
+      "notPattern": "Abgelehnt: keine Strick- oder Häkelanleitung.",
+      "multiPattern": "Sammlung mehrerer Anleitungen: einzeln importieren, um die Seiten zu wählen.",
+      "rejected": "Abgelehnt.",
+      "columns": "Pausiert: Layout in Spalten. Einzeln importieren, um zu entscheiden.",
+      "paused": "Pausiert: einzeln importieren, um zu entscheiden.",
+      "notPdf": "Rowtine-Datei oder Archiv: einzeln importieren.",
+      "failed": "Fehlgeschlagen: Die Analyse wurde nicht abgeschlossen.",
+      "cancelled": "Nicht verarbeitet: Import gestoppt.",
+      "overLimit": "Nicht verarbeitet: über {max} Dateien hinaus."
+    }
   },
   "importZip": {
     "noMd": "Diese Datei enthält keine Anleitung (.md). Überprüfe die Datei.",
@@ -884,6 +910,11 @@
     "insertIntoText": "In den Text einfügen",
     "galleryInsertHint": "Um ein Bild in den Text einzufügen, setze zuerst den Cursor auf einen Schritt im Text.",
     "galleryInsertTarget": "Einfügen unter dem Schritt: „{step}“",
+    "pdfDiagramAdd": "Diagramm aus dem PDF hinzufügen",
+    "pdfDiagramHint": "Setze zuerst den Cursor auf den Schritt des Diagramms: Das Bild kommt direkt darunter.",
+    "pdfDiagramInserted": "Bild unter dem Schritt „{step}“ eingefügt",
+    "pdfDiagramInsertedNoStep": "Bild unter dem Schritt am Cursor eingefügt",
+    "pdfDiagramToGallery": "Bild zu den Fotos der Anleitung hinzugefügt: Setze den Cursor auf einen Schritt, dann „In den Text einfügen“.",
     "chartMenuIneligible": "Nur das erste Bild des Abschnitts kann zu einem Diagramm werden",
     "brokenDiagramLabel": "Unvollständiges Diagramm",
     "brokenDiagramHint": "Als Diagramm markiert, aber ohne nutzbares Bild oder Raster — vermutlich ein verlorenes Bild.",
@@ -1013,8 +1044,14 @@
     "deleted": "Foto gelöscht.",
     "change": "Foto ändern",
     "share": "Foto teilen",
+    "cropPhoto": "Foto zuschneiden",
+    "cropped": "Foto zugeschnitten.",
     "heicNotSupported": "Dieses Fotoformat (HEIC) wird auf diesem Gerät nicht unterstützt. Versuche es mit einem anderen Foto oder ändere die Formateinstellung deiner Kamera.",
-    "importFailed": "Dieses Foto konnte nicht importiert werden. Versuche es mit einem anderen."
+    "importFailed": "Dieses Foto konnte nicht importiert werden. Versuche es mit einem anderen.",
+    "adding": "Hinzufügen: {done} von {total}",
+    "addedN": "1 Foto hinzugefügt. | {n} Fotos hinzugefügt.",
+    "addFailedN": "{n} Foto konnte nicht hinzugefügt werden. | {n} Fotos konnten nicht hinzugefügt werden.",
+    "addTruncated": "Du hast {chosen} Fotos gewählt: Die ersten {max} werden hinzugefügt, wähle die übrigen danach aus."
   },
   "settings": {
     "profile": "Profil",
@@ -1568,6 +1605,7 @@
       "notATable": "Block „{block}“: nicht erkannter Inhalt (Tabelle erwartet), als Notiz behalten",
       "unrecognizedLine": "Block „{block}“: „{line}“ wird hier nicht erkannt, als Notiz behalten"
     },
+    "import": { "workInReference": "Der Block {block} enthält {count} Zeile(n) mit Anleitung, die nicht in den Schritten stehen: Prüfe sie in der Originalanleitung." },
     "blockName": {
       "abbr": "Abkürzungen",
       "sizeTable": "Größen",
@@ -1817,6 +1855,7 @@
     "notFound": "Werkzeug nicht gefunden.",
     "inUse": "in Gebrauch",
     "inUseBy": "in Gebrauch: {name}",
+    "inUsePartly": "teilweise in Gebrauch",
     "kitTakenSize": "{size} ({name})",
     "kitPick": "{size} + {cable}",
     "kitCableTaken": "{cable}, {n} belegt ({names})",
@@ -1897,5 +1936,23 @@
         "photos": "Fotos und Notizen"
       }
     }
+  },
+  "partage": {
+    "saveToPhone": "Auf dem Telefon speichern",
+    "saveToPhoneN": "Auf dem Telefon speichern ({n})",
+    "savePhotoToPhone": "Foto auf dem Telefon speichern",
+    "badgeSaved": "Abzeichen in {folder} gespeichert",
+    "photoSaved1": "1 Foto in {folder} gespeichert",
+    "photosSavedN": "{n} Fotos in {folder} gespeichert",
+    "progress": "Speichern: {done} von {total}",
+    "noFolder": "Der Rowtine-Ordner ist nicht mehr erreichbar. Wähle ihn erneut, um auf dem Telefon zu speichern.",
+    "chooseFolder": "Ordner wählen",
+    "failed": "Speichern auf dem Telefon fehlgeschlagen: {error}",
+    "androidOnly": "Das Speichern auf dem Telefon geht in der Android-App.",
+    "select": "Auswählen",
+    "selectAll": "Alle auswählen",
+    "selectNone": "Auswahl aufheben",
+    "cancelSelection": "Abbrechen",
+    "selectPhoto": "Foto {n} auswählen"
   }
 }

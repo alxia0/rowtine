@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { clusterPathBoxes, findGutters, computeInkProfile, splitRegionGuarded, isGridCell } from '@/utils/pdf-import/vector-regions'
+import { mergeExtraRegions, clusterPathBoxes, findGutters, computeInkProfile, splitRegionGuarded, isGridCell } from '@/utils/pdf-import/vector-regions'
 
 describe('clusterPathBoxes — regroupement', () => {
   it('fusionne des tracés proches (< gap) en une région', () => {
@@ -256,5 +256,150 @@ describe('isGridCell — treillis vs épars', () => {
     // 3 petits traits horizontaux isolés (façon symboles de légende) : ni assez de lignes, ni de colonnes pleines.
     for (const y of [10, 30, 50]) for (let x = 4; x < 16; x++) d[(y * w + x) * 4] = 0
     expect(isGridCell(d, w, { x0: 0, y0: 0, x1: 60, y1: 60 }, { step: 1, lineCov: 0.5, minLines: 4 })).toBe(false)
+  })
+})
+
+describe('clusterPathBoxes: petite région en mini-tableau', () => {
+  // Mesure de la tâche 1 (Boot Socks) : région 130,7 x 34,4 pt, 56 tracés retenus sur 78. La grille est
+  // faite de cases pleines et de filets de 0,5 pt posés CASE PAR CASE (17,5 x 0,5 ; 0,5 x 19,2 ; ...),
+  // jamais d'un seul trait pleine largeur. Un « filet » est donc un niveau (y ou x) dont les segments
+  // cumulent l'essentiel de la taille de la région.
+  const X = [181.9, 199.4, 216.9, 239.3, 256.8, 309.6] // arêtes des 5 colonnes
+  const Y = [292.5, 304.9, 324.5] // arêtes des 2 rangées
+  const hSeg = (x0, x1, y) => ({ page: 1, x0, y0: y, x1, y1: y + 0.5 })
+  const vSeg = (x, y0, y1) => ({ page: 1, x0: x, y0, x1: x + 0.5, y1 })
+  const cells = Y.slice(0, -1).flatMap((y, r) => X.slice(0, -1).map((x, c) => ({ page: 1, x0: x, y0: y, x1: X[c + 1], y1: Y[r + 1] })))
+  const hRules = (ys) => ys.flatMap((y) => X.slice(0, -1).map((x, c) => hSeg(x, X[c + 1], y)))
+  const vRules = (xs) => xs.flatMap((x) => Y.slice(0, -1).map((y, r) => vSeg(x, y, Y[r + 1])))
+  const miniTable = [...cells, ...hRules(Y), ...vRules(X)] // 37 tracés
+
+  it('admet un mini-tableau plus petit que minW/minH, marqué small', () => {
+    const regions = clusterPathBoxes(miniTable, {})
+    expect(regions).toHaveLength(1)
+    const r = regions[0]
+    expect(r.small).toBe(true)
+    expect(r.page).toBe(1)
+    expect(r.x0).toBeCloseTo(181.9)
+    expect(r.y0).toBeCloseTo(292.5)
+    expect(r.x1).toBeCloseTo(310.1)
+    expect(r.y1).toBeCloseTo(325)
+    expect(r.hw).toBeUndefined() // les compteurs internes ne fuient pas
+    expect(r.vh).toBeUndefined()
+  })
+
+  it('ne marque pas small une région qui passe déjà les seuils', () => {
+    const regions = clusterPathBoxes([{ page: 1, x0: 0, y0: 0, x1: 200, y1: 100 }], { minPaths: 1 })
+    expect(regions).toHaveLength(1)
+    expect(regions[0].small).toBeUndefined()
+  })
+
+  it('rejette un filet de titre isolé', () => {
+    expect(clusterPathBoxes([hSeg(181.9, 309.6, 324.5)], { minPaths: 1 })).toHaveLength(0)
+  })
+
+  it('rejette une région à un seul niveau de filets horizontaux', () => {
+    expect(clusterPathBoxes([...hRules([Y[0]]), ...vRules(X)], { minPaths: 1 })).toHaveLength(0)
+  })
+
+  it('rejette un cadre sans filets verticaux internes', () => {
+    expect(clusterPathBoxes([...hRules([Y[0], Y[2]]), ...vRules([X[0], X[5]])], { minPaths: 1 })).toHaveLength(0)
+  })
+
+  it('ne compte pas un niveau dont les segments sont trop courts (ruleSpan)', () => {
+    const stubs = [hSeg(181.9, 191.9, Y[0]), hSeg(181.9, 191.9, Y[2])] // 10 pt sur ~128
+    expect(clusterPathBoxes([...stubs, ...vRules(X)], { minPaths: 1 })).toHaveLength(0)
+  })
+
+  it('rejette une petite région trop peu dense (minPaths)', () => {
+    expect(clusterPathBoxes(miniTable, { minPaths: 50 })).toHaveLength(0)
+  })
+
+  it('appelle onReject avec la raison de chaque rejet', () => {
+    const reasons = []
+    const onReject = (c, why) => reasons.push(why)
+    clusterPathBoxes([{ page: 1, x0: 0, y0: 0, x1: 20, y1: 10 }], { minPaths: 1, onReject })
+    clusterPathBoxes([...hRules([Y[0]]), ...vRules(X)], { minPaths: 1, onReject })
+    clusterPathBoxes([{ page: 1, x0: 0, y0: 0, x1: 200, y1: 100 }], { minPaths: 5, onReject })
+    expect(reasons).toEqual(['size', 'small-no-grid', 'density'])
+  })
+})
+
+describe('mergeExtraRegions : zones de police de symboles', () => {
+  const zone = { page: 1, x0: 100, y0: 100, x1: 200, y1: 200 }
+  const cl = (o) => ({ page: 1, count: 5, ...o })
+
+  it('un cluster entierement dans la zone reste, marque gridOnly (grille seule), apres la zone', () => {
+    // 40 x 40 : 16 % de l'aire de la zone, la zone n'est donc pas elle-meme couverte par le cluster
+    const c = cl({ x0: 120, y0: 120, x1: 160, y1: 160 })
+    const out = mergeExtraRegions([c], [zone], 24)
+    expect(out).toHaveLength(2)
+    expect(out[0]).toMatchObject({ ...zone, small: true, symbolFont: true })
+    expect(out[1]).toEqual({ ...c, gridOnly: true })
+  })
+
+  it('gridOnly : le cluster d\'origine n\'est pas modifie et compte dans le plafond des clusters', () => {
+    const covered = cl({ x0: 120, y0: 120, x1: 160, y1: 160 })
+    const other = cl({ page: 3, x0: 0, y0: 0, x1: 50, y1: 50 })
+    const out = mergeExtraRegions([covered, other], [zone], 1)
+    expect(out.filter((r) => !r.symbolFont)).toEqual([{ ...covered, gridOnly: true }])
+    expect(covered.gridOnly).toBeUndefined()
+  })
+
+  it('un cluster couvert a 40 % est conserve tel quel (sans gridOnly)', () => {
+    // 100 x 100, couvert sur 40 pt de large par la zone (x 100..200 contre x 160..260)
+    const c = cl({ x0: 160, y0: 100, x1: 260, y1: 200 })
+    const out = mergeExtraRegions([c], [zone], 24)
+    expect(out).toHaveLength(2)
+    expect(out[1]).toBe(c)
+  })
+
+  it('un cluster d\'une autre page est conserve', () => {
+    const c = cl({ page: 2, x0: 110, y0: 110, x1: 190, y1: 190 })
+    expect(mergeExtraRegions([c], [zone], 24)).toHaveLength(2)
+  })
+
+  it('un petit cluster 10 x 10 couvert a 60 % par la zone est marque gridOnly (aire du cluster, pas de la zone)', () => {
+    const c = cl({ x0: 96, y0: 150, x1: 106, y1: 160 }) // 6 pt de large dans la zone
+    const out = mergeExtraRegions([c], [zone], 24)
+    expect(out).toHaveLength(2)
+    expect(out[1]).toEqual({ ...c, gridOnly: true })
+  })
+
+  it('une zone contenue dans un grand cluster donne le seul cluster, sans la zone', () => {
+    const c = cl({ x0: 0, y0: 0, x1: 316, y1: 316 }) // la zone 100 x 100 y tient entierement
+    const out = mergeExtraRegions([c], [zone], 24)
+    expect(out).toEqual([c])
+    expect(out[0].small).toBeUndefined()
+  })
+
+  it('une zone contenue dans un grand cluster, max = 1 : le cluster reste, rien d\'autre', () => {
+    const c = cl({ x0: 0, y0: 0, x1: 316, y1: 316 })
+    expect(mergeExtraRegions([c], [zone], 1)).toEqual([c])
+  })
+
+  it('deux boites quasi identiques : le cluster est garde, pas la zone', () => {
+    const c = cl({ x0: 101, y0: 101, x1: 199, y1: 199 })
+    expect(mergeExtraRegions([c], [zone], 24)).toEqual([c])
+  })
+
+  it('une zone dans un cluster au-delà du plafond (index >= max) est gardée : seuls les clusters gardés avant le chantier comptent', () => {
+    const filler = cl({ page: 2, x0: 0, y0: 0, x1: 50, y1: 50 }) // index 0, autre page
+    const big = cl({ x0: 0, y0: 0, x1: 316, y1: 316 }) // index 1 : contient la zone, mais hors des max premiers
+    const out = mergeExtraRegions([filler, big], [zone], 1)
+    expect(out.filter((r) => r.symbolFont)).toEqual([{ ...zone, small: true, symbolFont: true }])
+    expect(out.filter((r) => !r.symbolFont)).toEqual([filler])
+  })
+
+  it('25 zones sur 25 pages et 30 clusters ailleurs, max = 24 : 25 zones et 24 clusters', () => {
+    const zones = Array.from({ length: 25 }, (_, i) => ({ page: i + 1, x0: 100, y0: 100, x1: 200, y1: 200 }))
+    const cs = Array.from({ length: 30 }, (_, i) => cl({ page: 100 + i, x0: 0, y0: 0, x1: 50, y1: 50 }))
+    const out = mergeExtraRegions(cs, zones, 24)
+    expect(out.filter((r) => r.symbolFont)).toHaveLength(25)
+    expect(out.filter((r) => !r.symbolFont)).toEqual(cs.slice(0, 24))
+  })
+
+  it('sans zone, renvoie les clusters tronques a max', () => {
+    const cs = [0, 1, 2].map((i) => cl({ x0: i * 100, y0: 0, x1: i * 100 + 50, y1: 50 }))
+    expect(mergeExtraRegions(cs, [], 2)).toEqual(cs.slice(0, 2))
   })
 })

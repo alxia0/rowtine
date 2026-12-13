@@ -20,10 +20,10 @@ import { formatAmount, currencySymbol } from '@/utils/units'
 import { priceCurrencyOf } from '@/utils/price-currency'
 import { formatLocalDate } from '@/utils/date-format'
 import { formatDecimalText, parseDecimal } from '@/utils/decimal'
-import { TOOL_TYPES } from '@/constants/tools'
+import { TOOL_TYPES, TOOL_STATE_ICONS } from '@/constants/tools'
 import { sizeScaleFor, sizeEquivalents } from '@/constants/needle-sizes'
 import { toolSizes, sizeTemplateKey, cents, cableCountLabel, cableValue } from '@/utils/tool-list'
-import { projectsUsingTool, kitPicksOf, kitTakenLive, kitCableUse } from '@/utils/tool-links'
+import { projectsUsingTool, kitPicksOf, kitTakenLive, kitCableUse, inUseProjectName, toolState } from '@/utils/tool-links'
 
 // Fiche détail plein écran d'un outil (spec interne,
 // « Fiche détail »). Même squelette que YarnDetailView.vue : en-tête, menu, galerie, lightbox.
@@ -108,6 +108,30 @@ const kitCables = computed(() => {
   })
 })
 
+// État : même règle que la ligne de la liste (`toolState`), dit en entier après son pictogramme
+// (décision du 18/11) : « En cours : Bonnet Nuage », « En cours : 4 mm (Pull) », « Prêté ».
+// L'icône y est décorative, le texte qui la suit porte le sens, sauf pour un kit en partie pris :
+// son texte est celui d'un kit entièrement pris, seul le demi-rond dit « en partie », il est donc nommé.
+const upperFirst = (s) => (s ? s.charAt(0).toLocaleUpperCase(locale.value) + s.slice(1) : s)
+const stateRow = computed(() => {
+  const x = tool.value
+  if (!x) return null
+  const projects = projectsStore.projects
+  const st = toolState(x, { inUseBy: inUseProjectName(x.id, projects), kitTaken: def.value.size === 'kit' ? kitTakenLive(x, projects) : [] })
+  let text
+  if (st.kind === 'taken' || st.kind === 'partial') {
+    const sizes = st.taken.map((s) => {
+      const size = t('tools.sizeMm', { mm: num(s.sizeMm) })
+      return s.projectName ? t('tools.kitTakenSize', { size, name: s.projectName }) : size
+    })
+    const parts = [st.inUseBy, ...sizes].filter(Boolean)
+    text = upperFirst(parts.length ? t('tools.inUseBy', { name: parts.join(', ') }) : t('tools.inUse'))
+  } else {
+    text = t(`tools.statuses.${st.kind}`)
+  }
+  return { kind: st.kind, icon: TOOL_STATE_ICONS[st.kind] || null, text }
+})
+
 const rows = computed(() => {
   const x = tool.value || {}
   const out = []
@@ -130,7 +154,7 @@ const rows = computed(() => {
   push('tools.fields.price', priceOk ? formatAmount(x.price, { locale: locale.value }) : x.price, priceCurrencyOf(x, settings.currency))
   push('tools.fields.shop', x.shop)
   push('tools.fields.storedIn', x.storedIn)
-  push('tools.fields.status', x.status ? t(`tools.statuses.${x.status}`) : '')
+  if (stateRow.value) out.push({ labelKey: 'tools.fields.status', value: stateRow.value.text, state: stateRow.value })
   push('tools.fields.notes', x.notes)
   return out
 })
@@ -211,7 +235,8 @@ async function remove() {
       <dl class="ydet__list">
         <template v-for="r in rows" :key="r.labelKey">
           <dt class="ydet__dt">{{ t(r.labelKey, { symbol: currencySymbol(r.symbol, locale) }) }}</dt>
-          <dd class="ydet__dd">{{ r.value }}</dd>
+          <dd v-if="r.state" class="ydet__dd tdet__state" data-test="tool-state" :data-state="r.state.kind"><AppIcon v-if="r.state.icon" class="tdet__state-icon" :class="`tdet__state-icon--${r.state.icon.tone}`" :name="r.state.icon.icon" :size="18" :label="r.state.kind === 'partial' ? t('tools.inUsePartly') : ''" /><span>{{ r.value }}</span></dd>
+          <dd v-else class="ydet__dd">{{ r.value }}</dd>
         </template>
       </dl>
 
@@ -283,6 +308,13 @@ async function remove() {
 .ydet__dt { color: var(--ink-55); font-size: 13px; }
 .ydet__dd { color: var(--ink); font-weight: 600; margin: 0; }
 .ydet__block { margin-bottom: var(--sp-4); }
+/* État : pictogramme (même jeu que la liste) puis le texte en entier, qui peut passer à la ligne. */
+.tdet__state { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.tdet__state-icon { margin-top: 2px; }
+.tdet__state-icon--success { color: var(--success); }
+.tdet__state-icon--danger { color: var(--danger); }
+.tdet__state-icon--warning { color: var(--warning); }
+.tdet__state-icon--neutral { color: var(--ink-55); }
 .ydet__h3 { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--ink); margin: 0 0 var(--sp-2); }
 .subhead { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--ink); margin: var(--sp-4) 0 var(--sp-2); }
 .pgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100px, 100%), 1fr)); gap: var(--sp-2); margin-top: var(--sp-3); }
