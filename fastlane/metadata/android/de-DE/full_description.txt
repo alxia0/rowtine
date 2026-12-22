@@ -7,8 +7,7 @@ Funktionen:
 * Jedes Projekt von der Anschlagreihe bis zum fertigen Stück verfolgen.
   Zwischen den Sitzungen merkt sich die App, wo zuletzt aufgehört wurde.
 * Eine PDF-Anleitung importieren: Abschnitte, Reihen und Größen werden
-  automatisch rekonstruiert, vollständig auf dem Gerät. Anleitungen auf
-  Englisch, Französisch, Deutsch und Spanisch werden unterstützt.
+  automatisch rekonstruiert, vollständig auf dem Gerät.
 * Eine Anleitung mit Größenauswahl lesen: jede Zahl im Text wird auf die
   gewählte Größe gefiltert.
 * Einem Diagramm Reihe für Reihe folgen, mit verschiebbarer Markierung und
@@ -29,9 +28,11 @@ Funktionen:
   der Maschenprobe einer Anleitung nachschlagen.
 * Zwei eigenständige Werkzeuge: ein Rechner für die Verteilung von Zu- und
   Abnahmen sowie ein freistehender Zähler.
-* Metrische oder imperiale Einheiten, fünf Währungen.
+* Metrische oder imperiale Einheiten, sechs Währungen.
 * Oberfläche, integrierter Leitfaden und Anleitungsimport auf Englisch,
   Französisch, Deutsch und Spanisch.
 
 Die App funktioniert offline und behält alle Daten auf dem Gerät: kein
-Konto, keine Datensammlung, kein Server.
+Konto, keine Datensammlung, kein Server. Ein Sicherungsordner ist freiwillig und
+wird vom Nutzer gewählt. Jedes Löschen läuft über einen Papierkorb und lässt sich
+rückgängig machen.

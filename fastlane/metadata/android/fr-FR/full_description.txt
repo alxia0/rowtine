@@ -6,8 +6,7 @@ Fonctionnalités :
 
 * Suivre chaque projet du montage à la pièce terminée. Entre chaque session l'application se souvient où l'ouvrage a été laissé.
 * Importer un patron PDF : sections, rangs et tailles sont reconstruits
-  automatiquement, entièrement sur l'appareil. Les patrons en anglais,
-  français, allemand et espagnol sont pris en charge.
+  automatiquement, entièrement sur l'appareil.
 * Lire un patron avec un sélecteur de taille : chaque nombre du texte est
   filtré selon la taille choisie.
 * Suivre un diagramme rang par rang, avec un repère déplaçable et une
@@ -28,10 +27,12 @@ Fonctionnalités :
   d'une pelote et de l'échantillon d'un patron.
 * Deux outils indépendants : un calculateur de répartition
   d'augmentations/diminutions et un compteur autonome.
-* Unités métriques ou impériales, cinq devises.
+* Unités métriques ou impériales, six devises.
 * Interface, guide intégré et import de patrons en anglais, français,
   allemand et espagnol.
 
 L'application fonctionne hors ligne et garde toutes les données sur
-l'appareil : pas de compte, pas de collecte de données, pas de serveur.
+l'appareil : pas de compte, pas de collecte de données, pas de serveur. Le dossier de
+sauvegarde est facultatif et choisi par l'utilisateur. Chaque suppression passe
+par une corbeille et peut être annulée.
 

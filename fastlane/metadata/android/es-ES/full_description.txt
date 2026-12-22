@@ -7,8 +7,7 @@ Funciones:
 * Seguir cada proyecto desde el montaje hasta la pieza terminada. Entre
   cada sesión, la aplicación recuerda dónde se dejó la labor.
 * Importar un patrón en PDF: secciones, filas y tallas se reconstruyen
-  automáticamente, todo en el dispositivo. Se admiten patrones en inglés,
-  francés, alemán y español.
+  automáticamente, todo en el dispositivo.
 * Leer un patrón con un selector de talla: cada número del texto se
   filtra según la talla elegida.
 * Seguir un diagrama fila a fila, con un marcador desplazable y una hoja
@@ -29,9 +28,11 @@ Funciones:
   ovillo y de la muestra de un patrón.
 * Dos herramientas independientes: una calculadora de reparto de
   aumentos/disminuciones y un contador autónomo.
-* Unidades métricas o imperiales, cinco monedas.
+* Unidades métricas o imperiales, seis monedas.
 * Interfaz, guía integrada e importación de patrones en inglés, francés,
   alemán y español.
 
 La aplicación funciona sin conexión y guarda todos los datos en el
-dispositivo: sin cuenta, sin recopilación de datos, sin servidor.
+dispositivo: sin cuenta, sin recopilación de datos, sin servidor. La carpeta de copia de
+seguridad es opcional y la elige el usuario. Toda eliminación pasa por una
+papelera y se puede deshacer.
