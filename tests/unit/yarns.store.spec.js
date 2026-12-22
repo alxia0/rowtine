@@ -89,3 +89,27 @@ describe('store yarns', () => {
     updateSpy.mockRestore()
   })
 })
+
+describe('store yarns — favori et note', () => {
+  it('emptyYarn n’est ni favorite ni notée', () => {
+    expect(emptyYarn()).toMatchObject({ favorite: false, rating: 0 })
+  })
+
+  it('update écrit le favori et la note, et la lecture les rend', async () => {
+    const store = useYarnsStore()
+    await store.add({ brand: 'Drops' })
+    const id = store.yarns[0].id
+    await store.update(id, { favorite: true, rating: 4 })
+    expect(store.yarns[0]).toMatchObject({ favorite: true, rating: 4 })
+  })
+
+  it('une fiche d’avant, sans les deux champs, reste lisible comme non favorite et non notée', async () => {
+    const { isFavorite, ratingOf } = await import('@/utils/yarn-rating')
+    await db.yarns.add({ brand: 'Katia', quantity: 2 })
+    const store = useYarnsStore()
+    await store.load()
+    expect(store.yarns[0].favorite).toBeUndefined()
+    expect(isFavorite(store.yarns[0])).toBe(false)
+    expect(ratingOf(store.yarns[0])).toBe(0)
+  })
+})

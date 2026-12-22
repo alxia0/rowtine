@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isSpacedTitle, isSizeOnlyLine, segmentSections, EXPLANATION_COLON_RE } from '@/utils/pdf-import/segment'
+import { isSpacedTitle, isSizeOnlyLine, segmentSections, EXPLANATION_COLON_RE, kindForTitle } from '@/utils/pdf-import/segment'
 
 // Lignes REELLES de Mia Cardigan (English) v1.1. modalGap = 13 (interligne mesure),
 // gap de paragraphe mesure entre 26,6 et 28,1.
@@ -757,5 +757,57 @@ describe('formules d’explication en « : » : jamais un titre', () => {
   it('garde-fou : « Front band: » (hors liste) garde son comportement', () => {
     const secs = segmentSections(page([T('Front band:', 408.6), ...rnd(5, 390.6)]))
     expect(titles(secs).some((t) => /^Front band/.test(t))).toBe(true)
+  })
+})
+
+// Types de gants et moufles (main, pouce, doigts) : le bloc est inséré AVANT `manche` dans
+// KIND_KEYWORDS. Ce tableau épingle le comportement réel, y compris les cas d'ordre.
+describe('kindForTitle : gants, moufles et mitaines', () => {
+  const cases = [
+    // un mot fort par langue pour main
+    ['Moufles', 'main'], ['Mitaines', 'main'], ['Gants', 'main'], ['Mittens', 'main'],
+    ['Fingerless gloves', 'main'], ['Fäustlinge', 'main'], ['Handschuhe', 'main'],
+    ['Manoplas', 'main'], ['Guantes', 'main'], ['Guanti', 'main'], ['Wanten', 'main'],
+    ['Handschoenen', 'main'], ['Vanter', 'main'], ['Votter', 'main'], ['Vantar', 'main'],
+    ['Lapaset', 'main'], ['Rękawiczki', 'main'], ['Lewa rękawiczka', 'main'],
+    // titre ENTIER « main »
+    ['Main', 'main'], ['Hand', 'main'], ['Mano', 'main'], ['La paume', 'main'],
+    // pouce
+    ['Pouce', 'pouce'], ['Thumb', 'pouce'], ['Daumen', 'pouce'], ['Pulgar', 'pouce'],
+    ['Tommel', 'pouce'], ['Peukalo', 'pouce'], ['Kciuk', 'pouce'], ['Pollice', 'pouce'],
+    ['Duim', 'pouce'], ['Tumme', 'pouce'],
+    // doigts
+    ['Doigts', 'doigts'], ['Fingers', 'doigts'], ['Finger', 'doigts'], ['Dedos', 'doigts'],
+    ['Vingers', 'doigts'], ['Fingre', 'doigts'], ['Fingrar', 'doigts'], ['Sormet', 'doigts'],
+    ['Zeigefinger', 'doigts'],
+    // cas d'ordre : le bloc précède manche, finitions, bordure, gousset (mais suit info, diagramme)
+    ['Finitions du pouce', 'pouce'], ['Thumb finishing', 'pouce'],
+    ['Finitions des moufles', 'main'], ['Gousset du pouce', 'pouce'],
+    ['Diagramme Pouce Gauche', 'diagramme'], ['Thumb tip', 'info'],
+    // négatifs
+    ['Main Body', 'corps'], ['Main Color', null], ['4 pouces', null],
+    ['Pouce 4 pouces de large', 'pouce'], ['élégant', null], ['Foxglove', null],
+    ['gäller mitt under ärmen', null],
+    // non-régression : chaussette, manche, membre, jambe
+    ['Talon', 'talon'], ['Pied', 'pied'], ['Pointe', 'pointe'], ['Gousset', 'gousset'],
+    ['Gousset du pied', 'gousset'], ['Manches', 'manche'], ['Sleeves', 'manche'],
+    ['Jambe', 'membre'], ['Tige', 'jambe'], ['Poignet', 'bordure'], ['Finitions', 'finitions'],
+  ]
+  it.each(cases)('« %s » -> %s', (title, kind) => {
+    expect(kindForTitle(title)).toBe(kind)
+  })
+})
+
+describe('kindForTitle : gabarit Schachenmayr/REGIA (cas réel R0398, 2026-12-20)', () => {
+  // « POINTS » nu -> techniques (bloc référence) ; « RÉALISATION » -> corps (sérialisé
+  // {body}). Ancres ^…$ : les titres composés ne doivent PAS être capturés.
+  const cases = [
+    ['POINTS', 'techniques'], ['POINTS :', 'techniques'], ['Points', 'techniques'], ['POINT', 'techniques'],
+    ['RÉALISATION', 'corps'], ['Réalisation :', 'corps'], ['REALISATION', 'corps'],
+    // négatifs (non-régression de l'ancrage)
+    ['Points de suture', null], ['Point de parement', null], ['Réalisation des finitions', 'finitions'],
+  ]
+  it.each(cases)('« %s » -> %s', (title, kind) => {
+    expect(kindForTitle(title)).toBe(kind)
   })
 })

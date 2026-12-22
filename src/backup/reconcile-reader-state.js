@@ -268,6 +268,14 @@ export function reconcileReaderState(oldReader, oldState, newReader, precomputed
   // copyMode : technique du projet (spec 2026-10-05), indépendante des étapes : reportée telle quelle.
   if (safeOldState.copyMode === 'simultaneous') state.copyMode = 'simultaneous'
 
+  // folded[secId] : partie d'une autre taille repliée. Un réglage d'affichage, pas une
+  // progression : suit la section qui existe encore, rien à compter au rapport.
+  for (const secId of Object.keys(objOr(safeOldState.folded))) {
+    if (!newSectionById.has(secId)) continue
+    state.folded ??= {}
+    state.folded[secId] = true
+  }
+
   // Source des rangs à transférer : la map `chartRows` du modèle actuel (multi-grilles
   // depuis le 09/07/2026). La compat avec l'ancien `chartRow` nu (< 09/07) a été retirée
   // le 13/08/2026 (ménage pré-1.0) : « 0 sur 63 » projets réels dans les 30 sauvegardes

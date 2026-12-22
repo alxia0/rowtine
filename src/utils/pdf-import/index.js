@@ -7,7 +7,7 @@ import { buildReaderFromPages } from './assemble'
 import { associateImages, placesZoneImage } from './associate'
 import { coverCropBox } from './cover-crop'
 import { normalizePageSelection, toSubsetPages, toRealPages } from './page-subset'
-import { promoteGridSections } from './promote-grids'
+import { promoteGridSections, splitUnanchoredGrids, appendChartSection } from './promote-grids'
 import { detectRejection } from './reject'
 
 const CHART_HINT_RE = /diagramme|chart|grille|legend|légende/i
@@ -195,10 +195,20 @@ export async function parsePdfLocally(file, { onProgress, pages: wanted } = {}) 
   // (lot #2-B), chacune sa section — donc PAS ancrées comme simples images. Le reste (raster +
   // régions 'reference' : schémas de mesures, légendes) suit l'ancrage habituel (step.imgs/galerie).
   // Grilles vectorielles ET images raster classées grille (E) → diagrammes interactifs.
-  const vecGrids = vecRegions.filter((r) => r && r.kind === 'grid')
-  const nonGridRegions = vecRegions.filter((r) => !(r && r.kind === 'grid'))
-  const imageGrids = imagesWithPos.filter((im) => im && im.kind === 'grid')
-  const imageNonGrids = imagesWithPos.filter((im) => !(im && im.kind === 'grid'))
+  // Une grille qu'aucune section active ne situe (avant le premier titre : photo à carreaux) n'est
+  // pas promue : image ordinaire (cf. splitUnanchoredGrids).
+  const vecSplit = splitUnanchoredGrids(out.reader, vecRegions.filter((r) => r && r.kind === 'grid'), pages, { symbolZoneSections })
+  const imgSplit = splitUnanchoredGrids(out.reader, imagesWithPos.filter((im) => im && im.kind === 'grid'), pages, { symbolZoneSections })
+  const vecGrids = vecSplit.anchored
+  const imageGrids = imgSplit.anchored
+  // Rétrogradées : région vectorielle → 'reference' (image de schéma), raster → image simple.
+  const demotedRegions = vecSplit.unanchored.map((r) => ({ ...r, kind: 'reference' }))
+  const demotedImages = imgSplit.unanchored.map((im) => {
+    const { kind: _kind, ...plain } = im
+    return plain
+  })
+  const nonGridRegions = [...vecRegions.filter((r) => !(r && r.kind === 'grid')), ...demotedRegions]
+  const imageNonGrids = [...imagesWithPos.filter((im) => !(im && im.kind === 'grid')), ...demotedImages]
   const gridRegions = [...vecGrids, ...imageGrids]
   // #5 : images (raster + régions 'reference') ancrées sous leur ligne d'instruction ; le reste → galerie.
   // Couverture rendue : les images de la page 1 y sont déjà visibles, elles restent en galerie.
@@ -219,16 +229,17 @@ export async function parsePdfLocally(file, { onProgress, pages: wanted } = {}) 
   out.pattern.gallery = toRealPages(gallery, pageNumbers)
   out.reader = promoteGridSections(out.reader, gridRegions, pages, { symbolZoneSections })
 
-  // Option B : diagramme page-entière SEULEMENT en repli (aucune région vectorielle ni image-grille détectée).
+  // Option B : diagramme page-entière SEULEMENT en repli (aucune région vectorielle ni image-grille
+  // détectée). Section dédiée « Diagramme » avec son étape {chart} (visible au Lecteur, écrite par
+  // patternToMd) : un `reader.chart` global sans étape n'était ni affiché ni sauvegardé.
   if (vecRegions.length === 0 && imageGrids.length === 0) {
     const chartPage = detectChartPage(pages)
     if (chartPage) {
       const realChartPage = pageNumbers[chartPage - 1] || chartPage
       try {
-        out.reader.chart = { img: await renderPdfPageToDataUrl(file, realChartPage), rows: 0, cols: 0, repeat: '', readDir: '' }
-        const chartText = (pages[chartPage - 1] || []).map((l) => l.text).join(' ')
-        const reps = detectChartReps(chartText)
-        if (reps) out.reader.chart.reps = reps
+        const img = await renderPdfPageToDataUrl(file, realChartPage)
+        const reps = detectChartReps((pages[chartPage - 1] || []).map((l) => l.text).join(' '))
+        out.reader = appendChartSection(out.reader, img, { reps })
       } catch {
         // best-effort : pas de diagramme si le rendu échoue
       }

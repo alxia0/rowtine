@@ -7,6 +7,18 @@
 // même réserve que les traductions d'interface des 29/07 et 31/07.
 export const RELEASE_NOTES_EN = [
   {
+    version: '1.5.3',
+    notes: [
+      'Gloves and mittens are recognised on import: cuff, hand, thumb and fingers start as two copies, and the reader goes through all of hand 1, then all of hand 2. You can also pick these part types yourself in the editor.',
+      'A part meant for sizes other than yours is greyed out, has no checkbox and does not count towards your progress. An arrow on its title lets you fold it.',
+      "A chart's total number of repeats is now kept, and its bar looks like the one for rows.",
+      'PDF import has been improved: some missing charts are found and better placed, and texts are read in the right order.',
+      "On a yarn's page, a heart marks it as a favourite and 5 stars let you rate it. Both show on its card in the stash.",
+      'In the yarn stash, "Sort" offers "Favourites first" and "Highest rated first". "Filter" lets you keep only favourites, or yarns from a given rating up.',
+      'The yarn spreadsheet export has two more columns: "Favourite" and "Rating".',
+    ],
+  },
+  {
     version: '1.5.2',
     notes: [
       'You can pick up to 5 PDF patterns at once. They are analysed one by one, with a file-by-file summary at the end.',

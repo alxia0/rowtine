@@ -86,11 +86,14 @@ describe('parsePdfLocally — option B (régions vs page-entière)', () => {
     expect(asImage).toBe(true)
   })
 
-  it('extractVectorRegions → [] ⇒ repli reader.chart page-entière présent', async () => {
+  it('extractVectorRegions → [] ⇒ repli page-entière : section Diagramme avec étape {chart} (M7)', async () => {
     vi.mocked(extractVectorRegions).mockResolvedValueOnce([])
     const out = await parsePdfLocally(FILE)
-    expect(out.reader.chart).toBeTruthy()
-    expect(out.reader.chart.img).toBe('data:image/jpeg;base64,AAAA')
+    const diag = out.reader.sections.find((s) => s.kind === 'diagramme')
+    expect(diag).toBeTruthy()
+    expect(diag.steps.some((st) => st.chart === true)).toBe(true)
+    expect(diag.chart.img).toBe('data:image/jpeg;base64,AAAA')
+    expect(out.reader.chart).toBeUndefined() // plus de grille globale orpheline, ni affichée ni sauvée
     expect(out.pattern.gallery.some((g) => g.src === 'data:image/jpeg;base64,GRID')).toBe(false)
   })
 })

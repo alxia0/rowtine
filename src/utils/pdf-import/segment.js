@@ -3,7 +3,10 @@
 // da de en es fi fr it nl no pl sv) ; les sections « référence » (matériel, fil,
 // aiguilles, échantillon, abréviations, mesures) sont routées vers reference.js ;
 // les sections « info » alimentent l'introduction (Présentation).
+import { resolveSizeScope } from './size-scope'
+import { NON_WORK_KINDS } from './steps'
 import { isKind } from '../section-kinds'
+import { STRONG_GLOVE_RE, WEAK_HAND_TITLE_RE, THUMB_RE, FINGERS_RE } from '../glove-words'
 import { foldEszett } from './text-norm'
 import { sectionHasActionableProse, hasActionableVerb } from './actionable-prose'
 // Aide-mémoire — réutilise le détecteur d'entrée de glossaire déjà présent dans
@@ -36,6 +39,9 @@ const SEULEMENT = String.raw`(?!.*\b(?:only|seulement|uniquement|nur|solo|s[óo]
 // taille. Vague 2 : exclu AVANT le balayage de KIND_KEYWORDS (null → repli 'pelote', section
 // sauvée mais NON typée). Un arbitrage (03/09) : harmonisé dans la famille `infos` ci-dessous
 // — l'encart reçoit le kind dédié au lieu du null, même ancrage de titre exact.
+
+// Union « mot fort OU titre entier "main" » des gants et moufles, construite une seule fois.
+const MAIN_RE = new RegExp(`${STRONG_GLOVE_RE.source}|${WEAK_HAND_TITLE_RE.source}`, 'iu')
 
 const KIND_KEYWORDS = [
   ['abbr', /abb?r[ée]viations?|abbreviations?|abk[üu]rzungen|forkortelser|f[öo]rkortningar|lyhenteet|abreviaturas|abbreviazioni|afkortingen|skr[óo]ty/i],
@@ -148,7 +154,14 @@ const KIND_KEYWORDS = [
     // attestations « INCREASE FOR NECKLINE: »/« INCREASE FOR ARMHOLE: » ; « INCREASE
     // 1 STITCH TOWARDS LEFT – from RIGHT SIDE: » (corpus réel) ne matche pas.
     + String.raw`|^(?:augmentations?|diminutions?|aumenti|diminuzioni|zunahmen|abnahmen)\b.{0,44}$`
-    + String.raw`|^increas(?:es?)?\s+for\b`,
+    + String.raw`|^increas(?:es?)?\s+for\b`
+    // « POINTS » nu (titre ENTIER) — gabarit Schachenmayr/REGIA (cas réel R0398,
+    // chaussettes à motifs de losanges, 2026-12-20 ; aussi miramare-socks) : c'est le
+    // titre de la rubrique qui explique les points employés, que l'idéal de référence
+    // route vers le bloc Techniques. Ancré ^…$ (two-points final toléré) pour ne jamais
+    // capturer une section de travail dont le titre contient « points » parmi d'autres
+    // mots (« Points de suture », « Points de repère »…).
+    + String.raw`|^\s*points?\s*:?\s*$`,
     'i',
   )],
   // Un arbitrage (vague 7, tranché le 03/09, option 1) : rubriques de SERVICE/CONSEILS
@@ -214,6 +227,15 @@ const KIND_KEYWORDS = [
   // « diagrams » — \b exige une frontière de mot, or entre « m » et « s » les deux sont des
   // caractères de mot ; « mets? » couvre le suédois fléchi (diagrammet/diagrammets).
   ['diagramme', /diagramme?s?|charts?|grilles?|diagramm\b|z[äa]hlmuster|diagram(?:mets?|s)?\b|kaavio|gr[áa]fico|schema\b|esquemas?|telpatroon|wykres/i],
+  // Gants, moufles et mitaines : pouce, doigts, main, dans cet ordre (« Finitions du pouce »
+  // est un pouce, « Gousset du pouce » aussi). Ce bloc précède `manche` : « rękawiczka »
+  // (gant polonais) contient « rękaw » et serait pris pour une manche ; il précède aussi
+  // `finitions`, `bordure` et `gousset`, qui le suivent dans le tableau, donc « Finitions des
+  // moufles » devient `main` ; `diagramme`, `info` et `infos` le précèdent et gardent la
+  // priorité. Aucune entrée `poignet` : c'est une requalification de `bordure` faite ailleurs.
+  ['pouce', THUMB_RE],
+  ['doigts', FINGERS_RE],
+  ['main', MAIN_RE],
   // `[äa]rmar` → `ärmar` (même classe de défaut latent que tete/membre, vague 6) : le « a » nu
   // ne matchait AUCUN mot de manche des 11 langues du corpus (sv = ärmar, da/no = ærme/ærmer,
   // de = Arm/Ärmel) et servait uniquement le verbe espagnol « armar » (assembler) — un titre
@@ -298,7 +320,12 @@ const KIND_KEYWORDS = [
   // « ## CANESÚ », empiècement espagnol), « rumpfteil » (sunflower, aux côtés de
   // rückenteil/vorderteil déjà couverts), « devants? » élargi au pluriel (very-granny,
   // « ## DEVANTS » resté sans kind alors que le singulier existait).
-  ['corps', /\bcorps\b|\bbody\b|\bdos\b|\bderri[èe]re\b|\bback\b|\bdevants?\b|\bfront\b|empi[èe]cement|canes[úu]|\byoke\b|\bpasse\b|r[üu]cken(?:teil)?|rumpfteil|vorderteil|\bryg\b|forstykke|bagstykke|espalda|delantero|trasero|dietro|davanti|\bmaglione\b|\brug\b|voorpand|achterpand|\brugpand\b|\barmsgat\b|ty[łl](?![\wÀ-ž])|prz[óo]d|takakappale|etukappale|bakstycke|framstycke|b[æä]restycke|b[æä]restykke|\boket\b|jupes?|skirts?|shawls?|\brock\b|nederdel(?:en)?|kjol(?:en|e)?|kjole|robes?|dress(?:es)?|falda|gonna|jurk|\brok\b|sp[óo]dnic\w*|hame(?:et)?|kl[äa]nning|vestido|sukienk\w*|\bcuerpos?\b/i],
+  // « RÉALISATION » (titre ENTIER, alternative ^…$ ajoutée en fin de regex) — gabarit
+  // Schachenmayr/REGIA (cas réel R0398, 2026-12-20 ; aussi miramare-socks dont l'idéal
+  // de référence tague {body}) : titre de la section de travail principale. Ancré pour ne
+  // jamais capturer un titre composé (« Réalisation des finitions » garde sa famille).
+  // Sérialisé en {body} (KIND_TO_EN, pattern-md/dialect.js).
+  ['corps', /\bcorps\b|\bbody\b|\bdos\b|\bderri[èe]re\b|\bback\b|\bdevants?\b|\bfront\b|empi[èe]cement|canes[úu]|\byoke\b|\bpasse\b|r[üu]cken(?:teil)?|rumpfteil|vorderteil|\bryg\b|forstykke|bagstykke|espalda|delantero|trasero|dietro|davanti|\bmaglione\b|\brug\b|voorpand|achterpand|\brugpand\b|\barmsgat\b|ty[łl](?![\wÀ-ž])|prz[óo]d|takakappale|etukappale|bakstycke|framstycke|b[æä]restycke|b[æä]restykke|\boket\b|jupes?|skirts?|shawls?|\brock\b|nederdel(?:en)?|kjol(?:en|e)?|kjole|robes?|dress(?:es)?|falda|gonna|jurk|\brok\b|sp[óo]dnic\w*|hame(?:et)?|kl[äa]nning|vestido|sukienk\w*|\bcuerpos?\b|^\s*r[ée]alisation\s*:?\s*$/i],
   // Ancrages \b ajoutés partout (défaut latent campagne vague 6, « zéro occurrence dans le
   // corpus ») : l'alternative « cabeza » sans frontière de TÊTE matchait l'intérieur
   // d'« enCABEZAdo » (ES « encabezado » = en-tête) — un tel titre basculait en `tete` et
@@ -502,6 +529,55 @@ const CRAFT_BANNER_RE = new RegExp(
   ')$',
   'i',
 )
+
+// Jauge de DIFFICULTÉ de page de garde : « Expérimenté 4 », « Débutant 1 »,
+// « Experienced 4 », « Beginner 1 », « Erfahren 4 », « Anfänger 1 »,
+// « Experimentado 4 », « Principiante 1 », « Niveau 3 », « Level 4 »…
+// Un mot de difficulté suivi d'UN chiffre 1-5, RIEN d'autre sur la ligne.
+// Cas réel Schachenmayr R0398 (chaussettes à motifs de losanges) : « Expérimenté 4 »
+// dans la colonne de droite de la couverture, en gras, promu en section de travail
+// qui avalait les instructions suivantes. Le motif est VOLONTAIREMENT strict (ancré
+// ^…$, mot de la liste + chiffre unique) pour ne jamais capturer un vrai titre :
+// aucune section de travail ne s'intitule « <mot de difficulté> <chiffre> ».
+// Appliqué SANS condition de page (comme CROSS_SELL_RE) : la couverture d'un patron
+// peut être en page index 1 (page 0 = pub/catalogue de l'éditeur), et une jauge de
+// difficulté n'apparaît jamais dans le corps d'un patron.
+const DIFFICULTY_RATING_RE = new RegExp(
+  '^(?:' +
+  'exp[ée]riment[ée]s?|d[ée]butants?|interm[ée]diaires?|avanc[ée]s?|faciles?|niveaux?' + // fr
+  '|experienced|beginners?|intermediates?|advanced|easy|moderate|levels?' +              // en
+  '|erfahren|anf[äa]nger|fortgeschritten|schwer|leicht|schwierigkeit' +                  // de
+  '|experimentados?|principiantes?|intermedios?|avanzados?|f[áa]ciles?|nivel' +          // es
+  ')\\s+[1-5]$',
+  'i',
+)
+
+// Code de VERSION d'édition Schachenmayr/MEZ (« V.1/RB/SK », « V.1/NS/KM ») : bruit de
+// couverture, jamais un titre de section. Cas réel R0398 (socks-with-diamond-pattern-fr) :
+// « V.1/RB/SK » en tête de colonne droite p.2, promu en section vide par le seul signal
+// majuscules d'isTitleLine. Motif ancré strict (V + chiffre + au moins un token en
+// capitales séparé par / ou .) : aucune rubrique réelle ne porte cette forme. Mesuré sur
+// les références du corpus : les seules occurrences de ce forme y sont elles-mêmes des
+// titres parasites du même gabarit (bag-nl-60f27141 « ## V.1/NS/KM »).
+const VERSION_CODE_RE = /^V\.?\d+(?:[./][A-Z0-9]+)+$/i
+
+// Code RÉFÉRENCE du patron seul (« R0398 », « M1255 ») : sur les couvertures
+// Schachenmayr/REGIA, promu en titre de section par le seul signal majuscules d'isTitleLine
+// (« R0398 » est « déjà en majuscules » — chiffres et lettres ne changent pas de casse).
+// Ce n'est jamais une rubrique : le code vit dans la fiche du patron, pas dans son corps.
+// Sauté en zone de couverture (pages 0/1) uniquement. Mesuré sur les références du corpus :
+// les anciennes (prompt v5) conservent ces « ## R0396 » parasites, les idéaux prompt v8
+// (R0398 régénéré le 2026-12-20) les ont retirés — c'est la cible.
+const REF_CODE_RE = /^[A-Z]{1,4}\d{3,}$/
+
+// Badge MÉTIER seul (« Tricote », « Crochet », « Knit »…) : sur les couvertures
+// Hobbii/Schachenmayr il vit en GRAPPE avec le code de version et la jauge de difficulté
+// (cas réel R0398 p.2 : « V.1/RB/SK » / « Tricote » / « Expérimenté 4 » — le badge ouvrait
+// une section qui avalait les 30 lignes de corps suivantes, talon et pointe compris).
+// Sauté SEULEMENT en grappe (ligne voisine = code de version ou jauge) : un mot-métier
+// seul au milieu d'un patron reste un titre (« ## Crochet » portant une taille de crochet,
+// référence fur-lux-bags-fr-7b457851 — contre-exemple mesuré, d'où la condition de grappe).
+const CRAFT_WORD_RE = /^(?:tricote?|crochet|tricot|knit(?:ting|ted)?|strick(?:en)?|h[äa]kel(?:n)?|haak(?:en)?|brei(?:en)?|tejer|tejido|ganchillo|virk(?:kaus|en)?|strikke?|heklev?)$/i
 
 // Bandeau BOUTIQUE « ACHETEZ VOTRE FIL ICI » / « BUY THE YARN HERE » / « KOOP HET
 // GAREN HIER » / « KØB GARNET HER »… : verbe d'achat impératif en tête + mot fil.
@@ -1295,7 +1371,7 @@ const LEADING_MARKER_RE = /^(?:[-*•]\s*|\d{1,2}[.)]\s*)/
 // Options : `isGerman`, `onMerge` ; `sizeLabels` (libellés de taille du patron, cf.
 // detectSizeLabels) permet à isPartialSizeTitle de garder en travail les titres « Size(s) »
 // qui ne citent qu'une partie des tailles. Absente : comportement d'avant.
-export function segmentSections(pages, { isGerman = false, onMerge = null, sizeLabels = [] } = {}) {
+export function segmentSections(pages, { isGerman = false, onMerge = null, sizeLabels = [], docTitle = '' } = {}) {
   const all = (pages || []).flat()
   const bodySize = modalBodySize(all)
   const modalGap = modalLineGap(pages)
@@ -1385,7 +1461,22 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
       cur?.ref !== 'echantillon' && !measureLabelFollowedByBareValue && !line.pairedRow &&
       !afterSizesHeader &&
       isSpacedTitle(line, gaps.get(line), modalGap, nextLine, gaps.get(nextLine), isGerman)
-    const titled = strongTitle || spacedTitle
+    // En-tête de section DIAGRAMME en tête de page (cas réel R0398 p.3 : « Diagramme 1
+    // Diagramme 2 Légende » — ni gras, ni majuscules, taille 10,2 contre un corps à 10) :
+    // sans signal fort, elle n'était promue que par le blanc accidentel que laissait la
+    // ligne d'en-tête courant au-dessus d'elle, blanc qui disparaît dès que boilerplate
+    // retire cette ligne de bruit (pied courant « • R0398 • V.1 »), et le titre retombait
+    // alors en note dans la section précédente avec tout le contenu du diagramme. Signal
+    // ADDITIF borné : tête de page (gap == null), forme stricte d'en-tête (commence par un
+    // mot diagramme/chart/grille, ≤ 42 car., aucune ponctuation finale — une consigne
+    // « Diagramme 1 se tricote ainsi. » est exclue par son point) et ligne suivante de
+    // contenu de diagramme (numéros d'axe « 19 18 » ou légende « = »).
+    const chartHeadTopOfPage =
+      !strongTitle && gaps.get(line) == null &&
+      /^(?:diagrammes?|charts?|grilles?)\b/i.test(line.text.trim()) &&
+      line.text.trim().length <= 42 && !/[.!?:;]\s*$/.test(line.text.trim()) &&
+      !!nextLine && (/^\d{1,3}\s+\d{1,3}\b/.test(nextLine.text.trim()) || /=/.test(nextLine.text))
+    const titled = strongTitle || spacedTitle || chartHeadTopOfPage
     // Label de diagramme FAIBLE (« Dos-Devant ») : détecté seulement par espacement (ni gras,
     // ni majuscules, ni grande police), plus petit que le corps, sans « : » final, et suivi
     // IMMÉDIATEMENT d'une légende de symbole « = <texte> ». Ce n'est pas une section de
@@ -1510,6 +1601,33 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
       if ((page0 && capsOrBold && t0.length <= 32 && CRAFT_BANNER_RE.test(t0)) || CROSS_SELL_RE.test(t0)) {
         key = 'noise'
       }
+      // Jauge de Difficulté de page de garde (« Expérimenté 4 », « Débutant 1 »…) : du
+      // bruit éditorial, JAMAIS un titre de section. La classifier 'noise' ci-dessus
+      // (correctif initial 5984170b) laissait ouvrir une section noise qui AVALAIT les
+      // instructions suivantes avant d'être jetée en bloc — cas réel Schachenmayr R0398
+      // (socks-with-diamond-pattern-r0398-fr) : 30 lignes de corps de patron (montage,
+      // tige en losanges, talon boomerang, pointe) perdues avec elle, verdict « sans
+      // intérêt » dans le mode zones du site. La ligne est sautée ICI, avant toute
+      // création de section : elle n'entre dans aucune section. Motif strict ancré
+      // ^…$ (mot de difficulté + chiffre 1-5, rien d'autre sur la ligne) : aucun vrai
+      // titre ne matche. Absente de l'idéal R0398, la jauge ne doit apparaître nulle part.
+      if (DIFFICULTY_RATING_RE.test(t0)) continue
+      // Code de version d'édition (« V.1/RB/SK ») et badge métier EN GRAPPE (« Tricote »
+      // voisin d'un code de version ou d'une jauge) : même traitement que la jauge —
+      // sautés avant toute création de section. Sans cela, sur R0398 p.2, « V.1/RB/SK "
+      // ouvrait une section vide puis « Tricote » une section qui avalait les 30 lignes
+      // de corps suivantes (la continuation de RÉALISATION en colonne droite). Le badge
+      // métier HORS grappe reste un titre (contre-exemple fur-lux, cf. CRAFT_WORD_RE).
+      if (VERSION_CODE_RE.test(t0)) continue
+      // Code référence du patron seul (« R0398 ») en zone de couverture : même traitement
+      // que le code de version — sauté avant toute création de section (cf. REF_CODE_RE).
+      if ((pageOf.get(line) ?? 0) <= 1 && REF_CODE_RE.test(t0)) continue
+      const prevT0 = idx > 0 ? all[idx - 1].text.trim() : ''
+      const nextT0 = all[idx + 1] ? all[idx + 1].text.trim() : ''
+      const inBadgeCluster =
+        VERSION_CODE_RE.test(prevT0) || VERSION_CODE_RE.test(nextT0) ||
+        DIFFICULTY_RATING_RE.test(prevT0) || DIFFICULTY_RATING_RE.test(nextT0)
+      if (inBadgeCluster && t0.length <= 32 && CRAFT_WORD_RE.test(t0)) continue
       // Aide-mémoire (cas réels Juice_Sweater_by_Kutovakika) — un titre qui matche
       // un mot-clé de rubrique référence n'en est pas forcément une : une entrée de
       // glossaire (« DPN = double pointed needle », le mot « needle » déclenche à tort la
@@ -1855,6 +1973,22 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
   // abbr (les abréviations ne portent pas d'étiquette de boîte) pour ne pas
   // absorber une vraie section de travail titrée qui les suivrait.
   const BOX_REF = new Set(['fil', 'materiel', 'aiguilles', 'echantillon', 'mesures'])
+  // Fragment du titre du document (option docTitle, passée par assemble.js qui le calcule
+  // par detectTitle sur les pages brutes) : une mini-section dont le titre est un MORCEAU
+  // du titre du document n'est pas une étiquette de boîte. Cas réel R0398 p.1 : « Chaussettes à »
+  // (fragment de « Chaussettes à motifs de losanges », 45 pt) était rétrogradé dans la section
+  // « PREMIUM » qui précédait — son titre devenant une ligne de contenu (« > Chaussettes à »
+  // dans le MD converti). Épargnée ici, elle forme sa section, que la dédup d'assemble.js
+  // (fragments du titre de couverture) passe ensuite en bruit. Bornes : fragment d'AU MOINS
+  // 2 mots (un titre d'un seul mot peut être une vraie rubrique), comparaison mot-entier,
+  // ≥ 4 caractères — même discriminant que lineIsTitleLead d'assemble.js.
+  const docTitleNorm = String(docTitle || '').trim().toLowerCase()
+  const isDocTitleFragment = (t) => {
+    const n = String(t || '').trim().toLowerCase()
+    // Le titre ENTIER n'est pas un fragment : sa dédup relève d'assemble.js (titleNorm === docTitleNorm),
+    // l'épargner ici le ferait vivre comme section et laisserait ses lignes dans la Présentation.
+    return n.length >= 4 && n !== docTitleNorm && /\s/.test(n) && (' ' + docTitleNorm + ' ').includes(' ' + n + ' ')
+  }
   const out = []
   for (const sec of sections) {
     const prev = out[out.length - 1]
@@ -1913,7 +2047,7 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
     // (Vers un bandeau bruit de couverture, la rétrogradation reste voulue : elle écarte le
     // titre/sous-titre de couverture, mesuré sur le corpus.)
     const demote =
-      prev && isMiniLabel && !isDuplicateWorkPreview &&
+      prev && isMiniLabel && !isDuplicateWorkPreview && !isDocTitleFragment(sec.title) &&
       ((sec.page === 0 && prev.ref !== 'abbr') || BOX_REF.has(prev.ref))
     if (demote) {
       // Garde : ne pas re-pousser le titre s'il est déjà la 1ʳᵉ ligne de la section.
@@ -2198,10 +2332,14 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
   // d'empiècement classées {other} au lieu de {body}. SIZE_VARIANT_TITLE_RE est désormais
   // déclaré au niveau du module (cf. juste avant isSpacedTitle) : partagé avec ce dernier,
   // pas dupliqué ici.
+  // Un titre dont la portée par taille est lue (« Sizes S and XL ») en est une aussi, mais lui
+  // n'hérite pas d'un type sans cases (diagramme, infos) : ses rangs deviendraient des notes.
   for (let i = 1; i < out.length; i++) {
     const sec = out[i]
-    if (!SIZE_VARIANT_TITLE_RE.test(sec.title.trim())) continue
+    const variant = SIZE_VARIANT_TITLE_RE.test(sec.title.trim())
+    if (!variant && resolveSizeScope(sec.title, sizeLabels).status !== 'scoped') continue
     const prev = out[i - 1]
+    if (!variant && NON_WORK_KINDS.has(prev?.kind)) continue
     // Ne jamais hériter d'un type NON-TRAVAIL : les rangs de la variante doivent rester
     // cochables (cf. NON_WORK_KINDS dans steps.js).
     if (!prev || prev.kind === 'pelote' || prev.ref) continue

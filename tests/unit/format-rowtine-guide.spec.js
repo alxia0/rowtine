@@ -97,3 +97,13 @@ describe('guide du format .rowtine : page anglaise', () => {
     expect(page).not.toMatch(/tricoche/i)
   })
 })
+
+describe('guide du format .rowtine : partie réservée à certaines tailles', () => {
+  it.each([['fr', fr], ['en', en]])("page %s : l'extrait se lit sans avertissement et pose la portée", (_l, page) => {
+    const md = EN_TETE_MINIMAL.replace('title: Essai\n', 'title: Essai\nsizes: S · M · L · XL\n') + extract(page(), 'extrait-portee')
+    const { pattern, warnings } = lire(md)
+    expect(warnings).toEqual([])
+    expect(pattern.reader.sections[0].sizes).toEqual(['L', 'XL'])
+    expect(pattern.reader.sections[0].steps).toHaveLength(1)
+  })
+})

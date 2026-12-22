@@ -121,6 +121,35 @@ describe('SettingsView', () => {
     expect(csv.downloadCsv.mock.calls[0][0]).toMatch(/^rowtine-outils-\d{4}-\d{2}-\d{2}\.csv$/)
   })
 
+  it.each([
+    ['réussi', () => csv.downloadCsv.mockResolvedValueOnce(true), 'settings.exportDone'],
+    ['annulé', () => csv.downloadCsv.mockResolvedValueOnce(false), ''],
+    ['en échec', () => csv.downloadCsv.mockRejectedValueOnce(new Error('x')), 'settings.exportFailed'],
+  ])('export %s : le message dit ce qui s’est passé', async (_, arrange, key) => {
+    arrange()
+    const w = mountView()
+    await flushPromises()
+    const show = vi.spyOn(useSnackbarStore(), 'show')
+    await w.get('[data-test="export-tools"]').trigger('click')
+    await flushPromises()
+    expect(show.mock.calls.map((c) => c[0])).toEqual(key ? [i18n.global.t(key)] : [])
+  })
+
+  it('un second appui pendant le partage ne relance pas l’export', async () => {
+    csv.downloadCsv.mockClear()
+    let finish
+    csv.downloadCsv.mockReturnValueOnce(new Promise((r) => { finish = r }))
+    const w = mountView()
+    await flushPromises()
+    await w.get('[data-test="export-tools"]').trigger('click')
+    await flushPromises()
+    await w.get('[data-test="export-tools"]').trigger('click')
+    await flushPromises()
+    expect(csv.downloadCsv).toHaveBeenCalledTimes(1)
+    finish(false)
+    await flushPromises()
+  })
+
   it('vider la corbeille demande confirmation : Annuler garde tout, Vider efface', async () => {
     await db.trash.add({ type: 'yarn', label: 'Laine test', deletedAt: new Date().toISOString(), payload: {} })
     const w = mountView()

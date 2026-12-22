@@ -200,6 +200,10 @@ const { t } = useI18n()
       <h3>{{ t('correction.help.markupTitle', { editCode: t('correction.toolbar.editCode') }) }}</h3>
       <ul class="help__markup">
         <li>
+          <code class="help__code">&gt; {tailles M, L}</code>
+          — {{ t('correction.help.markupSizes') }}
+        </li>
+        <li>
           <code class="help__code">## Fil {yarn}</code>
           — {{ t('correction.help.markupTag') }}
         </li>

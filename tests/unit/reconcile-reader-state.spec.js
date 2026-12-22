@@ -647,3 +647,17 @@ describe('reconcileReaderState — last (dernier geste)', () => {
     })
   })
 })
+
+describe('reconcileReaderState — parties repliées', () => {
+  const r = (ids) => ({ sizeLabels: [], sections: ids.map((id) => ({ id, steps: [{ t: 'Rang' }] })) })
+
+  it('suit la section qui existe encore, abandonne les autres', () => {
+    const { state } = reconcileReaderState(r(['a', 'b']), { folded: { a: true, b: true } }, r(['a']))
+    expect(state.folded).toEqual({ a: true })
+  })
+
+  it('rien de replié : pas de champ', () => {
+    const { state } = reconcileReaderState(r(['a']), { folded: { b: true } }, r(['a']))
+    expect('folded' in state).toBe(false)
+  })
+})

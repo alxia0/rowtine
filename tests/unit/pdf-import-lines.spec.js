@@ -2179,3 +2179,57 @@ describe('itemsToLines — drapeau oblique (badge de couverture pivoté)', () =>
     expect(lines.map((l) => l.text).join(' ')).toContain('1')
   })
 })
+
+// Zig-Zag Scarf (21/12) : grille de légendes numérotées (1 | 2, 3 | 4) lue rangée par rangée.
+describe('itemsToLines — grille de légendes numérotées en deux colonnes', () => {
+  const it_ = (x, y, str) => ({ str, transform: [11, 0, 0, 11, x, y], width: str.length * 5, height: 11, fontName: 'f' })
+  const pair = (y, n, a, b) => [it_(37, y, `${n}. `), it_(55, y, a), it_(300, y, `${n + 1}. `), it_(318, y, b)]
+  const texts = (items) => itemsToLines(items, {}, { pageWidth: 595 }).map((l) => l.text)
+
+  it('page à une colonne : la paire de légendes d’une même rangée est rendue à part, avec sa suite', () => {
+    const items = [
+      it_(37, 700, 'Repeat row 2 until you run out of yarn or until you have the desired length.'),
+      ...pair(581, 9, 'Work one dc. In the last', 'Repeat this row.'),
+      it_(55, 565, 'stitch work 2 dc.'),
+      it_(37, 501, 'Happy Crocheting !'),
+    ]
+    expect(texts(items)).toEqual([
+      'Repeat row 2 until you run out of yarn or until you have the desired length.',
+      '9. Work one dc. In the last', 'stitch work 2 dc.', '10. Repeat this row.', 'Happy Crocheting !',
+    ])
+  })
+
+  it('page à deux colonnes : la numérotation qui repart à 1 reste lue rangée par rangée', () => {
+    const items = [
+      ...pair(581, 9, 'Repeat from the start.', 'Work one dc.'),
+      it_(37, 381, '11. '), it_(55, 381, 'Last stitch.'),
+      it_(37, 351, 'Row 2'),
+      ...pair(167, 1, 'Turn by chaining 3.', 'Work the next stitches.'),
+      it_(55, 151, 'stitch.'),
+    ]
+    expect(texts(items)).toEqual([
+      '9. Repeat from the start.', '10. Work one dc.', '11. Last stitch.', 'Row 2',
+      '1. Turn by chaining 3.', 'stitch.', '2. Work the next stitches.',
+    ])
+  })
+
+  it('deux colonnes : un titre entre deux rangées reste après la légende de droite', () => {
+    const items = [
+      it_(37, 700, 'Row 1'),
+      ...pair(660, 1, 'Chain three stitches here.', 'Double crochet in circle.'),
+      it_(37, 620, 'Row 2'),
+      ...pair(580, 1, 'Chain three and turn the work.', 'Double crochet all round.'),
+    ]
+    expect(texts(items)).toEqual([
+      'Row 1', '1. Chain three stitches here.', '2. Double crochet in circle.',
+      'Row 2', '1. Chain three and turn the work.', '2. Double crochet all round.',
+    ])
+  })
+
+  it('garde-fou : deux listes côte à côte dont les numéros ne se suivent pas gardent la lecture par colonnes', () => {
+    const items = []
+    for (let i = 0; i < 6; i++) items.push(it_(37, 700 - i * 15, `${i + 1}. left side text`), it_(320, 700 - i * 15, `${i + 7}. right side text`))
+    const out = texts(items)
+    expect(out.indexOf('2. left side text')).toBeLessThan(out.indexOf('7. right side text'))
+  })
+})

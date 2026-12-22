@@ -288,6 +288,7 @@ vor, ebenso jede importierte und geprüfte Anleitung), bekommst du:
   Anleitung passen sich automatisch deiner Größe an** (Maschen,
   Reihen, Längen): Jede Zeile zeigt dir die Werte deiner Größe, ohne dass du
   eine Notation wie „104 (108) 112…“ entziffern musst.
+- **Abschnitte nur für bestimmte Größen**: Gilt ein Abschnitt nur für einige Größen, steht bei seinem Titel „Größen M, XL“. Gehört deine Größe nicht dazu, ist der Abschnitt ausgegraut, hat keine Kästchen und zählt nicht zu deinem Fortschritt. Er bleibt vollständig lesbar; der kleine Pfeil bei seinem Titel klappt ihn ein oder aus, und {app} merkt sich deine Wahl zusammen mit deinem Fortschritt. Ein Größenwechsel löscht kein Häkchen. Beim PDF-Import schränkt {app} einen Abschnitt nur ein, wenn der Titel es eindeutig sagt; im Zweifel bleibt alles sichtbar, und ein Hinweis sagt dir das. Im Editor ist es die Zeile `> {tailles M, XL}` direkt unter dem Titel.
 - **Die Schritt-für-Schritt-Begleitung**: Jeden Schritt kannst du
   abhaken, indem du sein Kästchen oder eine beliebige Stelle im linken
   Drittel seiner Karte antippst, mit einem Fortschrittsbalken fürs Ganze und einem
@@ -306,8 +307,16 @@ vor, ebenso jede importierte und geprüfte Anleitung), bekommst du:
   wechselt, nachdem er begonnen hat, muss bestätigen, und die Socken beginnen wieder bei null, Reihen und Diagramme eingeschlossen;
   der Rest der Anleitung bleibt unverändert. Die
   Benachrichtigung der aktuellen Reihe folgt dem aktiven Exemplar (oder dem, das zurückliegt) und nennt es.
-  Ein Abschnitt zum Wiederholen, der weder Ärmel noch Sockenteil noch Ohr ist? Gib ihm den Typ
+  Ein Abschnitt zum Wiederholen, der weder Ärmel noch Sockenteil noch Ohr noch Hand ist? Gib ihm den Typ
   „Generisch, wiederholbar“ und stelle dann die Anzahl der Exemplare ein.
+  **Handschuhe und Fäustlinge:** Beim Import eines PDFs erkennt {app} sie, wenn eine Überschrift der
+  Anleitung einen Handschuh oder Fäustling nennt, oder sowohl die Hand als auch
+  den Daumen. Bündchen, Hand, Daumen und Finger beginnen dann mit zwei Exemplaren, die nacheinander
+  gearbeitet werden: erst die ganze Hand 1, dann die ganze Hand 2, mit der Schaltfläche „Nächste Hand“.
+  Ein Teil, der eine Seite nennt („Linker Fäustling“), bleibt bei einem Exemplar; sind links und rechts
+  beide ausgeschrieben, werden nur die Teile vor dem ersten davon verdoppelt. Beide Hände gleichzeitig
+  gibt es nicht. Hat der Import sich geirrt oder nichts verdoppelt, stelle die Anzahl der Exemplare im
+  Editor der Anleitung ein.
 - **Das interaktive Diagramm**: das Diagramm der Anleitung (unverändert aus
   dem Original-PDF übernommen) mit einer **Markierung, die deiner aktuellen
   Reihe folgt**, bereits abgearbeiteten, ausgegrauten Reihen und einem
@@ -893,6 +902,7 @@ Bestätigung: Auch hier geht dir nichts aus Versehen verloren.
 
 *Die Karte eines Garns: seine Zusammensetzung, der Hinweis „Pflanzliche Faser“ und seine beiden Kennzeichnungen „Vegan“ und „Biologische Fasern (GOTS)“.*
 
+- **Favorit und Bewertung**: Auf der Karte eines Garns markiert ein Herz es als Favorit, und mit 5 Sternen kannst du es bewerten. Beides erscheint auch auf seiner Karte im Vorrat.
 - **Die Zusammenfassung** oben im Bildschirm: Anzahl der Knäuel,
   Gesamtlänge und -gewicht (die sich von selbst in km und kg umschalten,
   sobald die Summen groß werden), sowie der Gesamtwert deines Vorrats.
@@ -901,14 +911,12 @@ Bestätigung: Auch hier geht dir nichts aus Versehen verloren.
   Die Lauflänge eines einzelnen Knäuels steht auf der Vollbildkarte des Garns.
 - **Suchen, filtern, sortieren**: ein Suchfeld und die Schaltflächen
   **Filtern** und **Sortieren** oben im Vorrat. Filtern öffnet ein Fenster
-  mit zwei Ebenen: die Liste der sieben Kriterien (**Marke**, **Label**,
-  **Stärke**, **Gewicht pro Knäuel**, **Farbe**, **Material**, **Status**:
-  frei, reserviert oder verwendet) und dann, für
+  mit zwei Ebenen: die Liste der neun Kriterien (**Marke**, **Label**,
+  **Stärke**, **Gewicht pro Knäuel**, **Farbe**, **Material**, **Status**: frei, reserviert oder verwendet, dann **Favoriten**: alle Wollen oder nur Favoriten, und **Bewertung**: ab einer Anzahl Sterne) und dann, für
   das angetippte Kriterium, seine Werte. Eine Wahl je Kriterium, aber die
   Kriterien lassen sich kombinieren; eine Markierung an der Schaltfläche
   Filtern zählt die aktiven Filter, und **Zurücksetzen** löscht sie mit
-  einer Geste. Sortieren bietet **Marke** (der Standard), **Stärke** oder
-  **Kaufdatum**. Nichts davon wird gemerkt: Jede Rückkehr zum Vorrat beginnt
+  einer Geste. Sortieren bietet **Marke** (der Standard), **Stärke**, **Kaufdatum**, **Favoriten zuerst** oder **Beste Bewertung zuerst**. Nichts davon wird gemerkt: Jede Rückkehr zum Vorrat beginnt
   ohne Filter, sortiert nach Marke.
 - **Bearbeiten, duplizieren oder löschen** eines Garns über das Menü
   **Aktionen** (senkrechtes Dreipunkt-Symbol) oben auf seiner Karte.
@@ -1206,7 +1214,7 @@ Aktion.
     Maschenprobe (10 × 10 cm oder 4 × 4 Zoll). Wechselst du das System,
     ändert das keine gespeicherten Zahlen, es zeigt sie dir nur in der
     anderen Einheit erneut an.
-  - **Währung** aus fünf Möglichkeiten (€, $, £, CHF, CA$). Sie gilt für
+  - **Währung** aus sechs Möglichkeiten (€, $, £, CHF, CA$ und dem australischen Dollar). Sie gilt für
     Preise, die du **ab dann** eingibst: Jeder Preis behält die Währung,
     in der du ihn notiert hast, und **nichts wird umgerechnet**; die App
     erinnert dich vor der Bestätigung daran.
@@ -1218,7 +1226,7 @@ Aktion.
     (CSV), um sie andernorts anzusehen oder zu sichern. Die Spalten
     folgen deinen aktuellen Einstellungen: Längen und Gewichte im
     gewählten Einheitensystem, Preise gefolgt von ihrer Währung in einer eigenen
-    Spalte (jeder Preis behält seine eigene).
+    Spalte (jeder Preis behält seine eigene). Der Garn-Export hat zwei weitere Spalten, **Favorit** und **Bewertung**. Auf Android wird die Datei nicht von selbst gespeichert: {app} öffnet das Teilen-Menü deines Telefons, von dem aus du sie per E-Mail schickst, in einem Ordner ablegst oder in einer Tabellen-App öffnest.
   - Ein universeller **Papierkorb**: Jedes gelöschte Projekt, Garn, Werkzeug oder
     jede gelöschte Anleitung landet dort und lässt sich jederzeit
     wiederherstellen (bis du ihn absichtlich leerst).

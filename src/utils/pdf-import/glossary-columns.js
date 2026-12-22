@@ -56,6 +56,31 @@ const SENTENCE_END = /[.!?…)]$/
 // (`|  | R1: Row/Round 1 - … |`, `| • | ch: chain |`).
 const DECORATIVE_RE = /^[\s●•◦▪‣⁃∙\u{E000}-\u{F8FF}]*$/u
 
+// Gardes anti-fabrication (2026-12-20, cas réel Schachenmayr/REGIA R0398 — chaussettes à
+// motifs de losanges, corpus hobbii fr) : sur une page qui mêle axes de diagramme,
+// légende et VRAI tableau de données, des colonnes d'abscisses régulières votent comme
+// un glossaire clé/déf et fabriquent des entrées fausses — clé « 19 » = déf « 18 = 1 m.
+// en col. 07516… » (axes des deux diagrammes) et clé « Mailles pour le talon » = déf
+// « 28 28 30 30 32 32 34 » (tableau de pointures : colonne de libellés + colonne de
+// valeurs). Deux gardes de CONTENU sur le candidat émis, qui ne peuvent que RETIRER des
+// entrées (jamais en accepter de nouvelles — la pire régression possible reste un retour
+// à null, cf. la décision produit en tête de module) :
+const NUMERIC_KEY_RE = /^[\d\s.,\/]+$/ // clé purement numérique = numéro d'axe de grille
+const GRID_TOKEN_RE = /^[\d.,\/+x×-]+$/i // jeton de grille : nombre, ratio « 56/14 », multiplicateur « 3x */
+// Exporté pour être réutilisé TEL QUEL par reference.js (voie « ligne de tableau de
+// données égarée en section abbr ») — jamais de copie qui pourrait diverger.
+export function isGridToken(text) {
+  return GRID_TOKEN_RE.test(String(text))
+}
+// Une déf dont TOUS les jetons sont des jetons de grille est une colonne de valeurs d'un
+// tableau de données, pas une définition. Une vraie déf porte des lettres (« Maille(s) »),
+// y compris quand elle commence par un chiffre (« 2 demi-br aug » reste une clé valide :
+// NUMERIC_KEY_RE exige que la clé soit ENTIÈREMENT numérique).
+function isGridValueSuite(def) {
+  const tokens = def.split(/\s+/).filter(Boolean)
+  return tokens.length > 0 && tokens.every((t) => isGridToken(t))
+}
+
 function normalize(text) {
   return text.replace(/\s{2,}/g, ' ').trim()
 }
@@ -260,6 +285,13 @@ export function readColumnGlossary(lines) {
         const keyText = normalize(parts.slice(firstIdx, splitIdx).map((p) => p.text).join(''))
         const defText = normalize(parts.slice(splitIdx).map((p) => p.text).join(''))
         if (keyText.length > 0) {
+          // Gardes anti-fabrication (cf. commentaire de NUMERIC_KEY_RE) : un candidat
+          // fabriqué part en NOTE — le contenu n'est jamais perdu, il change juste de
+          // voie — au lieu de polluer le glossaire.
+          if (NUMERIC_KEY_RE.test(keyText) || isGridValueSuite(defText)) {
+            emitNote(line.text)
+            continue
+          }
           emitEntry({ key: keyText, def: defText })
           continue
         }

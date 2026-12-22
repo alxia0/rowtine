@@ -16,7 +16,60 @@ import { W, WARNING_CODES } from './warning-codes'
 import { TITLE_KIND_RE, H2_RE } from './md-line-type'
 
 const IMG_RE = /^!\[([^\]]*)\]\(([^)]+)\)\s*$/
-const CHART_ATTR_RE = /^(\d+)\s*m\s*×\s*(\d+)\s*rangs?(?:\s*·\s*forme\s+(radial-carré|radial-rond|radial-hexagone|tracé))?(?:\s*·\s*lecture\s+(.+?))?(?:\s*·\s*répéter\s+(\d+)\s*fois)?(?:\s*·\s*tailles\s+(.+?))?\s*$/
+// Ligne d'attributs d'un diagramme : « 18 m × 52 rangs » puis, séparés par « · », des
+// éléments facultatifs « forme … », « lecture … », « répéter N fois », « tailles … ».
+// L'écriture (serialize.js) garde cet ordre ; la LECTURE accepte n'importe quel ordre (18/12 :
+// « · répéter 3 fois » ajouté au bout d'une ligne finissant par « · tailles … » était avalé
+// par les tailles, et le total perdu). Un morceau qui ne commence par aucun mot-clé prolonge
+// l'élément précédent, séparateur d'origine compris (un sens de lecture libre peut contenir
+// « · »). Si l'ordre libre refuse la ligne (élément inconnu, mot-clé en double, valeur
+// invalide), on retombe sur l'ancienne lecture à ordre imposé (CHART_ATTR_ORDERED_RE), dont le
+// « lecture » avalait la suite : toute ligne acceptée avant le reste, à l'identique. Renvoie
+// les groupes (1 mailles, 2 rangs, 3 forme, 4 lecture, 5 répéter, 6 tailles), ou null.
+const CHART_ATTR_ORDERED_RE = /^(\d+)\s*m\s*×\s*(\d+)\s*rangs?(?:\s*·\s*forme\s+(radial-carré|radial-rond|radial-hexagone|tracé))?(?:\s*·\s*lecture\s+(.+?))?(?:\s*·\s*répéter\s+(\d+)\s*fois)?(?:\s*·\s*tailles\s+(.+?))?\s*$/
+const CHART_ATTR_HEAD_RE = /^(\d+)\s*m\s*×\s*(\d+)\s*rangs?(.*)$/
+const CHART_ATTR_KEYS = { forme: 3, lecture: 4, 'répéter': 5, tailles: 6 }
+const CHART_ATTR_VALUE_RE = {
+  3: /^(radial-carré|radial-rond|radial-hexagone|tracé)$/,
+  4: /^(.+)$/,
+  5: /^(\d+)\s*fois$/,
+  6: /^(.+)$/,
+}
+export function matchChartAttrLine(line) {
+  return matchChartAttrAnyOrder(line) || CHART_ATTR_ORDERED_RE.exec(line)
+}
+function matchChartAttrAnyOrder(line) {
+  const head = CHART_ATTR_HEAD_RE.exec(line)
+  if (!head) return null
+  const out = [line, head[1], head[2], undefined, undefined, undefined, undefined]
+  const rest = head[3].trim()
+  if (!rest) return out
+  if (!rest.startsWith('·')) return null
+  const raw = {}
+  let current = null
+  // Découpe en gardant les séparateurs : [ '', sép, morceau, sép, morceau, … ].
+  const tokens = rest.split(/(\s*·\s*)/)
+  for (let i = 1; i < tokens.length; i += 2) {
+    const sep = tokens[i]
+    const part = tokens[i + 1]
+    const kw = /^(forme|lecture|répéter|tailles)\s+(.*)$/.exec(part)
+    if (kw) {
+      current = CHART_ATTR_KEYS[kw[1]]
+      if (current in raw) return null
+      raw[current] = kw[2]
+    } else if (current != null) {
+      raw[current] += sep + part
+    } else {
+      return null
+    }
+  }
+  for (const [idx, value] of Object.entries(raw)) {
+    const m = CHART_ATTR_VALUE_RE[idx].exec(value.trim())
+    if (!m) return null
+    out[idx] = m[1]
+  }
+  return out
+}
 
 export function mdToPattern(md) {
   const warnings = []
@@ -75,7 +128,7 @@ export function mdToPattern(md) {
       if (leftover?.length) sections.push(demotedSection(key, leftover, n))
       continue
     }
-    const { section } = parseWorkSection(b.title, b.lines, n, warnings)
+    const { section } = parseWorkSection(b.title, b.lines, n, warnings, sizeLabels)
     if (section.chart?.sizes) {
       const unknown = section.chart.sizes.filter((s) => !sizeLabels.includes(s))
       if (unknown.length) {
@@ -210,7 +263,11 @@ function parseGallery(lines) {
   return { images, leftover }
 }
 
-function parseWorkSection(rawTitle, lines, n, warnings) {
+// Portée par taille d'une section (spec 2026-12-18) : lue SEULEMENT en première ligne non vide
+// du corps ; ailleurs c'est une note ordinaire.
+const SIZE_SCOPE_LINE_RE = /^>\s*\{tailles\s+([^{}]*)\}$/
+
+function parseWorkSection(rawTitle, lines, n, warnings, sizeLabels) {
   let title = rawTitle
   let kind = ''
   let copies = 0
@@ -230,11 +287,25 @@ function parseWorkSection(rawTitle, lines, n, warnings) {
   let chart = null
   let noteOpen = false
   const last = () => steps[steps.length - 1]
+  let sizes = null
+  let atBodyStart = true
 
   for (const raw of lines) {
     const line = raw.replace(/\s+$/, '')
     const trimmed = line.trim()
     if (!trimmed) { noteOpen = false; continue }
+
+    if (atBodyStart) {
+      atBodyStart = false
+      const scope = SIZE_SCOPE_LINE_RE.exec(trimmed)
+      const cited = scope ? scope[1].split(/\s*,\s*/).map((s) => s.trim()).filter(Boolean) : []
+      if (cited.length) {
+        const unknown = cited.filter((s) => !sizeLabels.includes(s))
+        if (!unknown.length) { sizes = cited; continue }
+        // Aucune portée, et la ligne suit son chemin de note ordinaire : rien de tapé ne se perd.
+        warnings.push(W(WARNING_CODES.SECTION_UNKNOWN_SCOPE_SIZES, { section: title, sizes: unknown.join(', ') }))
+      }
+    }
 
     const indentedImg = /^\s{2,}(!\[[^\]]*\]\([^)]+\))$/.exec(line)
     if (indentedImg) {
@@ -254,10 +325,10 @@ function parseWorkSection(rawTitle, lines, n, warnings) {
       continue
     }
 
-    const attr = CHART_ATTR_RE.exec(trimmed)
+    const attr = matchChartAttrLine(trimmed)
     if (attr && last()?.chart) {
       if (chart && !chart.rows) {
-        // `CHART_ATTR_RE` laisse `(\d+)` sans plafond : « 8 m × 999999999 rangs · forme
+        // `matchChartAttrLine` laisse `(\d+)` sans plafond : « 8 m × 999999999 rangs · forme
         // tracé » est un attribut de diagramme parfaitement bien formé. Sur la forme
         // « tracé », ce nombre pilote une boucle d'allocation par rang (chartPathRows,
         // src/utils/reader.js) — le rendu part pour un milliard d'éléments et l'écran se
@@ -348,7 +419,7 @@ function parseWorkSection(rawTitle, lines, n, warnings) {
       warnings.push(W(WARNING_CODES.SECTION_LOOSE_TEXT, { section: title }))
     }
   }
-  return { section: { id: '', ...(kind ? { kind } : {}), ...(copies ? { copies } : {}), title, steps, ...(chart ? { chart } : {}) }, chart }
+  return { section: { id: '', ...(kind ? { kind } : {}), ...(copies ? { copies } : {}), title, steps, ...(sizes ? { sizes } : {}), ...(chart ? { chart } : {}) }, chart }
 }
 
 // Reconstruit le texte « papier » d'une étape pour concaténer une continuation

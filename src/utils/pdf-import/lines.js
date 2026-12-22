@@ -419,7 +419,8 @@ function detectColumns(filled, pageWidth) {
     if (!cells.length) return false
     return cells.filter((c) => isGridToken(c.text)).length / cells.length >= 0.5
   }).length
-  return cols.length - gridCols <= 1 ? null : cols
+  if (cols.length - gridCols <= 1) return { cols, dataTable: true }
+  return { cols, dataTable: false }
 }
 
 // Lecture 2-colonnes (voie twoCols de itemsToLines) : colonne gauche entière puis
@@ -443,7 +444,6 @@ function readTwoColumns(filled, bound, pageWidth, toLines) {
   // « Vuelta 7 ») malgré l'alternance de mots-clés multilingue ci-dessous — dégrade sans
   // casse vers la lecture bloc existante sur ces pages (non testé sur un cas réel EN/ES à ce
   // jour). À étendre si et quand un nouveau cas réel l'exige (cf. spec, Hors scope).
-  const TOUR_RE = /^\d+(?:er|re|ère|ème|e)\s+(?:tour|rang|round|omgang|vuelta|giro)s?\b/i
   const ITEM_RE = /^\d+[.)]\s/
   const typeOf = (l) => (TOUR_RE.test(l.text) ? 'anchor' : ITEM_RE.test(l.text) ? 'item' : 'plain')
   // Regroupe une colonne en blocs : chaque ancre ou item numéroté ouvre un nouveau bloc,
@@ -1178,6 +1178,63 @@ function chartCellDrop(filled) {
   return drop.size ? drop : null
 }
 
+// Grille de légendes numérotées (« 1. … | 2. … », puis « 3. … | 4. … », Zig-Zag Scarf) : deux
+// colonnes qui se lisent rangée par rangée, pas l'une après l'autre. Preuve : sur une même
+// rangée, deux numéros qui se SUIVENT, le second passé le milieu de page. Deux listes côte à
+// côte (1 | 7, ou 1 | 1) ne la donnent pas. Renvoie null quand la page n'en contient pas.
+const TOUR_RE = /^\d+(?:er|re|ère|ème|e)\s+(?:tour|rang|round|omgang|vuelta|giro)s?\b/i
+const CAPTION_NUM_RE = /^(\d{1,2})\.(?:\s|$)/
+function readCaptionGrid(filled, pageWidth, toLines, { restartOnly = false } = {}) {
+  const rows = []
+  for (const c of [...filled].sort((a, b) => b.y - a.y || a.x - b.x)) {
+    const row = rows[rows.length - 1]
+    if (row && Math.abs(c.y - row[0].y) <= Y_TOL) row.push(c)
+    else rows.push([c])
+  }
+  const num = (c) => Number(CAPTION_NUM_RE.exec(c.text.trim())?.[1] ?? NaN)
+  const rightOf = (row) => {
+    row.sort((a, b) => a.x - b.x)
+    return row.find((c) => c.x > pageWidth * 0.45 && num(c) === num(row[0]) + 1)
+  }
+  const first = rows.findIndex(rightOf)
+  if (first < 0) return null
+  // Page déjà reconnue à deux colonnes : la lecture en zigzag (cas D) sait suivre une
+  // numérotation continue, pas une qui repart à 1 (« Row 2 » sous « 11. ») : seule celle-là
+  // passe par la grille.
+  // Les pages à titres de tour (« 9ème tour ») gardent la lecture par blocs du cas D.
+  if (restartOnly && filled.some((c) => TOUR_RE.test(c.text.trim()))) return null
+  if (restartOnly && !rows.some((row, i) => rightOf(row) && num(row[0]) === 1 && rows.slice(0, i).some((r) => !Number.isNaN(num(r[0]))))) return null
+  const out = []
+  let pair = null // légendes ouvertes : { left, right, split, y }
+  const flush = () => {
+    if (pair) out.push(...toLines(pair.left), ...toLines(pair.right))
+    pair = null
+  }
+  for (const row of rows) {
+    const right = rightOf(row)
+    const y = row[0].y
+    if (right) {
+      flush()
+      pair = { left: row.filter((c) => c.x < right.x), right: row.filter((c) => c.x >= right.x), split: right.x, y }
+      continue
+    }
+    // Suite d'une légende : à une interligne, en retrait sous son texte (pas au ras du numéro).
+    const continues = pair && pair.y - y <= 1.6 * row[0].size && row.every((c) => {
+      const head = (c.x >= pair.split ? pair.right : pair.left)[0]
+      return c.x > head.x + 2 && Number.isNaN(num(c))
+    })
+    if (continues) {
+      for (const c of row) (c.x >= pair.split ? pair.right : pair.left).push(c)
+      pair.y = y
+      continue
+    }
+    flush()
+    out.push(...toLines(row))
+  }
+  flush()
+  return out
+}
+
 export function itemsToLines(items, styles = {}, { pageWidth = 595 } = {}) {
   // 1. items → rangées par Y, puis cellules par sauts X.
   const rows = []
@@ -1344,8 +1401,10 @@ export function itemsToLines(items, styles = {}, { pageWidth = 595 } = {}) {
   // detectColumnGutter/bimodalité ci-dessus (qui restent la voie mono/2-col inchangée).
   // Ne s'emprunte QUE si detectColumns trouve ≥3 modes de x fiables et entrelacés par Y ;
   // sinon on retombe exactement sur le chemin existant (byte-identique).
-  const cols = detectColumns(filled, pageWidth)
-  if (cols && cols.length >= 3) {
+  const colResult = detectColumns(filled, pageWidth)
+  if (colResult?.dataTable) return toLines(filled)
+  if (colResult && !colResult.dataTable && colResult.cols.length >= 3) {
+    const cols = colResult.cols
     const colOf = (x) => { let k = 0; for (let i = 0; i < cols.length; i++) if (x >= cols[i] - CLUSTER_GAP) k = i; return k }
     const out = []
     for (let ci = 0; ci < cols.length; ci++) {
@@ -1366,6 +1425,6 @@ export function itemsToLines(items, styles = {}, { pageWidth = 595 } = {}) {
   // detectColumns ≥ 3 ci-dessus restent strictement inchangés, le code régional y est
   // inatteignable. readByRegions rend toLines(filled) tel quel (byte-identique) quand la
   // partition n'est pas admissible : ≤ 1 région, ou aucune bande ne passe le gauntlet.
-  if (!twoCols) return readByRegions(filled, pageWidth, toLines)
-  return readTwoColumns(filled, bound, pageWidth, toLines)
+  if (!twoCols) return readCaptionGrid(filled, pageWidth, toLines) ?? readByRegions(filled, pageWidth, toLines)
+  return readCaptionGrid(filled, pageWidth, toLines, { restartOnly: true }) ?? readTwoColumns(filled, bound, pageWidth, toLines)
 }

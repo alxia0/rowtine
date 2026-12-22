@@ -423,3 +423,71 @@ describe("demotedSection : titre = clé interne + suffixe '-notes' (anti-collisi
     }
   })
 })
+
+// 18/12 : la ligne d'attributs n'était lue que dans l'ordre forme, lecture, répéter, tailles.
+// « · répéter 3 fois » ajouté au bout d'une ligne qui finit par « · tailles … » (le geste
+// naturel dans l'éditeur) était avalé par les tailles (« S · répéter 3 fois », ensuite retirées
+// comme taille inconnue) : le total était perdu ; d'autres ordres rendaient la ligne non
+// reconnue. L'écriture garde l'ordre canonique ; la LECTURE accepte n'importe quel ordre, et
+// toute ligne que l'ancienne lecture acceptait reste acceptée.
+describe('diagramme — ligne d’attributs dans n’importe quel ordre', () => {
+  const chartOf = (line) => mdToPattern(`---\nrowtine: 1\nsizes: S · M\n---\n## Motif {chart}\n![Diagramme](img/c.png)\n${line}\n`).pattern.reader.chart
+  const CANON = '18 m × 52 rangs · forme radial-rond · lecture droite à gauche · répéter 5 fois · tailles S, M'
+  const attrs = (ch) => ({ cols: ch.cols, rows: ch.rows, shape: ch.shape, readDir: ch.readDir, reps: ch.reps, sizes: ch.sizes })
+
+  it('l’ordre canonique est toujours lu (non-régression)', () => {
+    expect(attrs(chartOf(CANON))).toEqual({ cols: 18, rows: 52, shape: 'radial-circle', readDir: 'droite à gauche', reps: 5, sizes: ['S', 'M'] })
+  })
+
+  it.each([
+    '18 m × 52 rangs · tailles S, M · répéter 5 fois · lecture droite à gauche · forme radial-rond',
+    '18 m × 52 rangs · répéter 5 fois · forme radial-rond · tailles S, M · lecture droite à gauche',
+    '18 m × 52 rangs · lecture droite à gauche · tailles S, M · forme radial-rond · répéter 5 fois',
+  ])('ordre libre : %s', (line) => {
+    expect(attrs(chartOf(line))).toEqual(attrs(chartOf(CANON)))
+  })
+
+  it('« · répéter 3 fois » ajouté après « · tailles » est lu', () => {
+    const ch = chartOf('0 m × 8 rangs · tailles S · répéter 3 fois')
+    expect(ch.reps).toBe(3)
+    expect(ch.sizes).toEqual(['S'])
+  })
+
+  it('un sens de lecture contenant « · » reste entier, comme avant', () => {
+    expect(chartOf('18 m × 52 rangs · lecture de droite · puis de gauche').readDir).toBe('de droite · puis de gauche')
+  })
+
+  it('un sens de lecture collé « a·b » garde son séparateur d’origine', () => {
+    expect(chartOf('18 m × 52 rangs · lecture a·b').readDir).toBe('a·b')
+  })
+
+  // Lignes que l'ancienne lecture acceptait (son « lecture » avalait la suite) et que l'ordre
+  // libre seul refuserait : repli sur l'ancienne lecture, résultat identique à avant.
+  it.each([
+    ['18 m × 52 rangs · lecture de droite · lecture inverse au retour', 'de droite · lecture inverse au retour', undefined],
+    ['18 m × 52 rangs · lecture a · forme ovale', 'a · forme ovale', undefined],
+    ['18 m × 52 rangs · lecture a · répéter deux fois · répéter 2 fois', 'a · répéter deux fois', 2],
+  ])('repli sur l’ancienne lecture : %s', (line, readDir, reps) => {
+    const ch = chartOf(line)
+    expect(ch.rows).toBe(52)
+    expect(ch.readDir).toBe(readDir)
+    expect(ch.reps).toBe(reps)
+  })
+
+  // Choix assumé : un élément valide après « lecture » est désormais lu comme élément, plus
+  // comme un morceau du sens de lecture.
+  it('« lecture a · forme tracé » : la forme est lue', () => {
+    const ch = chartOf('18 m × 52 rangs · lecture a · forme tracé')
+    expect(ch.readDir).toBe('a')
+    expect(ch.shape).toBe('path')
+  })
+
+  it.each([
+    ['un mot-clé en double', '18 m × 52 rangs · répéter 3 fois · répéter 4 fois'],
+    ['un élément inconnu juste après les rangs', '18 m × 52 rangs · bonjour'],
+    ['une forme inconnue', '18 m × 52 rangs · forme ovale'],
+    ['un total mal écrit', '18 m × 52 rangs · répéter trois fois'],
+  ])('ligne refusée comme avant : %s', (_label, line) => {
+    expect(chartOf(line).rows).toBe(0)
+  })
+})

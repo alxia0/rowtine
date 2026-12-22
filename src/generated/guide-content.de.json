@@ -1367,6 +1367,21 @@
             {
               "spans": [
                 {
+                  "text": "Abschnitte nur für bestimmte Größen",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": Gilt ein Abschnitt nur für einige Größen, steht bei seinem Titel „Größen M, XL“. Gehört deine Größe nicht dazu, ist der Abschnitt ausgegraut, hat keine Kästchen und zählt nicht zu deinem Fortschritt. Er bleibt vollständig lesbar; der kleine Pfeil bei seinem Titel klappt ihn ein oder aus, und {app} merkt sich deine Wahl zusammen mit deinem Fortschritt. Ein Größenwechsel löscht kein Häkchen. Beim PDF-Import schränkt {app} einen Abschnitt nur ein, wenn der Titel es eindeutig sagt; im Zweifel bleibt alles sichtbar, und ein Hinweis sagt dir das. Im Editor ist es die Zeile `> {tailles M, XL}` direkt unter dem Titel.",
+                  "bold": false,
+                  "italic": false
+                }
+              ],
+              "children": null
+            },
+            {
+              "spans": [
+                {
                   "text": "Die Schritt-für-Schritt-Begleitung",
                   "bold": true,
                   "italic": false
@@ -1387,7 +1402,17 @@
                   "italic": false
                 },
                 {
-                  "text": ": Ein Sockenpaar, zwei Ärmel oder die Ohren oder Beine eines Amigurumi müssen nicht doppelt geschrieben werden. Stelle im Editor der Anleitung die Anzahl der Exemplare eines Abschnitts ein; jedes Exemplar behält seinen eigenen Fortschritt, und der Abschnitt zeigt die Summe aller. Außerhalb von Socken wird ein verdoppelter Abschnitt nacheinander gearbeitet, mit einer Schaltfläche für das nächste Exemplar. Bei einem Sockenpaar wird die Arbeitsweise im Projekt gewählt, über „Arbeitsweise“ oben im Leser, über den Reihen, oder in der Projektkarte: „Nacheinander“ (die ganze Socke 1, dann Socke 2 ab ihrem ersten Teil: Wer die letzte Reihe von Socke 1 abhakt, alle Teile eingeschlossen, kommt zu Socke 2, zu ihrem ersten Teil, mit „Rückgängig“) oder „Beide gleichzeitig“ (jede Reihe hat dann ein Häkchen pro Socke, und der Abstand zwischen beiden wird angezeigt). Dieselbe Anleitung lässt sich also in einem anderen Projekt anders stricken. Wer die Arbeitsweise wechselt, nachdem er begonnen hat, muss bestätigen, und die Socken beginnen wieder bei null, Reihen und Diagramme eingeschlossen; der Rest der Anleitung bleibt unverändert. Die Benachrichtigung der aktuellen Reihe folgt dem aktiven Exemplar (oder dem, das zurückliegt) und nennt es. Ein Abschnitt zum Wiederholen, der weder Ärmel noch Sockenteil noch Ohr ist? Gib ihm den Typ „Generisch, wiederholbar“ und stelle dann die Anzahl der Exemplare ein.",
+                  "text": ": Ein Sockenpaar, zwei Ärmel oder die Ohren oder Beine eines Amigurumi müssen nicht doppelt geschrieben werden. Stelle im Editor der Anleitung die Anzahl der Exemplare eines Abschnitts ein; jedes Exemplar behält seinen eigenen Fortschritt, und der Abschnitt zeigt die Summe aller. Außerhalb von Socken wird ein verdoppelter Abschnitt nacheinander gearbeitet, mit einer Schaltfläche für das nächste Exemplar. Bei einem Sockenpaar wird die Arbeitsweise im Projekt gewählt, über „Arbeitsweise“ oben im Leser, über den Reihen, oder in der Projektkarte: „Nacheinander“ (die ganze Socke 1, dann Socke 2 ab ihrem ersten Teil: Wer die letzte Reihe von Socke 1 abhakt, alle Teile eingeschlossen, kommt zu Socke 2, zu ihrem ersten Teil, mit „Rückgängig“) oder „Beide gleichzeitig“ (jede Reihe hat dann ein Häkchen pro Socke, und der Abstand zwischen beiden wird angezeigt). Dieselbe Anleitung lässt sich also in einem anderen Projekt anders stricken. Wer die Arbeitsweise wechselt, nachdem er begonnen hat, muss bestätigen, und die Socken beginnen wieder bei null, Reihen und Diagramme eingeschlossen; der Rest der Anleitung bleibt unverändert. Die Benachrichtigung der aktuellen Reihe folgt dem aktiven Exemplar (oder dem, das zurückliegt) und nennt es. Ein Abschnitt zum Wiederholen, der weder Ärmel noch Sockenteil noch Ohr noch Hand ist? Gib ihm den Typ „Generisch, wiederholbar“ und stelle dann die Anzahl der Exemplare ein. ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Handschuhe und Fäustlinge:",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " Beim Import eines PDFs erkennt {app} sie, wenn eine Überschrift der Anleitung einen Handschuh oder Fäustling nennt, oder sowohl die Hand als auch den Daumen. Bündchen, Hand, Daumen und Finger beginnen dann mit zwei Exemplaren, die nacheinander gearbeitet werden: erst die ganze Hand 1, dann die ganze Hand 2, mit der Schaltfläche „Nächste Hand“. Ein Teil, der eine Seite nennt („Linker Fäustling“), bleibt bei einem Exemplar; sind links und rechts beide ausgeschrieben, werden nur die Teile vor dem ersten davon verdoppelt. Beide Hände gleichzeitig gibt es nicht. Hat der Import sich geirrt oder nichts verdoppelt, stelle die Anzahl der Exemplare im Editor der Anleitung ein.",
                   "bold": false,
                   "italic": false
                 }
@@ -4113,6 +4138,21 @@
             {
               "spans": [
                 {
+                  "text": "Favorit und Bewertung",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": Auf der Karte eines Garns markiert ein Herz es als Favorit, und mit 5 Sternen kannst du es bewerten. Beides erscheint auch auf seiner Karte im Vorrat.",
+                  "bold": false,
+                  "italic": false
+                }
+              ],
+              "children": null
+            },
+            {
+              "spans": [
+                {
                   "text": "Die Zusammenfassung",
                   "bold": true,
                   "italic": false
@@ -4178,7 +4218,7 @@
                   "italic": false
                 },
                 {
-                  "text": " oben im Vorrat. Filtern öffnet ein Fenster mit zwei Ebenen: die Liste der sieben Kriterien (",
+                  "text": " oben im Vorrat. Filtern öffnet ein Fenster mit zwei Ebenen: die Liste der neun Kriterien (",
                   "bold": false,
                   "italic": false
                 },
@@ -4248,7 +4288,27 @@
                   "italic": false
                 },
                 {
-                  "text": ": frei, reserviert oder verwendet) und dann, für das angetippte Kriterium, seine Werte. Eine Wahl je Kriterium, aber die Kriterien lassen sich kombinieren; eine Markierung an der Schaltfläche Filtern zählt die aktiven Filter, und ",
+                  "text": ": frei, reserviert oder verwendet, dann ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Favoriten",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": alle Wollen oder nur Favoriten, und ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Bewertung",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": ab einer Anzahl Sterne) und dann, für das angetippte Kriterium, seine Werte. Eine Wahl je Kriterium, aber die Kriterien lassen sich kombinieren; eine Markierung an der Schaltfläche Filtern zählt die aktiven Filter, und ",
                   "bold": false,
                   "italic": false
                 },
@@ -4278,12 +4338,32 @@
                   "italic": false
                 },
                 {
-                  "text": " oder ",
+                  "text": ", ",
                   "bold": false,
                   "italic": false
                 },
                 {
                   "text": "Kaufdatum",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ", ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Favoriten zuerst",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " oder ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Beste Bewertung zuerst",
                   "bold": true,
                   "italic": false
                 },
@@ -6193,7 +6273,7 @@
                         "italic": false
                       },
                       {
-                        "text": " aus fünf Möglichkeiten (€, $, £, CHF, CA$). Sie gilt für Preise, die du ",
+                        "text": " aus sechs Möglichkeiten (€, $, £, CHF, CA$ und dem australischen Dollar). Sie gilt für Preise, die du ",
                         "bold": false,
                         "italic": false
                       },
@@ -6262,7 +6342,27 @@
                   {
                     "spans": [
                       {
-                        "text": "Export deines Vorrats, deiner Projekte oder Anleitungen als Tabelle (CSV), um sie andernorts anzusehen oder zu sichern. Die Spalten folgen deinen aktuellen Einstellungen: Längen und Gewichte im gewählten Einheitensystem, Preise gefolgt von ihrer Währung in einer eigenen Spalte (jeder Preis behält seine eigene).",
+                        "text": "Export deines Vorrats, deiner Projekte oder Anleitungen als Tabelle (CSV), um sie andernorts anzusehen oder zu sichern. Die Spalten folgen deinen aktuellen Einstellungen: Längen und Gewichte im gewählten Einheitensystem, Preise gefolgt von ihrer Währung in einer eigenen Spalte (jeder Preis behält seine eigene). Der Garn-Export hat zwei weitere Spalten, ",
+                        "bold": false,
+                        "italic": false
+                      },
+                      {
+                        "text": "Favorit",
+                        "bold": true,
+                        "italic": false
+                      },
+                      {
+                        "text": " und ",
+                        "bold": false,
+                        "italic": false
+                      },
+                      {
+                        "text": "Bewertung",
+                        "bold": true,
+                        "italic": false
+                      },
+                      {
+                        "text": ". Auf Android wird die Datei nicht von selbst gespeichert: {app} öffnet das Teilen-Menü deines Telefons, von dem aus du sie per E-Mail schickst, in einem Ordner ablegst oder in einer Tabellen-App öffnest.",
                         "bold": false,
                         "italic": false
                       }

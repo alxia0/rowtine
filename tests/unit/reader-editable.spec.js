@@ -564,3 +564,62 @@ describe('chart.repeat perdu par editableToReader : avertissement CHART_REPEAT_L
     expect(warnings.filter((w) => w.code === WARNING_CODES.CHART_REPEAT_LABEL_LOST)).toEqual([])
   })
 })
+
+// Retour utilisatrice du 17/12 (Christine) : un « · répéter N fois » tapé dans l'éditeur sur un
+// diagramme existant était ignoré, parce que reattachCharts recollait l'objet `chart` d'origine
+// ENTIER, ligne d'attributs comprise. Désormais les champs de la ligne d'attributs que
+// l'utilisatrice a CHANGÉS l'emportent ; tout le reste (image, libellé de motif, légende,
+// valeurs que la ligne ne sait pas restituer à l'identique) vient toujours de l'original.
+describe('diagramme : la ligne d’attributs modifiée dans l’éditeur est prise en compte', () => {
+  const IMG = 'data:image/png;base64,REPS'
+  const base = (chart) => ({
+    sizeLabels: ['S', 'M'],
+    sections: [{ id: 'diag', kind: 'diagramme', title: 'Grille', steps: [{ chart: true }], chart: { img: IMG, repeat: 'motif torsade', builtinLegend: true, ...chart } }],
+  })
+  const edit = (reader, from, to) => {
+    const { md } = readerToEditable(reader)
+    expect(md).toContain(from)
+    return editableToReader(md.replace(from, to), reader).reader.sections[0].chart
+  }
+
+  it('ajouter « · répéter 4 fois » pose le total, le reste du diagramme est conservé', () => {
+    const ch = edit(base({ rows: 8, cols: 0, readDir: '' }), '0 m × 8 rangs', '0 m × 8 rangs · répéter 4 fois')
+    expect(ch.reps).toBe(4)
+    expect(ch).toMatchObject({ rows: 8, cols: 0, img: IMG, repeat: 'motif torsade', builtinLegend: true })
+  })
+
+  it('changer le total le remplace, le retirer l’efface', () => {
+    const r = base({ rows: 8, cols: 12, readDir: '', reps: 4 })
+    expect(edit(r, '12 m × 8 rangs · répéter 4 fois', '12 m × 8 rangs · répéter 6 fois').reps).toBe(6)
+    expect(edit(r, '12 m × 8 rangs · répéter 4 fois', '12 m × 8 rangs')).not.toHaveProperty('reps')
+  })
+
+  it('changer le nombre de rangs ou de mailles est aussi pris en compte', () => {
+    const ch = edit(base({ rows: 8, cols: 12, readDir: '' }), '12 m × 8 rangs', '16 m × 10 rangs')
+    expect(ch).toMatchObject({ rows: 10, cols: 16, img: IMG, repeat: 'motif torsade' })
+  })
+
+  it('« · répéter 3 fois » tapé au bout de la ligne, après « · tailles », est pris en compte', () => {
+    const r = base({ rows: 8, cols: 12, readDir: '', sizes: ['S'] })
+    const ch = edit(r, '12 m × 8 rangs · tailles S', '12 m × 8 rangs · tailles S · répéter 3 fois')
+    expect(ch).toEqual({ ...r.sections[0].chart, reps: 3 })
+  })
+
+  it('une ligne non touchée garde les valeurs d’origine à l’identique, même celles que la ligne déforme', () => {
+    // « S·M » s'écrit « S-M » dans le MD (mdSizeLabel), un sens de lecture libre reste du texte :
+    // relus tels quels, ils différeraient de l'original. Ligne non touchée = rien ne change.
+    const r = base({ rows: 8, cols: 12, readDir: 'von rechts nach links', sizes: ['S·M'] })
+    const { md } = readerToEditable(r)
+    const ch = editableToReader(md.replace('## Grille {chart}', '## Grille renommée {chart}'), r).reader.sections[0].chart
+    expect(ch).toEqual(r.sections[0].chart)
+  })
+
+  it('ne toucher qu’au total garde les autres valeurs déformables de l’origine', () => {
+    const r = base({ rows: 8, cols: 12, readDir: 'von rechts nach links', sizes: ['S·M'] })
+    const { md } = readerToEditable(r)
+    const line = md.split('\n').find((l) => l.startsWith('12 m × 8 rangs'))
+    // Le format impose l'ordre forme, lecture, répéter, tailles : le total va avant « · tailles ».
+    const ch = editableToReader(md.replace(line, line.replace(' · tailles', ' · répéter 3 fois · tailles')), r).reader.sections[0].chart
+    expect(ch).toEqual({ ...r.sections[0].chart, reps: 3 })
+  })
+})

@@ -1,6 +1,7 @@
 // Contenu pur de la notification du rang en cours (aucun accès natif ni DOM ici).
 import {
   withStepIds,
+  scopedSections,
   currentStep,
   nextStepAfter,
   stepPosition,
@@ -13,7 +14,7 @@ import {
   workCopies,
 } from './reader'
 import { copiesOf, copyModeOf, copyView, copyStepId } from './section-copies'
-import { sectionKind, isSockKind } from './section-kinds'
+import { sectionKind, copyLabelKey } from './section-kinds'
 
 const always = () => true
 
@@ -46,8 +47,9 @@ function todoIn(sec, view, size) {
 // `kind` : 'row' (rang à cocher), 'counter' (compteur à incrémenter ou décrémenter), 'chart' (rappel d'un
 // diagramme franchi juste avant l'étape en cours). `stepId` : l'étape visée par le bouton.
 export function buildRowNotification({ project, reader, state, t }) {
-  const sections = withStepIds(reader?.sections || [])
   const size = typeof state?.size === 'number' ? state.size : null
+  // Jamais de rang d'une section réservée à d'autres tailles.
+  const sections = scopedSections(withStepIds(reader?.sections || []), reader?.sizeLabels, size)
   let done = state?.done || {}
   let counters = state?.counters || {}
   const chartRows = state?.chartRows || {}
@@ -123,7 +125,7 @@ export function buildRowNotification({ project, reader, state, t }) {
   const copies = copiesOf(cur.section)
   const copy = workOf(cur.section)
   const copyLabel = (n) =>
-    t('reader.copies.title.' + (isSockKind(sectionKind(cur.section)) ? 'chaussette' : 'generic'), { n, total: copies })
+    t('reader.copies.title.' + copyLabelKey(sectionKind(cur.section)), { n, total: copies })
   const stepKey = copyStepId(cur.step.id, copy)
   let section = sectionTitleLabel(cur.section, t)
   if (copies > 1) {

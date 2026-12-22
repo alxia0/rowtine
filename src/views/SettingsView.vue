@@ -269,6 +269,21 @@ function cancelCurrency() {
 // la date affichée par l'app juste à côté.
 const today = () => ymdLocal(new Date())
 
+// Sur appareil, la feuille de partage sert de retour : aucun succès annoncé. Un appui pendant
+// qu'elle s'ouvre est ignoré (le plugin refuserait le second partage).
+let exporting = false
+async function deliverCsv(name, head, rows) {
+  if (exporting) return
+  exporting = true
+  try {
+    if (await downloadCsv(`rowtine-${name}-${today()}.csv`, toCsv(head, rows))) snackbar.show(t('settings.exportDone'))
+  } catch {
+    snackbar.show(t('settings.exportFailed'))
+  } finally {
+    exporting = false
+  }
+}
+
 async function exportYarns() {
   if (!yarnsStore.loaded) await yarnsStore.load()
   // `purchasesStore.forYarn` (les travaux sur le budget) : bain et date d'achat viennent
@@ -283,29 +298,25 @@ async function exportYarns() {
     t, system: settings.unitSystem, currency: settings.currency, locale: settings.locale,
     linesFor: purchasesStore.forYarn,
   })
-  downloadCsv(`rowtine-stock-${today()}.csv`, toCsv(head, rows))
-  snackbar.show(t('settings.exportDone'))
+  await deliverCsv('stock', head, rows)
 }
 
 async function exportProjects() {
   if (!projectsStore.loaded) await projectsStore.load()
   const { head, rows } = projectExportTable(projectsStore.projects, { t })
-  downloadCsv(`rowtine-projets-${today()}.csv`, toCsv(head, rows))
-  snackbar.show(t('settings.exportDone'))
+  await deliverCsv('projets', head, rows)
 }
 
 async function exportPatterns() {
   if (!patternsStore.loaded) await patternsStore.load()
   const { head, rows } = patternExportTable(patternsStore.libraryPatterns, { t })
-  downloadCsv(`rowtine-patrons-${today()}.csv`, toCsv(head, rows))
-  snackbar.show(t('settings.exportDone'))
+  await deliverCsv('patrons', head, rows)
 }
 
 async function exportTools() {
   if (!toolsStore.loaded) await toolsStore.load()
   const { head, rows } = toolExportTable(toolsStore.tools, { t, locale: settings.locale })
-  downloadCsv(`rowtine-outils-${today()}.csv`, toCsv(head, rows))
-  snackbar.show(t('settings.exportDone'))
+  await deliverCsv('outils', head, rows)
 }
 
 // Vider la corbeille est définitif (aucune annulation) : une confirmation avant d'effacer.

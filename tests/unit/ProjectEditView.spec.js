@@ -613,6 +613,48 @@ describe('ProjectEditView — suivi du lecteur (readerState)', () => {
     expect(p.activeSize).toBe('L')
     expect(p.readerState).toEqual({ size: 2, done: { 'a#0': true } })
   })
+
+  // L'index survit sinon au libellé : le lecteur garderait des parties repliées selon l'ancienne taille.
+  it('retirer la taille tricotée efface readerState.size', async () => {
+    const patternId = await db.patterns.add({ name: 'Pull', type: 'knitting', reader: READER, sizes: ['S', 'M', 'L'] })
+    const pid = await seedProject({ patternId, sizes: ['S', 'M', 'L'], activeSize: 'M', readerState: { size: 1, done: { 'a#0': true } } })
+    const w = mountEdit()
+    await waitHydrated(w)
+    await w.find('select#asize').setValue('')
+    await w.find('.btn--primary').trigger('click')
+    await vi.waitFor(() => expect(nav.router.replace).toHaveBeenCalled(), { timeout: 10000 })
+    const p = await db.projects.get(pid)
+    expect(p.activeSize).toBe('')
+    expect(p.readerState).toEqual({ size: null, done: { 'a#0': true } })
+  })
+
+  it('changer de patron n’emporte pas l’index de taille de l’ancien', async () => {
+    const ancien = await db.patterns.add({ name: 'Pull', type: 'knitting', reader: READER, sizes: ['S', 'M', 'L'] })
+    const nouveau = await db.patterns.add({ name: 'Gilet', type: 'knitting', reader: { ...READER, sizeLabels: ['XS', 'S', 'M'] }, sizes: ['XS', 'S', 'M'] })
+    const pid = await seedProject({ patternId: ancien, sizes: ['S', 'M', 'L'], activeSize: 'M', readerState: { size: 1, done: {} } })
+    const w = mountEdit()
+    await waitHydrated(w)
+    await w.find('select#project-pattern').setValue(String(nouveau))
+    await flushPromises()
+    await w.find('.btn--primary').trigger('click')
+    await vi.waitFor(() => expect(nav.router.replace).toHaveBeenCalled(), { timeout: 10000 })
+    const p = await db.projects.get(pid)
+    expect(p.patternId).toBe(nouveau)
+    expect(p.readerState.size).toBeNull()
+  })
+
+  it('changer de patron déplie tout : les ids de parties de l’ancien ne valent plus', async () => {
+    const ancien = await db.patterns.add({ name: 'Pull', type: 'knitting', reader: READER })
+    const nouveau = await db.patterns.add({ name: 'Gilet', type: 'knitting', reader: READER })
+    const pid = await seedProject({ patternId: ancien, readerState: { done: {}, folded: { a: true } } })
+    const w = mountEdit()
+    await waitHydrated(w)
+    await w.find('select#project-pattern').setValue(String(nouveau))
+    await flushPromises()
+    await w.find('.btn--primary').trigger('click')
+    await vi.waitFor(() => expect(nav.router.replace).toHaveBeenCalled(), { timeout: 10000 })
+    expect((await db.projects.get(pid)).readerState).toEqual({ done: {} })
+  })
 })
 
 describe('ProjectEditView — bornes des dates', () => {

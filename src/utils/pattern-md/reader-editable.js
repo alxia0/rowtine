@@ -65,8 +65,9 @@
 // reps/sizes) -- ces champs sont perdus au reparse même SANS aucune édition.
 // On les récupère donc par une clé orthogonale au titre/à l'ordre : l'EMPREINTE
 // DE CONTENU de l'image (photoFileName, même data-URL -> même hash), cf.
-// reattachCharts ci-dessous. On ré-attache l'objet `chart` de baseReader ENTIER,
-// jamais re-sérialisé -- la seule vérité de ces champs est baseReader.
+// reattachCharts ci-dessous. On ré-attache l'objet `chart` de baseReader, jamais
+// re-sérialisé ; seuls les champs de la ligne d'attributs que l'utilisatrice a
+// changés dans le texte l'emportent (withEditedAttrs, retour utilisatrice du 17/12).
 import { readerToMdFragment, mdFragmentToReader } from './fragment'
 import { resolveReaderImages, buildImageMap } from './resolve-images'
 import { stepTextToMd } from './line'
@@ -98,7 +99,10 @@ export function readerToEditable(reader) {
 export function editableToReader(md, baseReader, opts = {}) {
   const { reader: parsed, warnings: parseWarnings } = mdFragmentToReader(md, baseReader, opts)
   const { reader: carved, warnings: carveWarnings } = carveUneditedSteps(parsed, baseReader)
-  reattachCharts(carved, baseReader)
+  // L'original écrit PUIS relu par le même chemin et les mêmes options : référence de ce que
+  // donne une ligne d'attributs NON touchée (cf. withEditedAttrs).
+  const { reader: baseAsWritten } = mdFragmentToReader(readerToMdFragment(baseReader), baseReader, opts)
+  reattachCharts(carved, baseReader, baseAsWritten)
   const reader = resolveReaderImages(carved, baseReader, opts.extraImages)
   const warnings = [...parseWarnings, ...carveWarnings]
   // Décision du 01/09 (cf. merge-pattern-md.js) : chart.repeat ne peut pas survivre à un
@@ -144,14 +148,29 @@ function chartFingerprint(img) {
 //    l'ORDRE D'APPARITION (FIFO) de baseReader vers le reader reparsé -- limite
 //    assumée si leur ordre relatif est lui-même inversé par l'édition (contenu
 //    identique = indiscernable par empreinte seule).
-function reattachCharts(reader, baseReader) {
+function reattachCharts(reader, baseReader, baseAsWritten) {
   const queues = new Map()
   for (const sec of baseReader?.sections || []) {
     if (!sectionIsChart(sec)) continue
     const fp = chartFingerprint(sec.chart?.img)
     if (!fp) continue
     if (!queues.has(fp)) queues.set(fp, [])
-    queues.get(fp).push(sec.chart)
+    queues.get(fp).push({ original: sec.chart, asWritten: null })
+  }
+  // Même appariement FIFO par empreinte pour la version écrite puis relue de l'original, avec
+  // le MÊME critère de section (sectionIsChart) : un vieux patron dont une section se replie sur
+  // le diagramme global n'entre ni dans une file ni dans l'autre, sans décaler les indices.
+  const written = new Map()
+  for (const sec of baseAsWritten?.sections || []) {
+    if (!sectionIsChart(sec)) continue
+    const fp = chartFingerprint(sec.chart?.img)
+    if (!fp) continue
+    if (!written.has(fp)) written.set(fp, [])
+    written.get(fp).push(sec.chart)
+  }
+  for (const [fp, queue] of queues) {
+    const w = written.get(fp) || []
+    queue.forEach((entry, i) => { entry.asWritten = w[i] || null })
   }
   if (queues.size === 0) return reader
 
@@ -161,9 +180,42 @@ function reattachCharts(reader, baseReader) {
     if (!fp) continue
     const queue = queues.get(fp)
     if (!queue || !queue.length) continue
-    sec.chart = cloneStep(queue.shift())
+    const { original, asWritten } = queue.shift()
+    sec.chart = withEditedAttrs(cloneStep(original), sec.chart, asWritten)
   }
   return reader
+}
+
+// Champs portés par la ligne d'attributs d'un diagramme (serialize.js, « 12 m × 8 rangs · … »).
+const CHART_ATTR_FIELDS = ['cols', 'rows', 'shape', 'readDir', 'reps', 'sizes']
+// Valeur « vide » commune : '' / undefined / null / [] / 0 se valent sur cette ligne (le
+// sérialiseur n'écrit ni un total nul, ni des tailles vides, ni une forme absente).
+function attrValue(v) {
+  if (Array.isArray(v)) return v.length ? JSON.stringify(v) : null
+  return v === '' || v == null || v === 0 ? null : v
+}
+
+// Retour utilisatrice du 17/12 : recoller l'objet d'origine ENTIER effaçait ce que
+// l'utilisatrice avait tapé sur la ligne d'attributs (« · répéter 4 fois », rangs, mailles…).
+// On garde l'original, mais chaque champ de la ligne que l'utilisatrice a CHANGÉ l'emporte.
+// « Changé » = différent de l'original écrit PUIS relu par le même chemin (`asWritten`), et
+// non de l'original brut : l'aller-retour déforme ou filtre certaines valeurs (tailles
+// contenant « · » ou absentes du patron, sens de lecture libre…), qu'une ligne non touchée
+// ne doit jamais remplacer. Sans référence relue, ou sans ligne d'attributs dans le texte
+// (ligne supprimée, ou rien à écrire), on garde l'original tel quel, comme avant.
+// Limites connues : (1) une ligne relue entièrement vide (« 0 m × 0 rangs ») ne se distingue
+// pas d'une ligne supprimée, donc retirer le SEUL attribut d'une grille 0×0 (ex. « · répéter
+// 4 fois ») est sans effet ; (2) deux grilles partageant la même image et inversées par
+// l'édition : les attributs suivent le texte, mais les valeurs déformables non touchées peuvent
+// prendre leur forme relue (même limite FIFO que reattachCharts).
+function withEditedAttrs(original, parsed, asWritten) {
+  if (!parsed || !asWritten || !CHART_ATTR_FIELDS.some((f) => attrValue(parsed[f]) != null)) return original
+  for (const f of CHART_ATTR_FIELDS) {
+    if (attrValue(parsed[f]) === attrValue(asWritten[f])) continue
+    if (parsed[f] === undefined) delete original[f]
+    else original[f] = cloneStep(parsed[f])
+  }
+  return original
 }
 
 // Signature "papier" d'un step : type + nombre d'images + texte rendu (placeholders

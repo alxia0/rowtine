@@ -10,6 +10,18 @@
 // espagnole, même réserve que les traductions d'interface des 29/07 et 31/07.
 export const RELEASE_NOTES_ES = [
   {
+    version: '1.5.3',
+    notes: [
+      'Los guantes y las manoplas se reconocen al importar: puño, mano, pulgar y dedos empiezan con dos copias, y el lector recorre toda la mano 1 y después toda la mano 2. También puedes elegir estos tipos de parte en el editor.',
+      'Una parte pensada para tallas distintas de la tuya aparece en gris, sin casilla, y no cuenta en tu avance. Una flecha en su título permite plegarla.',
+      'El total de repeticiones de un diagrama se conserva, y su barra se parece a la de las vueltas.',
+      'La importación de PDF ha mejorado: algunos diagramas que faltaban aparecen y están mejor colocados, y los textos se leen en el orden correcto.',
+      'En la ficha de una lana, un corazón la marca como favorita y 5 estrellas permiten valorarla. Las dos cosas se ven en su tarjeta del stock.',
+      'En el stock de lana, «Ordenar» propone «Favoritas primero» y «Mejor valoradas primero». «Filtrar» permite quedarte solo con las favoritas o con las lanas a partir de una valoración.',
+      'La exportación de lanas a hoja de cálculo tiene dos columnas más: «Favorita» y «Valoración».',
+    ],
+  },
+  {
     version: '1.5.2',
     notes: [
       'Puedes elegir hasta 5 patrones PDF de una vez. Se analizan uno a uno, con un resumen archivo por archivo al final.',

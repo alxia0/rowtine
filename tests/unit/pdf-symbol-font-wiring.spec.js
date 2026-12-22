@@ -11,6 +11,7 @@ vi.mock('@/utils/pdf-import/vector-regions', async (importOriginal) => {
   const actual = await importOriginal()
   return {
     ...actual,
+    clusterPathBoxes: (...a) => (spies.impl.cluster || actual.clusterPathBoxes)(...a),
     mergeExtraRegions: (...a) => (spies.impl.merge || actual.mergeExtraRegions)(...a),
     splitRegionGuarded: (...a) => { spies.split(...a); return (spies.impl.split || actual.splitRegionGuarded)(...a) },
     classifyGridStrict: (...a) => { spies.classify(...a); return (spies.impl.classify || actual.classifyGridStrict)(...a) },
@@ -138,6 +139,33 @@ describe('extractVectorRegions : zones de police de symboles', () => {
     return extractVectorRegions(file, null, {})
   }
   const cluster = { page: 1, x0: 100, y0: 200, x1: 300, y1: 400, count: 10 }
+
+  it('le plafond de régions garde les clusters denses au-delà du 24e et écarte le bruit (Knits-to-Wear p101)', async () => {
+    // 30 pages, un cluster par page : les 24 premiers peu denses, puis p25 à p27 denses, p28 à p30 du bruit.
+    setDoc(Array.from({ length: 30 }, () => fakePage([])))
+    globalThis.__pageTextBoxesStub = () => []
+    globalThis.__renderPageStub = renderStub
+    globalThis.__cropCanvasStub = () => 'data:image/jpeg;base64,X'
+    spies.impl.cluster = () => Array.from({ length: 30 }, (_, i) => ({
+      page: i + 1, x0: 100, y0: 200, x1: 300, y1: 400, count: i < 24 ? 12 : i < 27 ? 1500 : 12,
+    }))
+    spies.impl.split = () => [{ x0: 200, y0: 900, x1: 400, y1: 1284 }]
+    spies.impl.classify = () => true
+    const out = await extractVectorRegions(file, null, {})
+    expect(out.map((r) => r.page)).toEqual(Array.from({ length: 27 }, (_, i) => i + 1))
+  })
+
+  it('la borne dure du plafond est REGION_HARD_MAX (48) : 60 clusters denses donnent 48 régions', async () => {
+    setDoc(Array.from({ length: 60 }, () => fakePage([])))
+    globalThis.__pageTextBoxesStub = () => []
+    globalThis.__renderPageStub = renderStub
+    globalThis.__cropCanvasStub = () => 'data:image/jpeg;base64,X'
+    spies.impl.cluster = () => Array.from({ length: 60 }, (_, i) => ({ page: i + 1, x0: 100, y0: 200, x1: 300, y1: 400, count: 1500 }))
+    spies.impl.split = () => [{ x0: 200, y0: 900, x1: 400, y1: 1284 }]
+    spies.impl.classify = () => true
+    const out = await extractVectorRegions(file, null, {})
+    expect(out.map((r) => r.page)).toEqual(Array.from({ length: 48 }, (_, i) => i + 1))
+  })
 
   it('un cluster gridOnly n\'émet que ses blocs grille', async () => {
     const out = await renderCluster({ ...cluster, gridOnly: true })

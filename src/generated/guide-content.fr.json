@@ -1317,6 +1317,21 @@
             {
               "spans": [
                 {
+                  "text": "Les parties réservées à certaines tailles",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " : quand une partie ne concerne que quelques tailles, son titre porte la mention « Tailles M, XL ». Si ta taille n'en fait pas partie, la partie est grisée, sans case à cocher, et ne compte pas dans ton avancement. Elle reste lisible en entier ; la petite flèche sur son titre la replie ou la déplie, et {app} retient ce choix avec ta progression. Changer de taille n'efface aucune coche. À l'import d'un PDF, {app} ne réserve une partie que si le titre le dit clairement ; en cas de doute, tout reste visible et un avertissement te le signale. Dans l'éditeur, c'est la ligne `> {tailles M, XL}` placée juste sous le titre.",
+                  "bold": false,
+                  "italic": false
+                }
+              ],
+              "children": null
+            },
+            {
+              "spans": [
+                {
                   "text": "Le suivi pas à pas",
                   "bold": true,
                   "italic": false
@@ -1337,7 +1352,17 @@
                   "italic": false
                 },
                 {
-                  "text": " : une paire de chaussettes, deux manches ou les oreilles ou les pattes d'un amigurumi n'ont pas à être écrites deux fois. Dans l'éditeur du patron, règle le nombre d'exemplaires d'une section ; chaque exemplaire garde sa propre progression, et la section affiche le total de tous. Hors chaussettes, une section doublée se tricote l'une après l'autre, avec un bouton pour passer à l'exemplaire suivant. Pour une paire de chaussettes, le mode de réalisation se choisit dans le projet, avec « Mode de réalisation » en haut du lecteur, au-dessus des rangs, ou dans la fiche du projet : « L'une après l'autre » (toute la chaussette 1, puis la chaussette 2 depuis sa première partie : cocher le dernier rang de la chaussette 1, toutes ses parties comprises, mène à la chaussette 2, à sa première partie, avec « Annuler ») ou « Les deux en même temps » (chaque rang a alors une coche par chaussette, et l'écart entre les deux s'affiche). Un même patron peut donc se tricoter autrement dans un autre projet. Changer de mode de réalisation après avoir commencé demande une confirmation et fait repartir les chaussettes de zéro, rangs et diagrammes compris ; le reste du patron ne bouge pas. La notification du rang en cours suit l'exemplaire actif (ou celui qui a du retard) et le nomme. Une section à répéter qui n'est ni une manche, ni une partie de chaussette, ni une oreille ? Donne-lui le type « Générique répétable », puis règle son nombre d'exemplaires.",
+                  "text": " : une paire de chaussettes, deux manches ou les oreilles ou les pattes d'un amigurumi n'ont pas à être écrites deux fois. Dans l'éditeur du patron, règle le nombre d'exemplaires d'une section ; chaque exemplaire garde sa propre progression, et la section affiche le total de tous. Hors chaussettes, une section doublée se tricote l'une après l'autre, avec un bouton pour passer à l'exemplaire suivant. Pour une paire de chaussettes, le mode de réalisation se choisit dans le projet, avec « Mode de réalisation » en haut du lecteur, au-dessus des rangs, ou dans la fiche du projet : « L'une après l'autre » (toute la chaussette 1, puis la chaussette 2 depuis sa première partie : cocher le dernier rang de la chaussette 1, toutes ses parties comprises, mène à la chaussette 2, à sa première partie, avec « Annuler ») ou « Les deux en même temps » (chaque rang a alors une coche par chaussette, et l'écart entre les deux s'affiche). Un même patron peut donc se tricoter autrement dans un autre projet. Changer de mode de réalisation après avoir commencé demande une confirmation et fait repartir les chaussettes de zéro, rangs et diagrammes compris ; le reste du patron ne bouge pas. La notification du rang en cours suit l'exemplaire actif (ou celui qui a du retard) et le nomme. Une section à répéter qui n'est ni une manche, ni une partie de chaussette, ni une oreille, ni une main ? Donne-lui le type « Générique répétable », puis règle son nombre d'exemplaires. ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Gants, moufles et mitaines :",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " à l'import d'un PDF, {app} les reconnaît quand un titre du patron parle de moufle, de gant ou de mitaine, ou nomme à la fois la main et le pouce. Le poignet, la main, le pouce et les doigts démarrent alors à deux exemplaires, qui se suivent : toute la main 1, puis toute la main 2, avec le bouton « Main suivante ». Une partie qui nomme un côté (« Moufle gauche ») reste à un exemplaire ; quand la gauche et la droite sont écrites toutes les deux, seules les parties placées avant la première sont doublées. Les deux mains en même temps ne sont pas proposées. Si l'import s'est trompé, ou n'a rien doublé, règle le nombre d'exemplaires dans l'éditeur du patron.",
                   "bold": false,
                   "italic": false
                 }
@@ -4073,6 +4098,21 @@
             {
               "spans": [
                 {
+                  "text": "Favorite et note",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " : sur la fiche d'une laine, un cœur la marque comme favorite et cinq étoiles permettent de la noter. Les deux s'affichent aussi sur sa carte dans le stock.",
+                  "bold": false,
+                  "italic": false
+                }
+              ],
+              "children": null
+            },
+            {
+              "spans": [
+                {
                   "text": "Le récapitulatif",
                   "bold": true,
                   "italic": false
@@ -4138,7 +4178,7 @@
                   "italic": false
                 },
                 {
-                  "text": " en haut du stock. Filtrer ouvre une fenêtre à deux niveaux : la liste de sept critères (",
+                  "text": " en haut du stock. Filtrer ouvre une fenêtre à deux niveaux : la liste de neuf critères (",
                   "bold": false,
                   "italic": false
                 },
@@ -4208,7 +4248,27 @@
                   "italic": false
                 },
                 {
-                  "text": " : libre, réservée ou utilisée), puis, pour le critère touché, ses valeurs. Un seul choix par critère, mais les critères se cumulent ; une pastille sur le bouton Filtrer compte les filtres actifs, et ",
+                  "text": " : libre, réservée ou utilisée, puis ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Favorites",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " : toutes les laines ou seulement les favorites, et ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Note",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " : à partir d'un nombre d'étoiles), puis, pour le critère touché, ses valeurs. Un seul choix par critère, mais les critères se cumulent ; une pastille sur le bouton Filtrer compte les filtres actifs, et ",
                   "bold": false,
                   "italic": false
                 },
@@ -4238,12 +4298,32 @@
                   "italic": false
                 },
                 {
-                  "text": " ou ",
+                  "text": ", ",
                   "bold": false,
                   "italic": false
                 },
                 {
                   "text": "Date d'achat",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ", ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Favorites d'abord",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " ou ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Mieux notées d'abord",
                   "bold": true,
                   "italic": false
                 },
@@ -6153,7 +6233,7 @@
                         "italic": false
                       },
                       {
-                        "text": " parmi cinq (€, $, £, CHF, $ CA). Elle s'applique aux prix que tu saisis ",
+                        "text": " parmi six (€, $, £, CHF, $ CA et le dollar australien). Elle s'applique aux prix que tu saisis ",
                         "bold": false,
                         "italic": false
                       },
@@ -6222,7 +6302,27 @@
                   {
                     "spans": [
                       {
-                        "text": "Export de ton stock, de tes projets ou de tes patrons en tableur (CSV), pour les consulter ou les sauvegarder ailleurs. Les colonnes suivent tes réglages : longueurs et poids dans ton système d'unités, prix suivis de leur devise dans une colonne à part (chaque prix garde la sienne).",
+                        "text": "Export de ton stock, de tes projets ou de tes patrons en tableur (CSV), pour les consulter ou les sauvegarder ailleurs. Les colonnes suivent tes réglages : longueurs et poids dans ton système d'unités, prix suivis de leur devise dans une colonne à part (chaque prix garde la sienne). L'export des laines a aussi deux colonnes, ",
+                        "bold": false,
+                        "italic": false
+                      },
+                      {
+                        "text": "Favorite",
+                        "bold": true,
+                        "italic": false
+                      },
+                      {
+                        "text": " et ",
+                        "bold": false,
+                        "italic": false
+                      },
+                      {
+                        "text": "Note",
+                        "bold": true,
+                        "italic": false
+                      },
+                      {
+                        "text": ". Sur Android, le fichier n'est pas enregistré tout seul : {app} ouvre la feuille de partage du téléphone, d'où tu l'envoies par courriel, le ranges dans un dossier ou l'ouvres dans un tableur.",
                         "bold": false,
                         "italic": false
                       }

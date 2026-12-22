@@ -97,6 +97,8 @@ export function patternToMd(pattern, { assetDir = 'img', galleryPrefix = 'galeri
     const copies = copiesOf(sec)
     const tagged = kind !== DEFAULT_KIND || copies >= 2 || titleNeedsKindTag(title)
     out.push(`## ${title}${tagged ? ` {${kindToEn(kind)}${titleCopiesTag(sec)}}` : ''}`, '')
+    // Portée par taille : une citation, qu'une ancienne version de l'app lit comme une note.
+    if (sec.sizes?.length) out.push(`> {tailles ${sec.sizes.map(mdSizeLabel).join(', ')}}`, '')
     for (const st of sec.steps || []) {
       if (st.chart) {
         // Rétrocompat : patrons pré-multi-grilles où seul reader.chart (global) est renseigné,

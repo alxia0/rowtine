@@ -2,14 +2,15 @@
 // Transforme un readerState ({ done, counters, sectionSnap }) SANS toucher au lecteur
 // ni à readerProgress (qui lisent déjà done/counters). Sans perte : au cochage on
 // mémorise un instantané de la section ; au décochage on le restaure (sinon on vide).
-import { checkableStepsOf, stepIsDone, repeatTotal } from './reader'
+import { checkableStepsOf, stepIsDone, repeatTotal, sectionAppliesToSize } from './reader'
 import { copiesOf, copyView, withCopyView } from './section-copies'
 
 // Exemplaire 1 aux clés historiques (done/counters), exemplaires 2+ dans copyState : on ne
 // mute jamais les objets rendus par copyView (références de l'état), on les copie d'abord.
 export function toggleSectionDone(reader, state = {}, secId, size) {
   const sec = (reader?.sections || []).find((s) => s.id === secId)
-  if (!sec) return state
+  // Une section réservée à d'autres tailles ne se coche pas : elle ne compte pas.
+  if (!sec || !sectionAppliesToSize(sec, reader.sizeLabels, size)) return state
   const steps = checkableStepsOf(sec)
   const n = copiesOf(sec)
   const sectionSnap = { ...state.sectionSnap }

@@ -39,7 +39,7 @@ import { formatLocalDate, localDayToDate } from '@/utils/date-format'
 import { parseDecimal } from '@/utils/decimal'
 import { ymdLocal } from '@/utils/time-periods'
 import { startedAtPatch } from '@/utils/project-started-at'
-import { readerProgress, patternToReader, slug, sectionTitleLabel, sizeLabelText } from '@/utils/reader'
+import { readerProgress, patternToReader, slug, sectionTitleLabel, sizeLabelText, effectiveSizeIndex } from '@/utils/reader'
 import { toggleSectionDone } from '@/utils/section-mark'
 import { openPdfExternally } from '@/utils/open-pdf'
 import { closeChronoSession } from '@/utils/close-chrono-session'
@@ -203,7 +203,7 @@ function reflectStartedAt() {
 // (marque tous les rangs faits, ou restaure l'état d'avant au décochage — sans perte).
 async function onToggleSection(s) {
   const cur = project.value?.readerState || {}
-  const next = toggleSectionDone(projectReader.value, cur, s.id, cur.size)
+  const next = toggleSectionDone(projectReader.value, cur, s.id, effectiveSizeIndex(projectReader.value, project.value))
   // Geste de PROGRESSION (au même titre qu'un rang coché dans le suivi) → il horodate la session
   // de tricot, qui classe la tuile « Reprendre » de l'accueil. Dans le même patch : une écriture.
   await projectsStore.update(project.value.id, { readerState: next, lastWorkedAt: workedNow() })
@@ -243,8 +243,10 @@ const showCost = computed(() => cost.value.skeins > 0 || !!patternPriceText.valu
 const projectReader = computed(() => (linkedPattern.value ? patternToReader(linkedPattern.value) : null))
 // Aperçu des sections du lecteur + leur avancement, sans entrer dans le suivi.
 const readerOverview = computed(() =>
-  projectReader.value ? readerProgress(projectReader.value, project.value?.readerState) : null,
+  projectReader.value ? readerProgress(projectReader.value, project.value?.readerState, project.value?.activeSize) : null,
 )
+const scopeBadge = (sizes) =>
+  t('reader.scope.badge', { sizes: sizes.map((s) => sizeLabelText(s, t)).join(', ') }, sizes.length)
 // Sélecteur de taille tricotée (pilote les instructions affichées selon la taille — PRD §7.4).
 // La taille qui pilote RÉELLEMENT les instructions est l'INDEX `readerState.size`
 // (readerProgress / repeatTotal), pas le libellé `activeSize` : ReaderView.loadState() ne
@@ -258,6 +260,8 @@ async function setActiveSize(sz) {
   const i = next ? (projectReader.value?.sizeLabels || []).indexOf(next) : -1
   const patch = { activeSize: next }
   if (i >= 0) patch.readerState = { ...project.value.readerState, size: i }
+  // Désélection : l'index survivrait au libellé et le lecteur garderait l'ancienne taille.
+  else if (!next && project.value.readerState?.size != null) patch.readerState = { ...project.value.readerState, size: null }
   await projectsStore.update(project.value.id, patch)
   project.value.activeSize = next
   if (patch.readerState) project.value.readerState = patch.readerState
@@ -1085,19 +1089,21 @@ onUnmounted(() => window.removeEventListener('keydown', onViewerKey))
           <button v-if="!isDone" class="btn btn--primary btn--block reader-btn" @click="openReader"><AppIcon name="book" :size="18" /> {{ t('reader.followPattern') }}</button>
           <!-- Même réglage global que dans le volet d'aide-mémoire du lecteur et les Réglages. -->
           <div class="rovw-keep"><KeepScreenOnSwitchRow heading-id="project-keep-screen-title" /></div>
-          <div v-for="s in readerOverview.sections" :key="s.id" class="rovw">
+          <div v-for="s in readerOverview.sections" :key="s.id" class="rovw" :class="{ 'rovw--out': s.outOfScope }">
             <button class="rovw__main" @click="openSection(s)">
               <span class="rovw__ic"><AppIcon :name="s.kind" :size="20" /></span>
               <span class="rovw__body">
                 <span class="rovw__top">
                   <span class="rovw__title">{{ sectionTitleLabel(s, t) }}</span>
-                  <span class="rovw__pct" :class="{ 'rovw__pct--done': s.complete }"><template v-if="s.complete"><AppIcon name="check" :size="13" /> {{ t('reader.sectionDone') }}</template><template v-else>{{ s.pct }} %</template></span>
+                  <!-- Réservée à d'autres tailles : ni avancement ni case, seulement sa portée. -->
+                  <span v-if="s.outOfScope" class="rovw__pct">{{ scopeBadge(s.sizes) }}</span>
+                  <span v-else class="rovw__pct" :class="{ 'rovw__pct--done': s.complete }"><template v-if="s.complete"><AppIcon name="check" :size="13" /> {{ t('reader.sectionDone') }}</template><template v-else>{{ s.pct }} %</template></span>
                 </span>
                 <span v-if="s.copies" class="rovw__copies"><AppIcon name="repeat" :size="13" /> {{ t(s.copies.together ? 'reader.copies.nTogether' : 'reader.copies.n', { n: s.copies.n }) }}</span>
-                <span class="rovw__track"><span class="rovw__fill" :class="{ 'rovw__fill--done': s.complete }" :style="{ width: s.pct + '%' }"></span></span>
+                <span v-if="!s.outOfScope" class="rovw__track"><span class="rovw__fill" :class="{ 'rovw__fill--done': s.complete }" :style="{ width: s.pct + '%' }"></span></span>
               </span>
             </button>
-            <AppCheckbox v-if="s.total" class="rovw__done" :modelValue="s.complete" :aria-label="t('section.markDoneA11y')" :disabled="isDone" @update:modelValue="() => onToggleSection(s)" />
+            <AppCheckbox v-if="s.total && !s.outOfScope" class="rovw__done" :modelValue="s.complete" :aria-label="t('section.markDoneA11y')" :disabled="isDone" @update:modelValue="() => onToggleSection(s)" />
           </div>
         </template>
 
@@ -1631,6 +1637,7 @@ html[data-theme='dark'] .counters-block {
 .rovw__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); text-align: left; background: transparent; border: none; padding: 0; }
 .rovw__main:active { transform: scale(0.99); }
 .rovw__done { flex: none; }
+.rovw--out .rovw__ic, .rovw--out .rovw__title { opacity: 0.55; }
 .rovw__ic { width: 34px; height: 34px; border-radius: var(--r-sm); display: grid; place-items: center; background: var(--surface-lin); font-size: 17px; flex: none; }
 .rovw__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .rovw__top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }

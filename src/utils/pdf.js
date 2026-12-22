@@ -10,7 +10,7 @@ import { pageToLines } from './pdf-import/blocks'
 import { readPageText } from './pdf-import/symbol-font'
 import { filterGalleryImages } from './pdf-import/gallery'
 import { averageHash } from './pdf-import/dup-images'
-import { mergeExtraRegions, clusterPathBoxes, splitRegionGuarded, classifyGridStrict, classifyRasterGrid } from './pdf-import/vector-regions'
+import { REGION_MAX, REGION_HARD_MAX, mergeExtraRegions, clusterPathBoxes, splitRegionGuarded, classifyGridStrict, classifyRasterGrid } from './pdf-import/vector-regions'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -670,7 +670,6 @@ export function readFileAsDataUrl(file) {
 }
 
 const PT2CSS = 96 / 72
-const REGION_MAX = 24 // plafond de régions rastérisées (perf mobile)
 // Fraction de marge blanche horizontale ajoutée de chaque côté des crops de GRILLE
 // (diagrammes suivables) pour que les numéros de rangs ne collent pas au bord de l'écran.
 const GRID_CROP_PAD_FRAC = 0.08
@@ -811,7 +810,7 @@ export async function extractVectorRegions(file, onPage, opts = {}) {
     // Zones de police de symboles : seulement celles des pages réellement lues (pageDims), rendues
     // même sans aucun tracé car la boucle byPage part de la liste fusionnée.
     const zones = extraRegions.filter((z) => pageDims[z.page])
-    const regions = mergeExtraRegions(clusterPathBoxes(allBoxes, { ...clusterOpts, pageArea }), zones, REGION_MAX)
+    const regions = mergeExtraRegions(clusterPathBoxes(allBoxes, { ...clusterOpts, pageArea }), zones, REGION_MAX, { hardMax: REGION_HARD_MAX })
     const scale = 2 // « retina » nominal — borné PAR PAGE par renderPageCanvas (clampRenderScale)
     const out = []
     // Regrouper les régions par page pour ne rendre chaque page qu'une fois.
@@ -881,6 +880,8 @@ export async function extractVectorRegions(file, onPage, opts = {}) {
               w: Math.round((rx1 - rx0) * PT2CSS),
               h: Math.round((ryTop - ry0) * PT2CSS),
               kind: isGrid ? 'grid' : 'reference',
+              // Taille de la page (px CSS) : associate.js écarte une région qui la couvre presque entière.
+              ...(pageDims[r.page] ? { pageW: Math.round(pageDims[r.page].w * PT2CSS), pageH: Math.round(pageDims[r.page].h * PT2CSS) } : {}),
               // Zone de police de symboles : son image va dans la section de zone de sa page (associate.js).
               ...(r.symbolFont ? { symbolFont: true } : {}),
             })

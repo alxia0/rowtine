@@ -604,14 +604,15 @@ function trailingNumberOrVector(s) {
 // seconde moitié seule — subsizes exige exactement n valeurs, donc rien n'est émis).
 // Compte les parenthèses au lieu de chercher un motif : une ligne qui ouvre plus de
 // parenthèses qu'elle n'en ferme est nécessairement inachevée.
-function hasOpenParen(s) {
+function parenDepth(s) {
   let depth = 0
   for (const ch of s) {
     if (ch === '(') depth += 1
     else if (ch === ')') depth = Math.max(0, depth - 1)
   }
-  return depth > 0
+  return depth
 }
+const hasOpenParen = (s) => parenDepth(s) > 0
 
 // Parenthèse OUVRANTE en tête de suite qui annonce un vecteur numérique de tailles ou
 // de quantités (« (3, 3, 4) », « (47, 54,5, 59,5) ») : un chiffre suit immédiatement
@@ -822,6 +823,23 @@ function shouldJoin(prevText, nextText, isGerman = false, nextNextText) {
   // parenthèse ouverte reste possible, mais elle refermerait la parenthèse, ce qui est
   // exactement le cas capté ici et souhaité.
   if (hasOpenParen(p) && /^\d+(?:[.,]\d+)?\)/.test(nt)) return true
+  // Parenthèse ouverte sur p et suite qui ouvre sur un CHIFFRE en la REFERMANT (la profondeur
+  // diminue entre p et p + nt) : la coupure est tombée dans la parenthèse, et c'est nt qui la
+  // ferme. Cas réels du corpus, tous avec « (= » en fin de ligne : « …fermer en rond (= » +
+  // « 14/15/15/16/16 m. sur chaque aig.). … » (socks-with-diamond-pattern-r0398-fr),
+  // « …tourner l'ouvrage (= » + « 92 m.). » (sicksack-fr), « …diagramme = (= » +
+  // « 240 (252) 264 (288) 300 mailles). » (dorn-children-s-sweater-fr), « …3 m end (= » +
+  // « 26 m) » (valentine-love-shawl-fr), « …omgangen rundt (= » + « 28 (31) 34 … ganger i
+  // bredden). » (sunflower-slip-top-no), « …57 fastmasker (= » + « 57 fastmasker tilbage på
+  // omgangen). » (back-to-the-beach-da). Sans cette règle, le paragraphe est scindé en
+  // PLEINE parenthèse en deux items dont le premier finit par « (= ». Gardes : une puce
+  // numérotée (« 1) Cast on ») reste un nouvel item (NEW_ITEM_RE, nié ici) ; une suite
+  // chiffrée qui referme une parenthèse QUI LUI APPARTIENT (profondeur inchangée, ex.
+  // « 2 pelotes (100 g). » après « Fil (mérinos ») n'est pas recollée.
+  if (hasOpenParen(p) && /^\d/.test(nt) && !NEW_ITEM_RE.test(nt) && parenDepth(`${p} ${nt}`) < parenDepth(p)) return true
+  // Coupure juste après un « = » : le chiffre de la ligne suivante est le résultat annoncé
+  // (« … sur le moufle = » + « 18 (20) 22 m. », volga-mittens-fr). Une puce numérotée reste à part.
+  if (p.endsWith('=') && /^\d/.test(nt) && !NEW_ITEM_RE.test(nt)) return true
   // Cf. commentaire de REPEAT_VERB_RE plus haut : un span de répétition dont le marqueur
   // fermant (« * »/« ** ») ouvre la ligne suivante n'est pas une nouvelle puce. La condition
   // `/[*⋆]/.test(p)` est OBLIGATOIRE en plus du verbe : sans elle, un verbe de répétition en
@@ -971,7 +989,22 @@ export function reflowLines(lines, { para = false, isGerman = false } = {}) {
     // sameParagraph (2e chemin du OU) court-circuite tous les gardes de shouldJoin —
     // cf. commentaire de COPYRIGHT_HEAD_RE (cas Cortina p.2).
     if (prev && !COPYRIGHT_HEAD_RE.test(l.text.trim()) && (shouldJoin(prev.text, l.text, isGerman, arr[i + 1]?.text) || sameParagraph)) {
-      prev.text = `${prev.text.replace(/\s+$/, '')} ${l.text.trim()}`
+      const pTrim = prev.text.replace(/\s+$/, '')
+      const nTrim = l.text.trim()
+      // Césure de fin de ligne (cas réel Schachenmayr R0398, récidive du bug #5 journalisé
+      // 2026-07-23 jamais livrée) : un tiret COLLÉ à une lettre en fin de ligne (« nu- »,
+      // « exac- ») est un trait de coupure, pas un trait d'union. DANGLING_RE autorisait déjà
+      // la fusion mais la jonction insérait un espace ET gardait le tiret (« nu- méro »).
+      // Jonction sans espace et sans le tiret quand la suite commence par une minuscule.
+      // Bornes : un tiret ESPACÉ (« Farbe 18121 – » + « Garn B », DANGLING_DASH_RE) ne matche
+      // pas (\p{L} exigé immédiatement avant le tiret) ; une suite chiffrée (« 07516- » +
+      // « 07517 ») ou majuscule garde le comportement antérieur (espace + tiret) — un trait
+      // d'union réel devant un mot capitalisé (« Merino-Extra ») n'est pas une césure.
+      // Compromis assumé : un vrai composé à trait d'union coupé devant une minuscule
+      // (« arc- » + « boutant ») perd son tiret ; aucun témoin corpus à ce jour, le gate
+      // 26 réf. mesure toute régression.
+      const cesure = /[\p{L}]-$/u.test(pTrim) && /^\p{Ll}/u.test(nTrim)
+      prev.text = cesure ? `${pTrim.slice(0, -1)}${nTrim}` : `${pTrim} ${nTrim}`
       prev.bold = prev.bold || l.bold // une fusion garde le gras de l'une ou l'autre
       prev.parts = undefined // le texte a changé : les positions ne correspondent plus
       lastY = l.y ?? lastY

@@ -27,6 +27,44 @@ function gridSection(id, title, img) {
   }
 }
 
+// Sépare les grilles qu'une section active situe (« ancrées ») de celles qui PRÉCÈDENT le premier
+// titre de section (« sans ancre »). Une photo à carreaux peut passer le classifieur de grille
+// (Love for Squares p3, couverture granny) : sans section où la suivre, elle finissait en fin de
+// patron en « Diagramme 1 » suivable rang par rang. Une grille sans ancre reste une image
+// ordinaire (rangée ensuite par associateImages : étape ou galerie), requalifiable à la main.
+// Mesure sur 17 PDF à diagrammes (26 grilles dessinées) : aucune vraie grille sans ancre.
+// Sans AUCUN titre localisé dans le PDF, tout reste ancré : rien ne permet de juger, et un patron
+// sans titres reconnus ne doit pas perdre ses diagrammes. Pur, mêmes entrées que promoteGridSections.
+export function splitUnanchoredGrids(reader, gridRegions, pages, { symbolZoneSections = [] } = {}) {
+  const grids = Array.isArray(gridRegions) ? gridRegions : []
+  const secs = Array.isArray(reader?.sections) ? reader.sections : []
+  const titleEvents = buildTitleEvents(secs, Array.isArray(pages) ? pages : [], symbolZoneSections)
+  const anchored = []
+  const unanchored = []
+  for (const r of grids) {
+    const located = titleEvents.length === 0 || activeSectionIndex(titleEvents, (r?.page || 1) - 1, r?.y ?? 0) != null
+    ;(located ? anchored : unanchored).push(r)
+  }
+  return { anchored, unanchored }
+}
+
+// Repli « diagramme pleine page » (une page du PDF évoque un diagramme, aucune grille ni région
+// n'a été extraite) : section dédiée « Diagramme » en fin de patron, avec son étape {chart}, comme
+// une grille promue. Sans étape {chart} le Lecteur ne montre rien et patternToMd n'écrit rien (le
+// diagramme se perdait à l'enregistrement). `reps` : compteur de répétitions détecté, gardé sur la
+// grille. Renvoie un NOUVEAU reader ; sans image, le reader d'entrée.
+export function appendChartSection(reader, img, { reps } = {}) {
+  if (!img) return reader
+  const secs = Array.isArray(reader?.sections) ? reader.sections : []
+  const used = new Set(secs.map((s) => s && s.id).filter(Boolean))
+  const title = 'Diagramme'
+  let id = slug(title) || 'diagramme'
+  while (used.has(id)) id = `${id}-2`
+  const section = gridSection(id, title, img)
+  if (reps) section.chart.reps = reps
+  return { ...reader, sections: [...secs, section] }
+}
+
 // Insère une section-diagramme par région `kind:'grid'`, en ordre de lecture (page, y),
 // après la section géométriquement active à la position de la grille (repli : fin du patron
 // si indéterminable). Ids uniques dédupliqués. `symbolZoneSections` (cf. associate.js) : les titres

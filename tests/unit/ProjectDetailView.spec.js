@@ -398,6 +398,18 @@ describe('ProjectDetailView', () => {
     await vi.waitFor(async () => expect((await db.projects.get(pid)).activeSize).toBe('L'), { timeout: 10000 })
   })
 
+  it('désélectionner la taille efface aussi l’index du lecteur', async () => {
+    const pid = await seedProject({ readerState: { size: 1, done: { 'a#0': true } } })
+    const w = mountDetail()
+    await flushPromises()
+    await w.find('#tab-infos').trigger('click')
+    await flushPromises()
+
+    await w.findAll('.chips--sizes .chip').find((c) => c.text() === 'M').trigger('click')
+    await vi.waitFor(async () => expect((await db.projects.get(pid)).activeSize).toBe(''), { timeout: 10000 })
+    expect((await db.projects.get(pid)).readerState).toEqual({ size: null, done: { 'a#0': true } })
+  })
+
   it("bascule sur l'onglet Sections et affiche le panneau sections (projet sans patron lié)", async () => {
     await seedProject()
     const w = mountDetail()

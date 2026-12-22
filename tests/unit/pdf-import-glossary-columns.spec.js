@@ -374,4 +374,56 @@ describe('readColumnGlossary', () => {
     }
     expect(r.consumed).toHaveLength(lines.length)
   })
+
+  // R0398 (Schachenmayr/REGIA, corpus hobbii fr, 2026-12-20) : page mêlant axes de
+  // diagramme, légende et vrai tableau de données — les colonnes d'abscisses régulières
+  // votaient comme un glossaire clé/déf et fabriquaient des entrées fausses. Les gardes
+  // de contenu (clé purement numérique, déf = suite de jetons de grille) les rejettent.
+  it('rejette le faux glossaire fabriqué par les axes numériques d’un diagramme (clés numériques)', () => {
+    // Géométrie réelle R0398 p.3 : numéro d'axe à x=177, second axe à x=319, légende à x=378.
+    const axis = (a, b, legend = null) => ({
+      text: legend ? `${a} ${b} ${legend}` : `${a} ${b}`,
+      parts: [
+        { x: 177, text: String(a) }, { x: null, text: ' ' },
+        { x: 319, text: String(b) },
+        ...(legend ? [{ x: null, text: ' ' }, { x: 378, text: legend }] : []),
+      ],
+    })
+    const lines = [
+      axis(19, 18, '= 1 m. en col. 07516 (Gras green)'),
+      axis(18, 17), axis(17, 16), axis(16, 15),
+    ]
+    // Sans les gardes : 4 entrées « 19 »=“18 = 1 m. en col. 07516…”, « 18 »=“17”…
+    expect(readColumnGlossary(lines)).toBeNull()
+  })
+
+  it('rejette le faux glossaire fabriqué par un tableau de données (déf = suite de jetons de grille)', () => {
+    // Géométrie réelle R0398 p.3 : libellé à x=32, colonne de valeurs à x=170.
+    const row = (label, values) => ({
+      text: `${label} ${values}`,
+      parts: [{ x: 32, text: label }, { x: null, text: ' ' }, { x: 170, text: values }],
+    })
+    const lines = [
+      row('Mailles pour le talon', '28 28 30 30 32 32 34'),
+      row('Longueur de la tige (cm)', '14 16 16 18 18 19 19'),
+      row('Largeur du talon (m.)', '28 28 30 30 32 32 34'),
+      row('au 4e tour', '0x 0x 1x 1x 1x 1x 1x'),
+    ]
+    // Sans les gardes : 4 entrées « Mailles pour le talon »=“28 28 30…”, etc.
+    expect(readColumnGlossary(lines)).toBeNull()
+  })
+
+  it('garde une vraie définition qui commence par un chiffre mais porte des lettres', () => {
+    // Garde-fou anti-sur-rejet : « 2 mailles ensemble » n'est PAS une suite de jetons de
+    // grille (le jeton « mailles » porte des lettres) et reste une définition valide.
+    const lines = [
+      two('m', 'Maille(s)'),
+      two('bc', 'Boucle centre'),
+      two('aug', '2 mailles ensemble'),
+      two('dim', 'Diminution simple'),
+    ]
+    const r = readColumnGlossary(lines)
+    expect(r.entries).toHaveLength(4)
+    expect(r.entries[2]).toEqual({ key: 'aug', def: '2 mailles ensemble' })
+  })
 })

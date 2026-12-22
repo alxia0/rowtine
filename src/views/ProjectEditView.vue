@@ -566,10 +566,19 @@ async function saveProject({ resetConfirmed = false, fixStockYarnId = null } = {
   // (cf. ProjectDetailView.setActiveSize), réécrit ici depuis l'état frais `avant`.
   if (isEdit.value) {
     delete payload.readerState
-    if (avant && !patternChanged && payload.activeSize && payload.activeSize !== avant.activeSize) {
+    // Taille retirée, ou autre patron : l'ancien index ne veut plus rien dire. Le lecteur
+    // retombe sur le libellé `activeSize` (effectiveSizeIndex), s'il en reste un.
+    if (avant?.readerState?.size != null && (patternChanged || (!payload.activeSize && avant.activeSize))) {
+      payload.readerState = { ...avant.readerState, size: null }
+    } else if (avant && !patternChanged && payload.activeSize && payload.activeSize !== avant.activeSize) {
       const pat = patternsStore.patterns.find((p) => p.id === newPatternId)
       const i = pat ? (patternToReader(pat)?.sizeLabels || []).indexOf(payload.activeSize) : -1
       if (i >= 0) payload.readerState = { ...avant.readerState, size: i }
+    }
+    // Autre patron : un même id de partie peut y désigner autre chose, on déplie tout.
+    if (patternChanged && avant?.readerState?.folded) {
+      const { folded, ...rest } = payload.readerState || avant.readerState
+      payload.readerState = rest
     }
   }
   // Technique des chaussettes : écrite sur l'état frais `avant`, comme la taille. Changer avec des

@@ -302,6 +302,21 @@ describe('ReaderChart — grille importée sans nombre de rangs (rows:0)', () =>
     expect(w.emitted('request-rows')).toBeTruthy()
   })
 
+  // Retour utilisatrice du 17/12 : le total de répétitions, une fois saisi, doit pouvoir être
+  // corrigé, comme le nombre de rangs ; même geste (request-reps) que la saisie initiale.
+  it('reps>0 → bouton de correction du total présent, émet request-reps', async () => {
+    const w = mountChart({ chart: { ...chart, reps: 4 }, modelValue: 1, currentRep: 2, readOnly: false })
+    const editBtn = w.find('.chart__editreps')
+    expect(editBtn.exists()).toBe(true)
+    await editBtn.trigger('click')
+    expect(w.emitted('request-reps')).toBeTruthy()
+  })
+
+  it('lecture seule + reps>0 → pas de bouton de correction du total', () => {
+    const w = mountChart({ chart: { ...chart, reps: 4 }, modelValue: 1, readOnly: true })
+    expect(w.find('.chart__editreps').exists()).toBe(false)
+  })
+
   it('lecture seule + rows>0 → pas de bouton de correction (non interactif)', () => {
     const w = mountChart({ chart, modelValue: 1, readOnly: true })
     expect(w.find('.chart__editrows').exists()).toBe(false)

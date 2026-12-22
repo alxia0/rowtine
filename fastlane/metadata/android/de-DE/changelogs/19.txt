@@ -1,0 +1,1 @@
+Handschuhe und Fäustlinge erkannt, erst eine Hand, dann die andere. Teile für andere Größen ausgegraut und einklappbar. Wiederholungen im Diagramm bleiben gespeichert. Besserer PDF-Import. Garne: Favoriten, Sternebewertung, Sortieren, Filtern, Export.

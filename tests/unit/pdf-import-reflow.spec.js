@@ -675,6 +675,65 @@ describe('reflowLines — coupure a l’interieur d’un vecteur de tailles', ()
   })
 })
 
+describe('reflowLines — parenthèse ouverte refermée par une suite chiffrée', () => {
+  // Cas réel : socks-with-diamond-pattern-r0398-fr, p. 2. Le PDF écrit le paragraphe
+  // continu « …fermer en rond (= 14/15/15/16/16 m. sur chaque aig.). Tric. un parement… »,
+  // coupé par la mise en page en pleine parenthèse. Sans la règle, le moteur en fait deux
+  // items dont le premier finit par « (= ».
+  it('recolle « …fermer en rond (= » + « 14/15/15/16/16 m. sur chaque aig.). … »', () => {
+    const out = reflowLines([
+      L('Monter 56/60/60/64/64 m. en bleu nuit chiné en les répartissant sur 4 aig. du jeu et fermer en rond (='),
+      L('14/15/15/16/16 m. sur chaque aig.). Tric. un parement en côtes en rayures comme suit : 3 trs en bleu nuit chiné, 6 trs'),
+      L('en Gras Green, 7 trs en bleu nuit chiné, 6 trs en Gras Green'),
+    ])
+    expect(out).toHaveLength(1)
+    expect(out[0].text).toContain('fermer en rond (= 14/15/15/16/16 m. sur chaque aig.). Tric. un parement')
+  })
+
+  it('recolle les autres formes réelles du corpus', () => {
+    // sicksack-fr : « …tourner l'ouvrage (= » + « 92 m.). »
+    expect(reflowLines([L('… 1 m.air pour tourner, tourner l’ouvrage (='), L('92 m.).')])).toHaveLength(1)
+    // dorn-children-s-sweater-fr : « …diagramme = (= » + « 240 (252) 264 (288) 300 mailles). »
+    expect(reflowLines([L('tricoter selon les indications du diagramme = (='), L('240 (252) 264 (288) 300 mailles).')])).toHaveLength(1)
+    // valentine-love-shawl-fr : « …3 m end (= » + « 26 m) »
+    expect(reflowLines([L('… 1 m env, aug levée DR, marqueur, 3 m end (='), L('26 m)')])).toHaveLength(1)
+    // sunflower-slip-top-no : « …omgangen rundt (= » + « 28 (31) 34 … ganger i bredden). »
+    expect(reflowLines([L('… strikk diagram A.1 omgangen rundt (='), L('28 (31) 34 (35) 38 (42) 46 ganger i bredden).')])).toHaveLength(1)
+    // back-to-the-beach-da : « …57 fastmasker (= » + « 57 fastmasker tilbage på omgangen). »
+    expect(reflowLines([L('… en mærketråd efter 57 fastmasker (='), L('57 fastmasker tilbage på omgangen).')])).toHaveLength(1)
+  })
+
+  it('ne recolle pas une puce numérotée à point après une parenthèse ouverte', () => {
+    // « 1) Cast on » après parenthèse ouverte est recollé DÉLIBÉRÉMENT par la règle
+    // existante (elle y voit la fermeture du vecteur) ; la puce à point, elle, n'ouvre
+    // ni ne ferme de parenthèse et reste un nouvel item.
+    const out = reflowLines([
+      L('Remarque (importante pour la suite'),
+      L('1. Cast on 50 sts.'),
+    ])
+    expect(out).toHaveLength(2)
+  })
+
+  it('ne recolle pas une suite chiffrée qui referme une parenthèse qui lui appartient', () => {
+    // Garde de profondeur : « 2 pelotes (100 g). » ouvre et referme SA parenthèse, la
+    // profondeur ne diminue pas → pas de recollage après « Fil (mérinos ».
+    const out = reflowLines([
+      L('Fil (mérinos'),
+      L('2 pelotes (100 g).'),
+    ])
+    expect(out).toHaveLength(2)
+  })
+
+  it('ne recolle pas une suite chiffrée sans parenthèse ouverte sur la ligne précédente', () => {
+    // Témoin discriminant : sans parenthèse ouverte, la règle ne s’applique pas.
+    const out = reflowLines([
+      L('Fermer en rond'),
+      L('14/15/15/16/16 m. sur chaque aig.).'),
+    ])
+    expect(out).toHaveLength(2)
+  })
+})
+
 describe('reflowLines — URL enroulée sur deux coupures de colonne (compass-rose-north-granny-square-fr)', () => {
   // Cas réel : le lien YouTube de l'abréviation « demi-dbr » est coupé sur TROIS lignes PDF.
   // La 1ère fusion (ligne 1 + 2) suit la règle générique « suite ouverte sur parenthèse »
@@ -2070,5 +2129,41 @@ describe('reflowLines — phrase coupée avant « rows 1-4 », « Rows flat » o
   it('garde-fou : « Rows » capitalisé suivi d\'un chiffre ou « Short » seul ne se recolle pas', () => {
     expect(join('Work the chart in the round with the larger needles and then', 'Rows 1-4: k all sts.')).toHaveLength(2)
     expect(join('Pattern note about Short', 'Stitches are worked flat.')).toHaveLength(2)
+  })
+})
+
+// Volga Moufles (21/12) : le total du pouce partait en étape à part, coupé juste après « = ».
+describe('reflowLines — ligne coupée après un « = » : le total reste avec sa phrase', () => {
+  const join = (a, b) => reflowLines([L(a, 700), L(b, 688)]).map((l) => l.text)
+  it('recolle « … sur le moufle = » + « 18 (20) 22 m. »', () => {
+    expect(join('Mettre les 16 (18) 20 m sur les aiguilles double pointes 3 mm et relever 2 m sur le moufle =', '18 (20) 22 m.'))
+      .toEqual(['Mettre les 16 (18) 20 m sur les aiguilles double pointes 3 mm et relever 2 m sur le moufle = 18 (20) 22 m.'])
+  })
+  it('garde-fou : après un « = », une puce numérotée ou un texte reste à part', () => {
+    expect(join('Légende =', '1) Monter les mailles')).toHaveLength(2)
+    expect(join('Signe utilisé sur le schéma : =', 'Maille endroit')).toHaveLength(2)
+  })
+})
+
+// Schachenmayr R0398 (21/12) : les mots coupés en fin de ligne PDF (« nu- » + « méro »)
+// étaient recollés WITH espace et tiret gardés (« nu- méro »). Le tiret collé à une lettre
+// est un trait de coupure : la jonction se fait sans espace et sans le tiret.
+describe('reflowLines — césure de fin de ligne : tiret collé à une lettre retiré, jonction sans espace', () => {
+  const join = (a, b) => reflowLines([L(a, 700), L(b, 688)]).map((l) => l.text)
+  it('recolle « nu- » + « méro » en « numéro » (cas réel R0398)', () => {
+    expect(join('Les dimensions de l’échantillon varient et fonction du nu-', 'méro d’aiguilles utilisées.'))
+      .toEqual(['Les dimensions de l’échantillon varient et fonction du numéro d’aiguilles utilisées.'])
+  })
+  it('recolle les autres césures du même PDF (« exac- »+« te », « At- »+« tention »)', () => {
+    expect(join('La répartition exac-', 'te des m. en largeur.')).toEqual(['La répartition exacte des m. en largeur.'])
+    expect(join('». At-', 'tention ! Au 1er rg.')).toEqual(['». Attention ! Au 1er rg.'])
+  })
+  it('garde-fou : un tiret ESPACÉ en fin de ligne (valeur pendante « – ») garde espace et tiret', () => {
+    expect(join('1 Knäuel Glitter Deluxe 30g, Farbe 18121 –', 'Garn B'))
+      .toEqual(['1 Knäuel Glitter Deluxe 30g, Farbe 18121 – Garn B'])
+  })
+  it('garde-fou : tiret collé suivi d’un chiffre ou d’une majuscule garde le comportement antérieur', () => {
+    expect(join('Col. 07516-', '07517 meliert')).toEqual(['Col. 07516- 07517 meliert'])
+    expect(join('laine Merino-', 'Extra fine')).toEqual(['laine Merino- Extra fine'])
   })
 })

@@ -104,6 +104,13 @@ describe('round-trip serializeProject → deserializeProject', () => {
     expect(restored.instancePattern).toBeNull()
   })
 
+  it('les parties repliées du lecteur (readerState.folded) reviennent de la sauvegarde', () => {
+    const suivi = { ...project, readerState: { size: 1, done: {}, folded: { manches: true } } }
+    const result = serializeProject(suivi, { sections, counters, sessions, diagrams })
+    const restored = deserializeProject(mainJson(result.files, result.dir, 'projet.json'), toFilesByName(result.files, result.dir, 'projet.json'))
+    expect(restored.project.readerState).toEqual(suivi.readerState)
+  })
+
   it('projet avec instance de patron + pdf : round-trip identique (project + instancePattern)', () => {
     const instancePattern = {
       id: 42,

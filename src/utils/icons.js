@@ -49,6 +49,11 @@ export const ICONS = {
   starFilled: {
     body: '<path d="M12 4.2l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4L4.2 9.9l5.4-.8z" fill="currentColor"/>',
   },
+  // Favori d'une laine : cœur au trait (non favorite) et cœur plein (favorite), même gabarit que star.
+  heart: { body: '<path d="M12 19.6 4.7 12.2a4.4 4.4 0 0 1 6.2-6.2l1.1 1.1 1.1-1.1a4.4 4.4 0 0 1 6.2 6.2z"/>' },
+  heartFilled: {
+    body: '<path d="M12 19.6 4.7 12.2a4.4 4.4 0 0 1 6.2-6.2l1.1 1.1 1.1-1.1a4.4 4.4 0 0 1 6.2 6.2z" fill="currentColor"/>',
+  },
   list: { body: '<path d="M4.5 7h15M4.5 12h15M4.5 17h15"/>' },
   // Menu « actions » (kebab) : trois points verticaux pleins, motif standard.
   kebab: {
@@ -193,6 +198,24 @@ export const ICONS = {
   talon: { body: '<path d="M8 4.5h8v8c0 4-2.2 7-5.6 7H8z"/><path d="M8 14.5h4"/>' },
   jambe: { body: '<path d="M8.5 4.5h7v15h-7z"/><path d="M8.5 7.5h7M8.5 10.5h7"/>' },
   gousset: { body: '<path d="M12 5 5.5 19h13z"/><path d="M12 10.5 9.6 16h4.8z"/>' },
+
+  // ─── Sections — Gants et moufles ─────────────────────────────────────────
+  // Main : moufle (corps arrondi, pouce sur le côté, ligne de poignet).
+  main: {
+    body:
+      '<path d="M8 20V9.6A4.5 4.5 0 0 1 12.5 5 4.5 4.5 0 0 1 17 9.4V20z"/>' +
+      '<path d="M8 13.4 5.3 11.3c-.9-.7-2 .4-1.2 1.3L8 16.8"/><path d="M8 17h9"/>',
+  },
+  // Pouce : un doigt seul, avec le pli de l'articulation.
+  pouce: { body: '<path d="M8.5 20V9.4C8.5 6.6 9.9 4.5 12 4.5s3.5 2.1 3.5 4.9V20"/><path d="M8.5 20h7M8.5 12.5h7"/>' },
+  // Doigts : quatre doigts côte à côte, de longueurs inégales.
+  doigts: {
+    body:
+      '<path d="M4.5 19V9.5a1.75 1.75 0 0 1 3.5 0V19"/><path d="M8 19V6a1.75 1.75 0 0 1 3.5 0v13"/>' +
+      '<path d="M11.5 19V4.8a1.75 1.75 0 0 1 3.5 0V19"/><path d="M15 19V7.5a1.75 1.75 0 0 1 3.5 0V19"/><path d="M4.5 19h14"/>',
+  },
+  // Poignet : bord-côtes, même dessin que la bordure.
+  poignet: { body: '<path d="M6.5 5.5v13M10 5.5v13M14 5.5v13M17.5 5.5v13"/>' },
 
   // ─── Sections — Motifs & technique ───────────────────────────────────────
   motif: { body: '<path d="M5 12c0-2.5 2-4.5 4.5-4.5S14 9.5 14 12s2 4.5 4.5 4.5"/><path d="M5 12c0 2.5 2 4.5 4.5 4.5"/>' },

@@ -24,6 +24,11 @@ export const KIND_TO_EN = {
   talon: 'heel',
   jambe: 'leg',
   gousset: 'gusset',
+  // Gants et moufles : `cuff` est déjà pris par `cotes` (chaussette), d'où `wrist`.
+  main: 'hand',
+  pouce: 'thumb',
+  doigts: 'fingers',
+  poignet: 'wrist',
   motif: 'motif',
   dentelle: 'lace',
   // Distinct de REF_TO_EN.echantillon ('gauge') : le kind de travail échantillon

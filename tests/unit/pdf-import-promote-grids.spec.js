@@ -3,7 +3,7 @@
 // (zone de re-synchro) : chaque section-diagramme doit avoir un `id` UNIQUE, sinon le
 // suivi de rang d'une grille contaminerait une autre.
 import { describe, it, expect } from 'vitest'
-import { promoteGridSections } from '@/utils/pdf-import/promote-grids'
+import { promoteGridSections, splitUnanchoredGrids, appendChartSection } from '@/utils/pdf-import/promote-grids'
 
 // Reader minimal : 2 sections de travail DÉJÀ normalisées (ids assignés, comme après
 // buildReaderFromPages). promoteGridSections n'y touche pas et déduplique les nouveaux ids
@@ -93,5 +93,62 @@ describe('promoteGridSections', () => {
     const last = out.sections[out.sections.length - 1]
     expect(last.kind).toBe('diagramme')
     expect(last.chart.img).toBe('data:img,Z')
+  })
+})
+
+// M3 : une grille qu'aucune section active ne situe (elle précède le premier titre de section) ne
+// peut pas être suivie à sa place : elle reste une image ordinaire. L'orchestrateur la retire de
+// la promotion AVANT l'ancrage des images.
+describe('splitUnanchoredGrids', () => {
+  it('grille sous un titre → ancrée ; grille au-dessus du premier titre → sans ancre', () => {
+    // Pages : « Dos » à y=700 ; une grille à y=800 est AVANT tout titre, une à y=500 est sous « Dos ».
+    const avant = grid(1, 800, 'data:img,PHOTO')
+    const apres = grid(1, 500, 'data:img,VRAI')
+    const { anchored, unanchored } = splitUnanchoredGrids(reader(), [avant, apres], pages())
+    expect(anchored).toEqual([apres])
+    expect(unanchored).toEqual([avant])
+  })
+
+  it('aucun titre localisé dans le PDF → tout reste ancré (ne pas perdre les diagrammes d’un patron sans titres)', () => {
+    const g = grid(1, 500, 'data:img,A')
+    const { anchored, unanchored } = splitUnanchoredGrids(reader(), [g], [[{ text: 'texte sans titre', y: 700 }]])
+    expect(anchored).toEqual([g])
+    expect(unanchored).toEqual([])
+  })
+
+  it('même page, y égal au titre : la grille à hauteur du titre est sous lui (ancrée)', () => {
+    const g = grid(1, 700, 'data:img,A')
+    expect(splitUnanchoredGrids(reader(), [g], pages()).anchored).toEqual([g])
+  })
+
+  it('entrées vides ou invalides → rien à écarter', () => {
+    expect(splitUnanchoredGrids(reader(), [], pages())).toEqual({ anchored: [], unanchored: [] })
+    expect(splitUnanchoredGrids(undefined, undefined, undefined)).toEqual({ anchored: [], unanchored: [] })
+  })
+})
+
+// M7 : le repli page-entière devient une section {chart} comme une grille promue.
+describe('appendChartSection', () => {
+  it('ajoute en fin de patron une section « Diagramme » avec étape {chart} et l’image', () => {
+    const out = appendChartSection(reader(), 'data:img,PAGE')
+    const last = out.sections[out.sections.length - 1]
+    expect(last).toMatchObject({ kind: 'diagramme', title: 'Diagramme', steps: [{ chart: true }] })
+    expect(last.chart).toMatchObject({ img: 'data:img,PAGE', rows: 0, cols: 0 })
+    expect(out.sections).toHaveLength(3)
+  })
+
+  it('reps conservé sur la grille ; id unique face à un id existant', () => {
+    const r = reader()
+    r.sections.push({ id: 'diagramme', kind: 'autre', title: 'Pris', steps: [{ t: 'x' }] })
+    const out = appendChartSection(r, 'data:img,PAGE', { reps: 3 })
+    const last = out.sections[out.sections.length - 1]
+    expect(last.chart.reps).toBe(3)
+    expect(last.id).not.toBe('diagramme')
+    expect(new Set(out.sections.map((s) => s.id)).size).toBe(out.sections.length)
+  })
+
+  it('sans image → reader inchangé', () => {
+    const r = reader()
+    expect(appendChartSection(r, '')).toBe(r)
   })
 })

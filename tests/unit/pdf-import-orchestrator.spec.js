@@ -11,6 +11,8 @@ vi.mock('@/utils/pdf', () => ({
 }))
 import { extractPages, extractDocMetaTitle, renderPdfPageToDataUrl, extractImagesWithPos, extractVectorRegions, readFileAsDataUrl } from '@/utils/pdf'
 import { parsePdfLocally } from '@/utils/pdf-import'
+import { patternToMd } from '@/utils/pattern-md/serialize'
+import { patternFromResult } from '@/utils/import-queue'
 
 const L = (text, o = {}) => ({ text, size: 10, bold: false, y: 0, ...o })
 const FILE = { name: 'pull.pdf' }
@@ -23,6 +25,15 @@ const NOMINAL = [[
   L('Corps', { bold: true }),
   L('Rang 1 : tricoter toutes les mailles à l’endroit.'),
   L('Rang 2 : tricoter toutes les mailles à l’envers.'),
+]]
+
+// Titres à des y réalistes (haut de page = y grand) : « Corps » est SOUS la couverture et au-dessus
+// des rangs, une image posée à y entre 400 et 780 précède le premier titre (aucune section active).
+const PAGE_AVEC_TITRE = () => [[
+  L('Pull Exemple', { size: 22, y: 780 }),
+  L('Corps', { bold: true, y: 400 }),
+  L('Rang 1 : tricoter toutes les mailles à l’endroit.', { y: 380 }),
+  L('Rang 2 : tricoter toutes les mailles à l’envers.', { y: 360 }),
 ]]
 
 describe('parsePdfLocally', () => {
@@ -147,10 +158,11 @@ describe('parsePdfLocally', () => {
   // (E — Cella) : extractImagesWithPos classe désormais certaines images raster kind:'grid'.
   // Elles doivent suivre le même sort que les grilles vectorielles : promotion en
   // section diagramme INTERACTIVE, pas simple image de galerie/ancrage.
+  // (M3 : titres à des y réalistes, l'image-grille est SOUS le titre « Corps » : une section est active.)
   it('image raster kind:grid → promue en diagramme interactif ; image simple → galerie ; pas de doublon (E)', async () => {
-    extractPages.mockResolvedValue(NOMINAL)
+    extractPages.mockResolvedValue(PAGE_AVEC_TITRE())
     extractImagesWithPos.mockResolvedValue([
-      { src: 'data:image/png;base64,GRIDIMG', page: 1, x: 100, y: 500, w: 200, h: 200, kind: 'grid' },
+      { src: 'data:image/png;base64,GRIDIMG', page: 1, x: 100, y: 200, w: 200, h: 200, kind: 'grid' },
       // Image simple très haut de page (y=5000) : aucune ligne d'ancrage au-dessus → galerie.
       { src: 'data:image/png;base64,PLAIN', page: 1, x: 0, y: 5000, w: 400, h: 300 },
     ])
@@ -168,16 +180,100 @@ describe('parsePdfLocally', () => {
   })
 
   it('image-grille promue → pas de repli page-entière redondant, même si une page évoque un diagramme (E)', async () => {
-    const withChartHint = [NOMINAL[0], [L('Diagramme point mousse')]]
+    const withChartHint = [PAGE_AVEC_TITRE()[0], [L('Diagramme point mousse')]]
     extractPages.mockResolvedValue(withChartHint)
     extractImagesWithPos.mockResolvedValue([
-      { src: 'data:image/png;base64,GRIDIMG', page: 1, x: 100, y: 500, w: 200, h: 200, kind: 'grid' },
+      { src: 'data:image/png;base64,GRIDIMG', page: 1, x: 100, y: 200, w: 200, h: 200, kind: 'grid' },
     ])
     const out = await parsePdfLocally(FILE)
     expect(out.reader.sections.some((s) => s.kind === 'diagramme')).toBe(true)
     // Sans la mise à jour de la condition de repli, detectChartPage aurait aussi déclenché
     // reader.chart page-entière (page 2 matche CHART_HINT_RE) — désormais évité.
     expect(out.reader.chart == null || out.reader.chart.img == null).toBe(true)
+  })
+
+  // M3 (vérification images/diagrammes du 26/09, Love for Squares p3) : une photo à carreaux passe
+  // le classifieur de grille. Sans section active à sa position (elle précède le premier titre de
+  // section), elle n'a pas d'endroit où être suivie : elle ne devient PAS un diagramme interactif
+  // (avant : « Diagramme 1 » relégué en fin de patron). Image ordinaire : rien n'est perdu.
+  // Titres à des y réalistes (haut de page = y grand) : « Corps » est SOUS la photo.
+  const toutesLesImages = (out) => [
+    ...out.pattern.gallery.map((g) => g.src),
+    ...out.reader.sections.flatMap((s) => s.steps.flatMap((st) => st.imgs || [])),
+  ]
+
+  it('M3 : image-grille AVANT le premier titre de section (photo à carreaux) → pas de diagramme, image conservée', async () => {
+    extractPages.mockResolvedValue(PAGE_AVEC_TITRE())
+    extractImagesWithPos.mockResolvedValue([
+      { src: 'data:image/png;base64,PHOTO', page: 1, x: 100, y: 600, w: 185, h: 185, kind: 'grid' },
+    ])
+    const out = await parsePdfLocally(FILE)
+    expect(out.reader.sections.some((s) => s.kind === 'diagramme')).toBe(false)
+    expect(toutesLesImages(out)).toContain('data:image/png;base64,PHOTO')
+  })
+
+  it('M3 : image-grille SOUS un titre de section → toujours promue (le garde ne touche pas les vrais diagrammes)', async () => {
+    extractPages.mockResolvedValue(PAGE_AVEC_TITRE())
+    extractImagesWithPos.mockResolvedValue([
+      { src: 'data:image/png;base64,VRAIGRID', page: 1, x: 100, y: 200, w: 300, h: 300, kind: 'grid' },
+    ])
+    const out = await parsePdfLocally(FILE)
+    const diag = out.reader.sections.find((s) => s.kind === 'diagramme')
+    expect(diag?.chart.img).toBe('data:image/png;base64,VRAIGRID')
+  })
+
+  it('M3 : région vectorielle kind:grid avant le premier titre → même règle (image de référence, pas de diagramme)', async () => {
+    extractPages.mockResolvedValue(PAGE_AVEC_TITRE())
+    extractImagesWithPos.mockResolvedValue([])
+    extractVectorRegions.mockResolvedValue([
+      { src: 'data:image/png;base64,VGRID', page: 1, x: 100, y: 600, w: 185, h: 185, kind: 'grid' },
+    ])
+    try {
+      const out = await parsePdfLocally(FILE)
+      expect(out.reader.sections.some((s) => s.kind === 'diagramme')).toBe(false)
+      expect(toutesLesImages(out)).toContain('data:image/png;base64,VGRID')
+    } finally {
+      extractVectorRegions.mockResolvedValue([]) // ne pas fuir vers les tests suivants
+    }
+  })
+
+  // M7 : le repli pleine page (aucune région, aucune grille raster, une page « diagramme ») posait
+  // `reader.chart` sans étape {chart} : le Lecteur ne rend un diagramme que pour une étape {chart},
+  // patternToMd ne l'écrit que là. Le repli devient une section « Diagramme » visible et sauvée.
+  it('M7 : repli page-entière → section diagramme avec étape {chart}, écrite dans le Rowtine-MD', async () => {
+    extractPages.mockResolvedValue([NOMINAL[0], [L('Diagramme point mousse')]])
+    extractImagesWithPos.mockResolvedValue([])
+    renderPdfPageToDataUrl.mockResolvedValue('data:image/jpeg;base64,PAGEDIAG')
+    const out = await parsePdfLocally(FILE)
+    const diag = out.reader.sections.find((s) => s.kind === 'diagramme')
+    expect(diag).toBeTruthy()
+    expect(diag.steps.some((st) => st.chart === true)).toBe(true)
+    expect(diag.chart.img).toBe('data:image/jpeg;base64,PAGEDIAG')
+    // Comme l'app (currentPattern) : le reader assemblé est posé DANS le patron avant la sérialisation.
+    const md = patternToMd(patternFromResult(out))
+    expect(md.md).toContain('![Diagramme](')
+    expect(md.files).toHaveLength(1)
+  })
+
+  it('M7 : le repli garde le compteur de répétitions détecté et ne laisse pas de reader.chart orphelin', async () => {
+    extractPages.mockResolvedValue([NOMINAL[0], [L('Diagramme : répéter le motif 4 fois')]])
+    extractImagesWithPos.mockResolvedValue([])
+    renderPdfPageToDataUrl.mockResolvedValue('data:image/jpeg;base64,PAGEDIAG')
+    const out = await parsePdfLocally(FILE)
+    const diag = out.reader.sections.find((s) => s.kind === 'diagramme')
+    expect(diag.chart.reps).toBe(4)
+    expect(out.reader.chart == null).toBe(true) // un seul endroit : la section
+  })
+
+  it('M7 : pas de doublon quand une grille ou une région existe déjà', async () => {
+    extractPages.mockResolvedValue([PAGE_AVEC_TITRE()[0], [L('Diagramme point mousse')]])
+    extractImagesWithPos.mockResolvedValue([
+      { src: 'data:image/png;base64,GRID', page: 1, x: 100, y: 200, w: 300, h: 300, kind: 'grid' },
+    ])
+    renderPdfPageToDataUrl.mockResolvedValue('data:image/jpeg;base64,PAGEDIAG')
+    const out = await parsePdfLocally(FILE)
+    expect(out.reader.sections.filter((s) => s.kind === 'diagramme')).toHaveLength(1)
+    expect(out.reader.sections.some((s) => s.chart?.img === 'data:image/jpeg;base64,PAGEDIAG')).toBe(false)
   })
 })
 

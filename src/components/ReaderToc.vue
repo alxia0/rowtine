@@ -21,6 +21,8 @@ const props = defineProps({
   // Id de la section courante (celle de `?section=`), pour marquer la puce active —
   // puce également exposée aux lecteurs d'écran via `aria-current`.
   activeId: { type: String, default: '' },
+  // Sections réservées à d'autres tailles que la mienne : puce atténuée, et dite comme telle.
+  mutedIds: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['navigate'])
 
@@ -32,7 +34,7 @@ const rowEl = ref(null)
 // Masqué si ≤ 1 section : rien à sommairer.
 const visible = computed(() => props.sections.length > 1)
 const items = computed(() =>
-  props.sections.map((sec) => ({ id: sec.id, label: sectionTitleLabel(sec, t) })),
+  props.sections.map((sec) => ({ id: sec.id, label: sectionTitleLabel(sec, t), muted: props.mutedIds.includes(sec.id) })),
 )
 
 // Centre la puce active dans la rangée : delta de rectangle converti en coordonnée de
@@ -63,7 +65,8 @@ watch(() => props.activeId, centerActive, { flush: 'post' })
         <button
           type="button"
           class="rtoc__chip"
-          :class="{ 'rtoc__chip--on': item.id === activeId }"
+          :class="{ 'rtoc__chip--on': item.id === activeId, 'rtoc__chip--out': item.muted }"
+          :aria-label="item.muted ? t('reader.scope.chip', { title: item.label }) : null"
           :aria-current="item.id === activeId ? 'true' : null"
           @click="emit('navigate', item.id)"
         >
@@ -115,6 +118,10 @@ watch(() => props.activeId, centerActive, { flush: 'post' })
   line-height: 1;
   white-space: nowrap;
   color: var(--ink-70);
+}
+.rtoc__chip--out {
+  opacity: 0.55;
+  box-shadow: none;
 }
 .rtoc__chip--on {
   background: var(--surface-lin);

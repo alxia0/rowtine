@@ -545,6 +545,10 @@
     "sortBrand": "Marque",
     "sortWeight": "Épaisseur",
     "sortPurchased": "Date d'achat",
+    "sortFavorites": "Favorites d'abord",
+    "sortRating": "Mieux notées d'abord",
+    "favoriteToggle": "Laine favorite", "ratingLabel": "Note de la laine", "ratingStar": "Noter {n} sur 5 étoiles",
+    "ratingValue": "Note : {n} sur 5",
     "add": "Ajouter une laine",
     "importRavelry": "Import Ravelry",
     "edit": "Modifier la laine",
@@ -678,6 +682,8 @@
     "filterGramsAll": "Tous les poids",
     "filterColorAll": "Toutes les couleurs",
     "filterUsageAll": "Tous les états",
+    "filterCritFavorite": "Favorites", "filterFavoriteAll": "Toutes les laines", "filterFavoriteOnly": "Favorites uniquement",
+    "filterCritRating": "Note", "filterRatingAll": "Toutes les notes", "filterRatingMin": "{n} étoile et plus | {n} étoiles et plus", "filterRatingMax": "5 étoiles",
     "filterCompositionAll": "Toutes les compositions",
     "colorCustomFamily": "Hors palette",
     "filterReset": "Réinitialiser",
@@ -975,6 +981,7 @@
       "markupTitle": "Ce que tu vois en mode « {editCode} »",
       "markupTag": "les accolades portent le marqueur de catégorie, toujours en anglais. Ne le traduis pas : l'app ne le reconnaîtrait plus, et le bloc quitterait l'aide-mémoire de ton projet.",
       "markupTitlePlaceholder": "Titre",
+      "markupSizes": "en première ligne d'une partie : elle n'est que pour ces tailles. Le mot « tailles » reste en français.",
       "markupSubtitle": "un sous-titre, à l'intérieur d'un bloc Techniques.",
       "markupSyntaxIntro": "En début de ligne :",
       "markupStep": "une étape",
@@ -1030,6 +1037,7 @@
     "exportCsv": "Export tableur (CSV)",
     "exportProjects": "Projets",
     "exportDone": "Fichier CSV exporté.",
+    "exportFailed": "L'export a échoué. Réessaie.",
     "trash": "Corbeille",
     "restoreItem": "Restaurer",
     "restoreShortfall": "Projet restauré, mais certaines pelotes réservées avaient été reprises par un autre projet entre-temps — l'allocation a été réduite en conséquence.",
@@ -1070,7 +1078,11 @@
         "purchaseDate": "Date d'achat",
         "composition": "Composition",
         "labels": "Caractéristiques",
-        "swatches": "Échantillons"
+        "swatches": "Échantillons",
+        "favorite": "Favorite",
+        "rating": "Note",
+        "favoriteYes": "oui",
+        "favoriteNo": "non"
       },
       "project": {
         "name": "Nom",
@@ -1239,6 +1251,14 @@
       "intro": "Présentation"
     },
     "noSize": "Aucune taille choisie — tous les chiffres sont affichés.",
+    "scope": {
+      "badge": "Taille {sizes} | Tailles {sizes}",
+      "out": "Réservée à la taille {sizes}. Ne concerne pas ta taille ({size}). | Réservée aux tailles {sizes}. Ne concerne pas ta taille ({size}).",
+      "showFor": "Déplier la partie {title}",
+      "chip": "{title}, autre taille",
+      "hideFor": "Replier la partie {title}",
+      "invite": "Certaines parties ne concernent que certaines tailles : choisis la tienne pour ne voir que les tiennes."
+    },
     "sizeChosen": "Taille {size}",
     "resume": "Revenir à mon étape",
     "resumeBadgeStep": "Dernier rang travaillé",
@@ -1286,6 +1306,7 @@
       "setRows": "Indiquer le nombre de rangs pour suivre ce diagramme",
       "setRowsPrompt": "Combien de rangs ce diagramme a-t-il ?",
       "editRows": "Corriger le nombre de rangs",
+      "editReps": "Corriger le nombre de répétitions",
       "rowsUnknownFull": "Rangs non renseignés — indique-les sur la carte du diagramme pour suivre.",
       "pane": "Diagramme épinglé",
       "pinned": "Affiché à droite",
@@ -1367,6 +1388,7 @@
       "vetement": "Vêtements",
       "accessoire": "Accessoires",
       "chaussette": "Chaussettes",
+      "gant": "Gants et moufles",
       "amigurumi": "Peluches",
       "technique": "Motifs & technique",
       "transversal": "Général"
@@ -1389,6 +1411,10 @@
       "talon": "Talon",
       "jambe": "Jambe / tige",
       "gousset": "Gousset",
+      "main": "Main (gant, moufle)",
+      "pouce": "Pouce",
+      "doigts": "Doigts",
+      "poignet": "Poignet / manchette",
       "motif": "Motif",
       "dentelle": "Dentelle",
       "echantillon": "Échantillon",
@@ -1421,10 +1447,12 @@
       "removeConfirm": "Retirer {n} exemplaire(s) efface leur progression. Continuer ?",
       "next": {
         "chaussette": "Chaussette suivante",
+        "main": "Main suivante",
         "generic": "Exemplaire suivant"
       },
       "title": {
         "chaussette": "Chaussette {n} / {total}",
+        "main": "Main {n} / {total}",
         "generic": "Exemplaire {n} / {total}"
       },
       "gap": "Chaussette {n} : {rows} rang de retard | Chaussette {n} : {rows} rangs de retard",
@@ -1541,7 +1569,10 @@
       "notATable": "Bloc « {block} » : contenu non reconnu (table attendue), conservé en notes",
       "unrecognizedLine": "Bloc « {block} » : « {line} » n'est pas reconnu ici, conservé en notes"
     },
-    "import": { "workInReference": "Le bloc {block} contient {count} ligne(s) d'instructions qui ne sont pas dans les étapes : vérifie-les dans le patron d'origine." },
+    "import": { "scopeUnresolved": "Section « {section} » : le titre parle de tailles que Rowtine ne retrouve pas dans ce patron. Elle reste visible pour toutes les tailles.",
+      "scopeOverflow": "Section « {section} » : son titre la réserve aux tailles {sizes}, mais elle contient des chiffres pour toutes les tailles. Elle reste visible pour toutes : vérifie où elle s'arrête.",
+      "scopeCheck": "Section « {section} » : réservée aux tailles {sizes}, mais elle contient aussi des chiffres pour d'autres tailles. Vérifie où elle s'arrête.",
+      "workInReference": "Le bloc {block} contient {count} ligne(s) d'instructions qui ne sont pas dans les étapes : vérifie-les dans le patron d'origine." },
     "blockName": {
       "abbr": "Abréviations",
       "sizeTable": "Tailles",
@@ -1575,6 +1606,7 @@
     },
     "section": {
       "unknownSizes": "Section « {section} » : taille(s) inconnue(s) « {sizes} » dans la grille",
+      "unknownScopeSizes": "Section « {section} » : tailles « {sizes} » inconnues de ce patron. La section reste visible pour toutes les tailles.",
       "unknownKind": "Section « {section} » : type inconnu « {kind} » (repli sur le type par défaut)",
       "orphanImage": "Section « {section} » : image indentée sans étape porteuse, ignorée",
       "extraChart": "Section « {section} » : une seule grille par section ; diagramme supplémentaire ignoré",

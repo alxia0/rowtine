@@ -21,7 +21,24 @@ const NOISE_RES = [
   /powered by tcpdf/i,
   // Mention de l'application Rowtine (« Suivez ce patron... dans l'application Rowtine : rowtine.app ») : parle de l'outil, pas du patron.
   /\browtine\b/i,
-  /copyright\s*©|©\s*\d{4}|all rights reserved|alle rechte vorbehalten|alle rettigheder|tutti i diritti|todos los derechos|wszelkie prawa|kaikki oikeudet|med ensamrätt|alle rechten voorbehouden/i,
+  /copyright\s*©|©\s*\d{4}|all rights reserved|alle rechte vorbehalten|alle rettigheder|tutti i diritti|todos los derechos|wszelkie prawa|kaikki oikeudet|med ensamrätt|alle rechten voorbehouden|\bdroits d['’]auteur\b/i,
+  // Idiome copyright FR sans © (alias « droits d'auteur » ci-dessus) — cas réel R0398
+  // p.1 : « MEZ GmbH, 2019. Nos modèles sont protégés par les droits d'auteur. », qui
+  // fuyait en lignes libres d'intro (bug #6 journalisé 2026-07-23, jamais livré).
+  // Bandeau « fil recommandé » + domaine éditeur en lignes libres (même PDF p.1 :
+  // « fil recommandé fil recommandé » puis « schachenmayr.com » seules sur leur ligne).
+  // Ancrés ^…$ : une mention du domaine EN MILIEU de phrase (« …sur le site
+  // www.schachenmayr.com. », conservée par l'idéal R0398) ne matche pas.
+  /^fil recommandé(?:\s+fil recommandé)*\s*$/i,
+  /^(?:https?:\/\/|www\.)?schachenmayr\.com\s*$/i,
+  // « Follow us » isolé, sans réseau nommé (cas réel R0398 p.1) : la formule existante
+  // plus bas exige hobbii/instagram/facebook dans la ligne.
+  /^follow us\s*$/i,
+  // En-tête/pied courant Schachenmayr « Titre • R0398 • V.1 4 » (cas réel R0398 p.3 :
+  // la ligne fuyait dans la section CONSEIL). Discriminant : deux puces « • » encadrant
+  // un code référence puis un numéro de version — aucune consigne réelle ne porte cette
+  // forme.
+  /•\s*[A-Z]{1,4}\d{2,}(?:\/[A-Z0-9]+)*\s*•\s*V\.?\d+/i,
   // Mention légale « usage personnel uniquement » — PDF réel Mia Cardigan v1.1 :
   // « Pattern and items knitted using this pattern are for personal use only. »
   // Sans © ni « rights reserved », elle échappe à la RE copyright ci-dessus ; effet
@@ -265,6 +282,14 @@ function isCaptionColumn(page) {
 const isCopyrightFooter = (text) => {
   const t = text.trim()
   return /^©\s?\p{L}/u.test(t) && t.split(/\s+/).length < 8
+}
+
+// Ligne reconnue comme bruit d'édition par les motifs connus (NOISE_RES) : en-tête caché
+// `hobbii-pattern-sku:`, pied, numéro de page, mention légale. Sert à l'ancrage des images
+// (associate.js) : ces lignes ne sont jamais la légende d'une photo.
+export function isExplicitNoiseLine(text) {
+  const t = String(text ?? '').trim()
+  return !!t && t.length <= NOISE_MAX_LEN && NOISE_RES.some((re) => re.test(t))
 }
 
 export function stripBoilerplate(pages) {

@@ -279,6 +279,7 @@ que cualquier patrón importado y verificado), te ofrece:
   cifras del patrón se filtran automáticamente** en consecuencia
   (puntos, filas, largos): cada línea muestra las cifras de tu talla,
   sin las notaciones «104 (108) 112…» que había que descifrar.
+- **Partes solo para algunas tallas**: cuando una parte solo concierne a algunas tallas, su título muestra «Tallas M, XL». Si la tuya no está, la parte aparece atenuada, sin casillas, y no cuenta en tu avance. Sigue siendo legible por completo; la flechita de su título la pliega o la despliega, y {app} recuerda tu elección junto con tu avance. Cambiar de talla no borra ninguna marca. Al importar un PDF, {app} solo restringe una parte si el título lo dice claramente; en caso de duda, todo sigue visible y un aviso te lo indica. En el editor es la línea `> {tailles M, XL}` justo debajo del título.
 - **El seguimiento paso a paso**: cada paso lo puedes marcar tocando su
   casilla o cualquier punto del tercio izquierdo de su tarjeta, con una
   barra de progreso global y por sección, y contadores de repetición
@@ -295,8 +296,15 @@ que cualquier patrón importado y verificado), te ofrece:
   puede tejerse de otra forma en otro proyecto. Cambiar de método de trabajo una vez empezado pide una
   confirmación y vuelve a poner los calcetines a cero, filas y diagramas incluidos; el resto del patrón no cambia. La notificación de la fila en curso
   sigue al ejemplar activo (o al que va con retraso) y lo nombra. ¿Una sección que repetir que no es
-  una manga, ni una parte del calcetín, ni una oreja? Dale el tipo «Genérico repetible» y ajusta
+  una manga, ni una parte del calcetín, ni una oreja, ni una mano? Dale el tipo «Genérico repetible» y ajusta
   después su número de ejemplares.
+  **Guantes y manoplas:** al importar un PDF, {app} los reconoce cuando un título del patrón habla de
+  un guante, una manopla o un mitón, o nombra a la vez la mano y el pulgar. El puño, la mano, el pulgar
+  y los dedos empiezan entonces con dos ejemplares, que se tejen uno tras otro: toda la mano 1 y luego
+  toda la mano 2, con el botón «Mano siguiente». Una parte que nombra un lado («Manopla izquierda») se
+  queda en un ejemplar; cuando la izquierda y la derecha están escritas las dos, solo se duplican las
+  partes anteriores a la primera. Las dos manos a la vez no se ofrecen. Si la importación se ha
+  equivocado, o no ha duplicado nada, ajusta el número de ejemplares en el editor del patrón.
 - **El diagrama interactivo**: el diagrama del patrón (extraído tal cual
   del PDF original) con una **banda que sigue tu fila en curso**, las
   filas ya hechas en gris, y un contador «Fila X de 52». Accesible
@@ -845,6 +853,7 @@ nada por error.
 
 *La ficha de una lana: su composición, la mención «Fibra vegetal», y sus dos etiquetas «Vegano» y «Fibras biológicas (GOTS)».*
 
+- **Favorita y valoración**: en la ficha de una lana, un corazón la marca como favorita y 5 estrellas permiten valorarla. Ambas se muestran también en su tarjeta del stock.
 - **El resumen** en la parte superior de la pantalla: número de
   ovillos, longitud y peso acumulados (que cambian solos a km y kg
   cuando los totales crecen), y el valor total de tu stock.
@@ -853,12 +862,12 @@ nada por error.
   como 660 m. El metraje de un solo ovillo se lee en la ficha de la lana.
 - **Buscar, filtrar, ordenar**: un campo de búsqueda y los botones
   **Filtrar** y **Ordenar** en la parte superior del stock. Filtrar abre una
-  ventana de dos niveles: la lista de siete criterios (**Marca**,
+  ventana de dos niveles: la lista de nueve criterios (**Marca**,
   **Etiqueta**, **Grosor**, **Peso del ovillo**, **Color**, **Composición**,
-  **Estado**: libre, reservada o usada), y luego, para el criterio tocado, sus valores. Una sola elección por
+  **Estado**: libre, reservada o usada, luego **Favoritas**: todas las lanas o solo las favoritas, y **Valoración**: a partir de un número de estrellas), y luego, para el criterio tocado, sus valores. Una sola elección por
   criterio, pero los criterios se acumulan; una pastilla en el botón Filtrar
   cuenta los filtros activos, y **Restablecer** los borra de un gesto.
-  Ordenar propone **Marca** (por defecto), **Grosor** o **Fecha de compra**.
+  Ordenar propone **Marca** (por defecto), **Grosor**, **Fecha de compra**, **Favoritas primero** o **Mejor valoradas primero**.
   Nada de esto se memoriza: cada vuelta al stock parte sin filtro, ordenado
   por marca.
 - **Editar, duplicar o eliminar** una lana desde el menú **Acciones**
@@ -1135,7 +1144,7 @@ no cuenta: se necesita una acción **registrada**.
     stock, la muestra (10 × 10 cm o 4 × 4 pulgadas). Cambiar de
     sistema no modifica ninguna de tus cifras guardadas, solo te las
     muestra de nuevo en la otra unidad.
-  - **Moneda** entre cinco (€, $, £, CHF, CA$). Se aplica a los
+  - **Moneda** entre seis (€, $, £, CHF, CA$ y el dólar australiano). Se aplica a los
     precios que introduzcas **a partir de ahora**: cada precio conserva la
     moneda en la que lo anotaste y **no se convierte nada**; la app te lo
     recuerda antes de confirmar.
@@ -1147,7 +1156,7 @@ no cuenta: se necesita una acción **registrada**.
     cálculo (CSV), para consultarlos o guardarlos en otro sitio. Las
     columnas siguen tus ajustes actuales: longitudes y pesos en el
     sistema de unidades elegido, precios seguidos de su
-    moneda en una columna aparte (cada precio conserva la suya).
+    moneda en una columna aparte (cada precio conserva la suya). La exportación de las lanas añade dos columnas, **Favorita** y **Valoración**. En Android el archivo no se guarda solo: {app} abre la hoja de compartir del teléfono, desde donde lo envías por correo, lo guardas en una carpeta o lo abres en una hoja de cálculo.
   - Una **papelera** universal: todo proyecto, lana, herramienta o patrón eliminado
     acaba ahí y puedes restaurarlo en cualquier momento (hasta que la
     vacíes a propósito).

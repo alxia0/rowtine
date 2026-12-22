@@ -711,3 +711,28 @@ describe('stripBoilerplate — mention de copyright répétée au milieu des pag
     expect(count(out, R)).toBe(4)
   })
 })
+
+describe('stripBoilerplate — bruit de couverture Schachenmayr/MEZ (R0398)', () => {
+  const pages = [[
+    { text: 'fil recommandé fil recommandé', y: 86 },
+    { text: 'schachenmayr.com', y: 45 },
+    { text: 'Follow us', y: 22 },
+    { text: 'MEZ GmbH, 2019. Nos modèles sont protégés par les droits d’auteur.', y: 17 },
+    { text: 'Chaussettes à motifs de losanges • R0398 • V.1 4', y: 814 },
+    { text: 'Vous trouverez le cours sous Conseils & astuces sur le site www.schachenmayr.com.', y: 182 },
+    { text: 'Col. 07516 (Gras green) 1 pelote', y: 518 },
+  ]]
+  it('retire le bandeau fil recommandé, le domaine seul, « Follow us », le copyright FR sans © et le pied courant', () => {
+    const kept = textes(stripBoilerplate(pages))
+    expect(kept).not.toContain('fil recommandé fil recommandé')
+    expect(kept).not.toContain('schachenmayr.com')
+    expect(kept).not.toContain('Follow us')
+    expect(kept).not.toContain('MEZ GmbH, 2019. Nos modèles sont protégés par les droits d’auteur.')
+    expect(kept).not.toContain('Chaussettes à motifs de losanges • R0398 • V.1 4')
+  })
+  it('garde-fou : la mention du domaine EN MILIEU de phrase et le contenu réel restent', () => {
+    const kept = textes(stripBoilerplate(pages))
+    expect(kept).toContain('Vous trouverez le cours sous Conseils & astuces sur le site www.schachenmayr.com.')
+    expect(kept).toContain('Col. 07516 (Gras green) 1 pelote')
+  })
+})

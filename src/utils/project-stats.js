@@ -68,9 +68,9 @@ export function projectYarnUsage(project, yarns) {
 // `{ done: 0, total: 0 }`) quand aucun patron n'est lié OU que son lecteur n'a aucune étape
 // comptable — même distinction « non calculable » que l'ancienne source, lue par
 // `BadgeComposer.vue` pour masquer complètement la ligne dans ce cas.
-function computeReaderRowsProgress(pattern, readerState) {
+function computeReaderRowsProgress(pattern, readerState, activeSize) {
   if (!pattern) return null
-  const rp = readerProgress(patternToReader(pattern), readerState)
+  const rp = readerProgress(patternToReader(pattern), readerState, activeSize)
   return rp.total > 0 ? { done: rp.done, total: rp.total } : null
 }
 
@@ -109,7 +109,7 @@ export function aggregateProjectStats(project, sessions, yarns, pattern = null, 
     bestStreak: longestStreakInWindow(daySet, win),
     activeDaysCount: activeDays(win, daySet).active,
     grid: buildGrid(win, byDay),
-    rowsProgress: computeReaderRowsProgress(pattern, project?.readerState),
+    rowsProgress: computeReaderRowsProgress(pattern, project?.readerState, project?.activeSize),
   }
 }
 

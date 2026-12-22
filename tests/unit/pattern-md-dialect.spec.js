@@ -10,6 +10,8 @@ import {
   frontmatterKeyToEn,
   frontmatterKeyToFr,
 } from '@/utils/pattern-md/dialect'
+import { mdToPattern } from '@/utils/pattern-md/parse'
+import { patternToMd } from '@/utils/pattern-md/serialize'
 
 // Kinds de travail (spec section-kinds.js), hors `pelote` (défaut non balisé).
 const WORK_KINDS_FR = [
@@ -80,6 +82,54 @@ describe('KIND_TO_EN / KIND_TO_FR', () => {
     for (const [fr, en] of Object.entries(KIND_TO_EN)) {
       expect(KIND_TO_FR[en]).toBe(fr)
     }
+  })
+})
+
+// Gants et moufles : balises EN hand/thumb/fingers/wrist <-> clés FR figées main/pouce/doigts/poignet.
+describe('gants et moufles (hand, thumb, fingers, wrist)', () => {
+  const HAND = [['main', 'hand'], ['pouce', 'thumb'], ['doigts', 'fingers'], ['poignet', 'wrist']]
+  const head = '---\nrowtine: 1\n---\n'
+
+  it('aller-retour balise EN <-> clé FR, par table et par helpers', () => {
+    for (const [fr, en] of HAND) {
+      expect(KIND_TO_EN[fr], fr).toBe(en)
+      expect(KIND_TO_FR[en], en).toBe(fr)
+      expect(kindToEn(fr), fr).toBe(en)
+      expect(kindToFr(en), en).toBe(fr)
+    }
+  })
+
+  it('aucune balise de bloc référence ne collisionne avec les quatre balises', () => {
+    const refTags = new Set(Object.values(REF_TO_EN))
+    for (const [, en] of HAND) expect(refTags.has(en), en).toBe(false)
+  })
+
+  it('parse « ## Pouce {thumb x2} » : kind pouce, 2 exemplaires, aucun avertissement', () => {
+    const r = mdToPattern(`${head}## Pouce {thumb x2}\n\n- 1 rang\n`)
+    expect(r.warnings).toEqual([])
+    expect(r.pattern.reader.sections[0]).toMatchObject({ kind: 'pouce', title: 'Pouce', copies: 2 })
+  })
+
+  it('parse chacune des quatre balises sans avertissement', () => {
+    for (const [fr, en] of HAND) {
+      const r = mdToPattern(`${head}## Titre {${en} x2}\n\n- 1 rang\n`)
+      expect(r.warnings, en).toEqual([])
+      expect(r.pattern.reader.sections[0], en).toMatchObject({ kind: fr, copies: 2 })
+    }
+  })
+
+  it('sérialise une section kind main, 2 exemplaires, en « {hand x2} »', () => {
+    const pattern = { meta: {}, reader: { sections: [{ id: 'm', kind: 'main', copies: 2, title: 'Main', steps: [{ t: 'a' }] }] } }
+    expect(patternToMd(pattern).md).toContain('## Main {hand x2}\n')
+  })
+
+  it('aller-retour complet : {hand x2} {thumb x2} {fingers x2} {wrist x2} se relisent à l\'identique', () => {
+    const secs = HAND.map(([fr], i) => ({ id: `s${i}`, kind: fr, copies: 2, title: `T${i}`, steps: [{ t: 'a' }] }))
+    const { md } = patternToMd({ meta: {}, reader: { sections: secs } })
+    for (const [, en] of HAND) expect(md).toContain(`{${en} x2}`)
+    const back = mdToPattern(md)
+    expect(back.warnings).toEqual([])
+    expect(back.pattern.reader.sections.map((s) => [s.kind, s.copies])).toEqual(HAND.map(([fr]) => [fr, 2]))
   })
 })
 

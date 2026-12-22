@@ -11,6 +11,7 @@ import { parseDecimal } from '@/utils/decimal'
 import { latestPurchaseDate, bainsOf } from '@/utils/purchases'
 import { normalizeLabels, orderedLabels } from '@/constants/yarn-labels'
 import { cleanSwatches, swatchSummary } from '@/utils/yarn-swatches'
+import { isFavorite, ratingOf } from '@/utils/yarn-rating'
 
 export function matchesQuery(yarn, query, t) {
   const q = String(query || '').trim().toLowerCase()
@@ -88,6 +89,19 @@ export function matchesUsageState(state, filterValue) {
   return !filterValue || state === filterValue
 }
 
+// Filtre « Favorites » de la popup Filtrer. Une valeur vide retient tout ; toute autre valeur
+// (« favorite ») ne retient que les laines favorites. Une fiche d'avant, sans le champ, n'est
+// jamais favorite (lecture tolérante par `isFavorite`).
+export function matchesFavorite(yarn, value) {
+  return !value || isFavorite(yarn)
+}
+
+// Filtre « Note » de la popup Filtrer : « n » (chaîne de 1 à 5) retient les laines notées n et
+// plus. Une valeur vide retient tout ; une laine non notée n'est jamais retenue.
+export function matchesRating(yarn, value) {
+  return !value || ratingOf(yarn) >= Number(value)
+}
+
 // Sentinelle du menu déroulant « Couleur » : regroupe les laines dont la couleur est hors
 // palette. Même mécanique que NO_BRAND ci-dessus : exportée pour être partagée telle quelle
 // entre les vues (même chaîne, jamais retapée à deux endroits).
@@ -156,6 +170,18 @@ export function sortYarns(list, sortBy, linesFor) {
       if (!db) return -1 // b sans date -> après
       return db.localeCompare(da) || parMarque(a, b) // ISO YYYY-MM-DD : ordre lexical = ordre chrono
     })
+  }
+
+  if (sortBy === 'favorites') {
+    // Deux groupes : les favorites regroupées en tête, puis les autres ; chaque groupe reste
+    // trié par marque (le tri par défaut). Copie du tableau : la liste reçue n'est pas modifiée.
+    return [...list].sort((a, b) => Number(isFavorite(b)) - Number(isFavorite(a)) || parMarque(a, b))
+  }
+
+  if (sortBy === 'rating') {
+    // Note décroissante ; les non notées valent 0 et finissent donc en dernier ; à note égale,
+    // par marque.
+    return [...list].sort((a, b) => ratingOf(b) - ratingOf(a) || parMarque(a, b))
   }
 
   if (sortBy === 'weight') {
@@ -239,6 +265,8 @@ export function yarnExportTable(yarns, { t, system, currency, locale, linesFor }
     lengthHeader, t('settings.export.yarn.quantity'), t('settings.export.yarn.price'), t('settings.export.yarn.currency'), t('settings.export.yarn.usedSkeins'),
     t('settings.export.yarn.dyeLot'), t('settings.export.yarn.purchaseDate'), t('settings.export.yarn.composition'),
     t('settings.export.yarn.labels'), t('settings.export.yarn.swatches'),
+    // Favori et note : en fin d'en-tête, pour ne déplacer aucune colonne existante.
+    t('settings.export.yarn.favorite'), t('settings.export.yarn.rating'),
   ]
   const rows = yarns.map((y) => {
     const lines = linesFor ? linesFor(y.id) : []
@@ -255,6 +283,9 @@ export function yarnExportTable(yarns, { t, system, currency, locale, linesFor }
       // détaillée et la carte du stock (revue finale du 06/08/2026).
       orderedLabels(y.labels).map((k) => t(`yarn.labels.${k}`)).join(', '),
       cleanSwatches(y.swatches).map((sw) => swatchSummary(sw, t)).join('; '),
+      // Favorite : oui/non traduit ; note de 1 à 5, vide si non notée (jamais un 0 inventé).
+      t(isFavorite(y) ? 'settings.export.yarn.favoriteYes' : 'settings.export.yarn.favoriteNo'),
+      ratingOf(y) || '',
     ]
   })
   return { head, rows }

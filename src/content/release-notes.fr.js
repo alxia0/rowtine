@@ -14,6 +14,18 @@
 // privacy-policy.fr.js.
 export const RELEASE_NOTES_FR = [
   {
+    version: '1.5.3',
+    notes: [
+      "Les gants, moufles et mitaines sont reconnus à l'import : poignet, main, pouce et doigts démarrent à deux exemplaires, et le lecteur enchaîne toute la main 1, puis toute la main 2. Ces types se choisissent aussi à la main dans l'éditeur.",
+      "Une partie réservée à d'autres tailles que la tienne est grisée, sans case à cocher, et ne compte pas dans ton avancement. Une flèche sur son titre permet de la replier.",
+      "Le total de répétitions d'un diagramme est conservé, et sa barre ressemble à celle des rangs.",
+      "L'import des PDF a été amélioré : des diagrammes retrouvés et mieux placés, et des textes lus dans le bon ordre.",
+      "Sur la fiche d'une laine, un cœur la marque comme favorite et 5 étoiles permettent de la noter. Les deux s'affichent sur sa carte dans le stock.",
+      "Dans le stock de laines, « Trier » propose « Favorites d'abord » et « Mieux notées d'abord ». Avec « Filtrer », tu peux ne garder que les favorites ou les laines à partir d'une note.",
+      "L'export tableur des laines a deux colonnes de plus : « Favorite » et « Note ».",
+    ],
+  },
+  {
     version: '1.5.2',
     notes: [
       "Tu peux choisir jusqu'à 5 patrons PDF d'un coup. Ils sont analysés un par un, avec un bilan fichier par fichier à la fin.",

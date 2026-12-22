@@ -8,6 +8,7 @@
 import { buildReference } from '../reader-reference'
 import { findSizeVectors, sizeLineTokens, hasAgeUnitWord, toPaperNotation } from './sizes'
 import { looksLikeTableRow, ROW_START_RE, isSizeOnlyLine } from './segment'
+import { isGridToken } from './glossary-columns'
 import { foldEszett } from './text-norm'
 import { hasActionableVerb } from './actionable-prose'
 // Retour d'usage — `slug` (accents + casse repliés, déjà utilisé pour la même
@@ -233,6 +234,27 @@ export function execAbbrLine(t) {
 // « clé = compte » (« Corner = 3trc, ch2, 3trc », « S = 29 ml ») est un vrai TITRE ou une
 // vraie donnée de taille par taille, jamais une entrée de glossaire.
 export const looksLikeBareCountDef = (def) => /^\d/.test(String(def).trim())
+
+// Ligne de TABLEAU DE DONNÉES : du texte portant des lettres PUIS une suite finale
+// d'au moins DEUX jetons de grille consécutifs (nombres, ratios « 56/14 », multiplicateurs
+// « 3x » — même discriminant que glossary-columns.js, réutilisé TEL QUEL via isGridToken).
+// Cas réel R0398 (2026-12-20) : le tableau de pointures REGIA, absorbé par la rubrique
+// ABRÉVIATIONS à la segmentation, dont les rangées (« Mailles pour le talon 28 28 30… »)
+// ne matchent aucun filet de la branche abbr et disparaissaient silencieusement. Garde
+// ÉTROITE, suppress-only dans l'esprit des voisines : un rang (« Monter 56 m. »), un
+// fragment (« env. 33 cm ») ou une vraie définition se terminent par des lettres et ne
+// matchent pas ; exiger DEUX jetons écarte les totaux isolés (« Total : 56 »).
+function isGridDataRowLine(t) {
+  const text = String(t)
+  if (!/\p{L}/u.test(text)) return false
+  const tokens = text.trim().split(/\s+/)
+  let run = 0
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    if (isGridToken(tokens[i])) run++
+    else break
+  }
+  return run >= 2
+}
 
 // Ligne structurellement candidate à une abréviation (« clé = déf »/« clé – déf ») mais
 // rejetée par le SEUL garde de forme (déf trop longue / finissant par « : »), à distinguer
@@ -522,6 +544,18 @@ const YARN_YARDAGE_RE = /\b\d+\s*(?:g|gr|gramm?e?s?)\b[^.]{0,20}?[=/][^.]{0,20}?
 // Garde anti-URL : une ligne contenant un lien (« … à trois aiguilles : https://… » tuto)
 // ne doit JAMAIS devenir la ligne aiguilles.
 const NEEDLE_BARE_RE = /(?:aiguilles?|needles?|crochet|nadel(?:n)?|pinde|n[åa]l|stickor|puikot|agujas?|ganchillo|ferri|uncinetto|naalden|druty|szyde[łl]ko|hook)\b\s*(?:n[°o]\s*)?\d/i
+// Voie « aig. » abrégé (FR) — cas réel Schachenmayr/REGIA R0398 (chaussettes à motifs de
+// losanges, corpus hobbii fr, 2026-12-20) : « Jeu d’aig. N° 2,5 – 3,0 » ne matche NI
+// NEEDLE_RE NI NEEDLE_BARE_RE — le mot-outil y est l’abréviation « aig. » (pas
+// « aiguille ») et la taille suit « N° » sans unité mm — et la ligne partait en Matériel
+// au lieu du bloc Aiguilles. Règle centrale respectée : NEEDLE_RE et NEEDLE_BARE_RE
+// restent bit-identiques, la voie est un disjonct SÉPARÉ dans isNeedleLine. Motif
+// linéaire (aucun `.*`, aucun lookahead) : aucun risque ReDoS, il s’exécute sous la borne
+// NEEDLE_REDOS_MAX_LEN commune. Garde de sens RESSERRÉE après revue sur le PDF réel :
+// exiger « N° » suivi d’un chiffre OU un nombre suivi de « mm » — la notation multi-tailles
+// en prose (« …sur chaque aig. 0 (1) 1 (0) 0 m. end.… », vecteur papier collé au mot-outil)
+// ne doit JAMAIS matcher, et « 1 aig. à laine » (sans taille) reste au Matériel.
+const NEEDLE_ABBR_RE = /\baig\.\s*(?:n[°o]\s*\d|\d+(?:[.,]\d+)?\s*mm)/i
 // Garde échantillon SUR LA SEULE voie NEEDLE_SIZE_FIRST_RE (poppy-children-s-cardigan-nl,
 // rosmarino-eyelet-ankle-socks-nl, cf. commentaire NEEDLE_SIZE_FIRST_RE ci-dessus) : une
 // ligne d'échantillon assimile deux grandeurs (= 10 cm, 10 x 10 cm, m x rangs) — GAUGE_RE
@@ -559,7 +593,7 @@ const NEEDLE_SF_MAX_LEN = 300
 // capte aujourd'hui — un changement de fidélité déguisé en correctif de sécurité. 4 000
 // plafonne le pire cas à ~2 ms sans toucher au classement d'aucune ligne plausible.
 const NEEDLE_REDOS_MAX_LEN = 4000
-const isNeedleLine = (t) => String(t).length <= NEEDLE_REDOS_MAX_LEN && !/https?:/i.test(t) && (NEEDLE_RE.test(t) || NEEDLE_BARE_RE.test(t) || (String(t).length <= NEEDLE_SF_MAX_LEN && NEEDLE_SIZE_FIRST_RE.test(t) && !GAUGE_RE.test(t)))
+const isNeedleLine = (t) => String(t).length <= NEEDLE_REDOS_MAX_LEN && !/https?:/i.test(t) && (NEEDLE_RE.test(t) || NEEDLE_BARE_RE.test(t) || NEEDLE_ABBR_RE.test(t) || (String(t).length <= NEEDLE_SF_MAX_LEN && NEEDLE_SIZE_FIRST_RE.test(t) && !GAUGE_RE.test(t)))
 
 // G3c — le filet global aiguilles (secours, sans section dédiée) ne doit PAS voler
 // une PHRASE D'INSTRUCTION menant par une amorce « avec/en utilisant/with/using… »
@@ -1795,6 +1829,18 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
         // capturer verbatim en note ne risque donc pas de faire disparaître un rang cochable
         // ni de fabriquer une fausse note à partir d'un fragment nu. Élargit
         // execNotationLegendLine (même clé) au lieu de dupliquer une liste de verbes.
+        notes.push(t)
+        line.consumed = true
+        continue
+      } else if (sec.ref === 'abbr' && isGridDataRowLine(t)) {
+        // Rangée de tableau de données égarée dans une section abbr (cas réel R0398,
+        // 2026-12-20 : tableau de pointures REGIA absorbé par la rubrique ABRÉVIATIONS) :
+        // aucun filet ci-dessus ne la reconnaît (pas de séparateur, pas de ponctuation
+        // finale) et elle disparaissait silencieusement — avant le garde anti-fabrication
+        // de readColumnGlossary elle survivait en FAUSSE entrée de glossaire, pire.
+        // Routée en note : contenu préservé, jamais transformé en fausse abréviation.
+        // Garde étroite (cf. isGridDataRowLine) : rangs, fragments et vraies déf ne
+        // matchent pas et gardent leur destination d'origine.
         notes.push(t)
         line.consumed = true
         continue

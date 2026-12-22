@@ -43,6 +43,11 @@ export function emptyYarn() {
     notes: '', // texte libre, alimenté notamment par l'import Ravelry (Comments + annexes)
     swatches: [], // échantillons saisis à la main : [{ mode, sizeMm, stitches, rows }], cf. utils/yarn-swatches.js
     storedIn: '', // lieu de rangement physique, alimenté notamment par « Stored in » (Ravelry)
+    // Jugement de l'utilisatrice sur la laine (cœur et étoiles de la fiche). Non indexés : aucune
+    // montée de schéma Dexie. Une fiche d'avant n'a pas ces champs — toujours les lire par
+    // `isFavorite` / `ratingOf` (src/utils/yarn-rating.js), jamais en direct.
+    favorite: false, // laine favorite (vrai/faux)
+    rating: 0, // note de 1 à 5 étoiles ; 0 = non notée
   }
 }
 

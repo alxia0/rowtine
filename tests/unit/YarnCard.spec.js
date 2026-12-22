@@ -80,3 +80,38 @@ describe('YarnCard', () => {
     expect(w.find('.ycard__labels').exists()).toBe(false)
   })
 })
+
+describe('YarnCard, favori et note', () => {
+  const mountWith = (extra) =>
+    mount(YarnCard, {
+      props: { yarn: { ...YARN, ...extra }, usage: USAGE },
+      global: { plugins: [i18n, createPinia()], stubs: { ThumbImage: true } },
+    })
+
+  it('une laine favorite montre un cœur plein, nommé pour les lecteurs d’écran', () => {
+    const w = mountWith({ favorite: true })
+    const icon = w.find('.ycard__fav .app-icon')
+    expect(icon.exists()).toBe(true)
+    expect(icon.attributes('aria-label')).toBe(fr.yarn.favoriteToggle)
+  })
+
+  it('une laine notée montre sa note en chiffre, avec un nom accessible complet', () => {
+    const w = mountWith({ rating: 4 })
+    const note = w.find('.ycard__rating')
+    expect(note.text()).toBe('4')
+    expect(note.attributes('aria-label')).toBe(fr.yarn.ratingValue.replace('{n}', '4'))
+  })
+
+  it('ni favori ni note : aucun des deux éléments, et la carte est identique à celle d’une fiche d’avant', () => {
+    const avant = mountWith({})
+    const neuve = mountWith({ favorite: false, rating: 0 })
+    expect(avant.find('.ycard__fav').exists()).toBe(false)
+    expect(avant.find('.ycard__rating').exists()).toBe(false)
+    expect(neuve.html()).toBe(avant.html())
+  })
+
+  it('une note illisible (hors plage) n’affiche rien', () => {
+    expect(mountWith({ rating: 7 }).find('.ycard__rating').exists()).toBe(false)
+    expect(mountWith({ rating: 'abc' }).find('.ycard__rating').exists()).toBe(false)
+  })
+})

@@ -250,6 +250,7 @@ importé et vérifié), tu obtiens :
 
 - **Le sélecteur de taille** : tu choisis ta taille une fois, et **tous les
   chiffres du patron se filtrent automatiquement** pour toi (mailles, rangs, longueurs) : chaque ligne affiche les chiffres de ta taille, sans les « 104 (108) 112… » à décoder.
+- **Les parties réservées à certaines tailles** : quand une partie ne concerne que quelques tailles, son titre porte la mention « Tailles M, XL ». Si ta taille n'en fait pas partie, la partie est grisée, sans case à cocher, et ne compte pas dans ton avancement. Elle reste lisible en entier ; la petite flèche sur son titre la replie ou la déplie, et {app} retient ce choix avec ta progression. Changer de taille n'efface aucune coche. À l'import d'un PDF, {app} ne réserve une partie que si le titre le dit clairement ; en cas de doute, tout reste visible et un avertissement te le signale. Dans l'éditeur, c'est la ligne `> {tailles M, XL}` placée juste sous le titre.
 - **Le suivi pas à pas** : chaque étape est cochable, d'un appui sur sa case ou
   n'importe où dans le tiers gauche de sa carte, avec une barre de
   progression globale et par section, et des compteurs de répétition intégrés
@@ -265,8 +266,16 @@ importé et vérifié), tu obtiens :
   chaussette, et l'écart entre les deux s'affiche). Un même patron peut donc se tricoter
   autrement dans un autre projet. Changer de mode de réalisation après avoir commencé demande une
   confirmation et fait repartir les chaussettes de zéro, rangs et diagrammes compris ; le reste du patron ne bouge pas. La notification du rang en cours suit l'exemplaire actif (ou celui qui a du retard) et le nomme.
-  Une section à répéter qui n'est ni une manche, ni une partie de chaussette, ni une oreille ? Donne-lui
+  Une section à répéter qui n'est ni une manche, ni une partie de chaussette, ni une oreille, ni une main ? Donne-lui
   le type « Générique répétable », puis règle son nombre d'exemplaires.
+  **Gants, moufles et mitaines :** à l'import d'un PDF, {app} les reconnaît quand un titre du patron
+  parle de moufle, de gant ou de mitaine, ou nomme à la fois la main et le pouce. Le poignet, la main,
+  le pouce et les doigts démarrent alors à deux exemplaires, qui se suivent : toute la main 1, puis
+  toute la main 2, avec le bouton « Main suivante ». Une partie qui nomme un côté (« Moufle
+  gauche ») reste à un exemplaire ; quand la gauche et la droite sont écrites toutes les deux, seules
+  les parties placées avant la première sont doublées. Les deux mains en même temps ne sont pas
+  proposées. Si l'import s'est trompé, ou n'a rien doublé, règle le nombre d'exemplaires dans
+  l'éditeur du patron.
 - **Le diagramme interactif** : le diagramme du patron (extrait tel quel du PDF
   d'origine) avec une **bande qui suit le rang en cours**, les rangs déjà faits
   grisés, et un compteur « Rang X sur 52 ». Accessible directement dans la page
@@ -728,6 +737,7 @@ l'app t'arrête et te demande confirmation : rien ne se perd par erreur, ici no
 
 *La fiche d'une laine : sa composition, la mention « Fibre végétale », et ses deux étiquettes « Vegan » et « Fibres biologiques (GOTS) ».*
 
+- **Favorite et note** : sur la fiche d'une laine, un cœur la marque comme favorite et cinq étoiles permettent de la noter. Les deux s'affichent aussi sur sa carte dans le stock.
 - **Le récapitulatif** en haut de l'écran : nombre de pelotes, longueur et
   poids cumulés (qui basculent tout seuls en km et en kg quand les totaux
   deviennent importants), et la valeur totale de ton stock.
@@ -736,10 +746,10 @@ l'app t'arrête et te demande confirmation : rien ne se perd par erreur, ici no
   seule pelote se lit sur la fiche de la laine.
 - **Rechercher, filtrer, trier** : un champ de recherche et les boutons
   **Filtrer** et **Trier** en haut du stock. Filtrer ouvre une fenêtre à deux
-  niveaux : la liste de sept critères (**Marque**, **Label**, **Épaisseur**, **Poids de pelote**, **Couleur**, **Composition**, **État** : libre, réservée ou utilisée), puis, pour le critère touché, ses valeurs. Un seul choix par critère, mais les critères se
+  niveaux : la liste de neuf critères (**Marque**, **Label**, **Épaisseur**, **Poids de pelote**, **Couleur**, **Composition**, **État** : libre, réservée ou utilisée, puis **Favorites** : toutes les laines ou seulement les favorites, et **Note** : à partir d'un nombre d'étoiles), puis, pour le critère touché, ses valeurs. Un seul choix par critère, mais les critères se
   cumulent ; une pastille sur le bouton Filtrer compte les filtres actifs, et
   **Réinitialiser** les efface d'un geste. Trier propose **Marque** (le
-  défaut), **Épaisseur** ou **Date d'achat**. Rien de tout cela ne se
+  défaut), **Épaisseur**, **Date d'achat**, **Favorites d'abord** ou **Mieux notées d'abord**. Rien de tout cela ne se
   mémorise : chaque retour sur le stock repart sans filtre, trié par marque.
 - **Modifier, dupliquer ou supprimer** une laine depuis le menu **Actions**
   (icône verticale à trois points) en haut de sa fiche. « Dupliquer » est pratique
@@ -980,7 +990,7 @@ Ce que la **série** compte, ce sont les jours où tu as enregistré **au moins 
   - **Métrique** (mètres, grammes) ou **impérial** (yards, onces, livres) ; tout suit : la saisie de tes pelotes, les totaux du stock, l'échantillon
     (10 × 10 cm ou 4 × 4 pouces). Changer de système ne modifie pas tes
     chiffres enregistrés, il les réaffiche dans l'autre unité.
-  - **Devise** parmi cinq (€, $, £, CHF, $ CA). Elle s'applique aux prix
+  - **Devise** parmi six (€, $, £, CHF, $ CA et le dollar australien). Elle s'applique aux prix
     que tu saisis **ensuite** : chaque prix garde la devise dans laquelle tu l'as noté,
     **rien n'est converti** ; l'app te le rappelle avant de valider.
   - Ces deux réglages te sont proposés **dès le premier écran** à l'ouverture
@@ -990,7 +1000,7 @@ Ce que la **série** compte, ce sont les jours où tu as enregistré **au moins 
   - Export de ton stock, de tes projets ou de tes patrons en tableur (CSV),
     pour les consulter ou les sauvegarder ailleurs. Les colonnes suivent tes
     réglages : longueurs et poids dans ton système d'unités, prix suivis de
-    leur devise dans une colonne à part (chaque prix garde la sienne).
+    leur devise dans une colonne à part (chaque prix garde la sienne). L'export des laines a aussi deux colonnes, **Favorite** et **Note**. Sur Android, le fichier n'est pas enregistré tout seul : {app} ouvre la feuille de partage du téléphone, d'où tu l'envoies par courriel, le ranges dans un dossier ou l'ouvres dans un tableur.
   - **Corbeille** universelle : tout projet, laine, outil ou patron supprimé s'y
     retrouve et peut être restauré à tout moment (jusqu'à vidage volontaire).
 - **Dossier {app}** : tout ce que tu tricotes ou crochètes n'existe que dans cette app, sur ton appareil, nulle part ailleurs. Le dossier de sauvegarde en garde une copie, écrite **en continu** (tu n'as jamais rien à déclencher ni à y penser), pour la retrouver si tu perds ton appareil, s'il casse

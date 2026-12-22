@@ -64,6 +64,22 @@ async function expectNotUnderDock(page, snack) {
   expect(ok).toBe(true)
 }
 
+// Version souple, pour la confirmation qui suit la fermeture de la sélection (décision de
+// Julien du 13/12/2026) : le message peut passer quelques secondes sur la pastille du chrono
+// revenue, à condition d'être peint DEVANT la barre (z-index plus haut), jamais dessous.
+async function expectAboveDock(page, snack) {
+  const ok = await snack.evaluate((el) => {
+    const dock = document.querySelector('.chrono-dock')
+    if (!dock || dock.contains(el)) return true
+    const a = el.getBoundingClientRect()
+    const b = dock.getBoundingClientRect()
+    if (a.bottom <= b.top || a.top >= b.bottom) return true
+    const z = (n) => Number.parseInt(getComputedStyle(n).zIndex, 10) || 0
+    return z(el) > z(dock)
+  })
+  expect(ok).toBe(true)
+}
+
 async function partageNames(page) {
   return page.evaluate(async () => (await window.__E2E_PARTAGE_STORAGE__.readdir('Partage')).map((e) => e.name).sort())
 }
@@ -118,7 +134,7 @@ test('sélection de photos : coche, tout sélectionner, enregistrement avec prog
   await shot(page, '03-progression')
 
   await expectOnTop(page.getByText(`${total} photos enregistrées dans Rowtine/Partage`))
-  await expectNotUnderDock(page, page.locator('.snack', { hasText: 'photos enregistrées' }))
+  await expectAboveDock(page, page.locator('.snack', { hasText: 'photos enregistrées' }))
   await shot(page, '04-confirmation')
   // Réussite : la sélection se referme.
   await expect(page.locator('[data-test="photos-save-bar"]')).toHaveCount(0)

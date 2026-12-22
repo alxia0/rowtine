@@ -147,3 +147,30 @@ describe('yarnExportTable', () => {
     expect(rows[1][col]).toBe('')
   })
 })
+
+// Favori et note : deux colonnes ajoutées EN FIN, pour ne déplacer aucune colonne existante.
+describe('yarnExportTable, favori et note', () => {
+  it('les deux colonnes closent l’en-tête, après « Échantillons »', () => {
+    const { head } = yarnExportTable([laineComplete], { t, linesFor })
+    expect(head.slice(-3)).toEqual([
+      t('settings.export.yarn.swatches'), t('settings.export.yarn.favorite'), t('settings.export.yarn.rating'),
+    ])
+  })
+
+  it('une laine favorite et notée sort « oui » et sa note', () => {
+    const { rows } = yarnExportTable([{ ...laineComplete, favorite: true, rating: 4 }], { t, linesFor })
+    expect(rows[0].slice(-2)).toEqual([t('settings.export.yarn.favoriteYes'), 4])
+  })
+
+  it('une fiche d’avant, sans les champs, sort « non » et une note vide', () => {
+    const { head, rows } = yarnExportTable([laineMinimale], { t, linesFor })
+    expect(rows[0].slice(-2)).toEqual([t('settings.export.yarn.favoriteNo'), ''])
+    expect(rows[0]).toHaveLength(head.length)
+  })
+
+  it('une note illisible sort vide, jamais une valeur inventée', () => {
+    const { rows } = yarnExportTable([{ ...laineMinimale, rating: 9 }, { ...laineMinimale, rating: 'abc' }], { t, linesFor })
+    expect(rows[0].at(-1)).toBe('')
+    expect(rows[1].at(-1)).toBe('')
+  })
+})

@@ -141,6 +141,8 @@ watch(
       <button class="chart__btn" :disabled="currentRep <= 1" :aria-label="$t('reader.chart.repPrev')" @click="emit('update:currentRep', currentRep - 1)"><AppIcon name="minus" :size="16" /></button>
       <span class="chart__repval">{{ currentRep }} / {{ chart.reps }}</span>
       <button class="chart__btn" :disabled="currentRep >= chart.reps" :aria-label="$t('reader.chart.repNext')" @click="emit('update:currentRep', currentRep + 1)"><AppIcon name="plus" :size="16" /></button>
+      <!-- Corriger le total une fois saisi (retour utilisatrice 17/12), même geste que la saisie. -->
+      <button class="chart__btn chart__editreps" :aria-label="$t('reader.chart.editReps')" @click="emit('request-reps')"><AppIcon name="edit" :size="14" aria-hidden="true" /></button>
     </div>
     <button v-else-if="!readOnly && hasRows" class="chart__addrep btn" @click="emit('request-reps')"><AppIcon name="plus" :size="17" /> {{ $t('reader.chart.addRep') }}</button>
     <div v-if="hasRows && isLinear && Number(chart.cols) > 0" class="chart__colhint">
@@ -281,7 +283,10 @@ watch(
   display: grid;
   place-items: center;
 }
-.chart__rowbar {
+/* La barre de répétition reprend la forme de celle des rangs : elle n'avait aucun style
+   (essai Huawei du 17/12 : libellé, boutons et valeur empilés à la verticale). */
+.chart__rowbar,
+.chart__repbar {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
@@ -298,7 +303,8 @@ watch(
   font-weight: 700;
   color: var(--ink-55);
 }
-.chart__val {
+.chart__val,
+.chart__repval {
   font-weight: 800;
   font-size: 17px;
   min-width: 74px;

@@ -269,6 +269,7 @@ imported and checked pattern), it gives you:
   pattern filters itself automatically** for you (stitches, rows,
   lengths). Every line shows the figures for your size, with no
   "104 (108) 112…" to decode.
+- **Parts for some sizes only**: when a part only concerns a few sizes, its heading shows “Sizes M, XL”. If yours is not one of them, the part is greyed out, has no checkbox and does not count in your progress. You can still read all of it; the small arrow on its heading folds or unfolds it, and {app} remembers your choice with your progress. Changing size erases no tick. When importing a PDF, {app} only restricts a part if its heading says so clearly; when in doubt, everything stays visible and a warning tells you. In the editor, it is the line `> {tailles M, XL}` just under the heading.
 - **Step-by-step tracking**: check off each step by tapping its box or
   anywhere in the left third of its card, with an overall and
   per-section progress bar, and built-in repeat counters
@@ -284,8 +285,15 @@ imported and checked pattern), it gives you:
   and the gap between them is shown). The same pattern can therefore be knitted differently in another
   project. Changing the working method after you have started asks for confirmation and sends the socks back
   to zero, rows and charts included; the rest of the pattern stays as it is. The current-row notification follows the active copy (or the one
-  that is behind) and names it. A section to repeat that is not a sleeve, a sock part or an ear?
+  that is behind) and names it. A section to repeat that is not a sleeve, a sock part an ear or a hand?
   Give it the "Generic repeatable" type, then set its number of copies.
+  **Gloves and mittens:** when importing a PDF, {app} recognises them when a heading of the pattern
+  mentions a glove, a mitten or mitts, or names both the hand and the thumb. The cuff, hand, thumb and
+  fingers then start at two copies, worked one after the other: the whole of hand 1, then the whole of
+  hand 2, with the "Next hand" button. A part that names a side ("Left mitten") stays at one copy; when
+  both the left and the right are written out, only the parts before the first of them are doubled.
+  Working both hands at the same time is not offered. If the import got it wrong, or doubled nothing,
+  set the number of copies in the pattern editor.
 - **The interactive chart**: the pattern's diagram (lifted straight
   from the original PDF) with a **band that follows your current
   row**, rows already done shown greyed out, and a "Row X of 52"
@@ -821,6 +829,7 @@ and asks for confirmation: nothing gets lost by mistake here either.
 
 *A yarn's page: its fibre content, the "Plant fibre" note, and its two labels "Vegan" and "Organic fibres (GOTS)".*
 
+- **Favourite and rating**: on a yarn's page, a heart marks it as a favourite and 5 stars let you rate it. Both also show on its card in the stash.
 - **The summary** at the top of the screen: number of skeins, total
   length and weight (switching on their own to km and kg once your
   totals get large), and your stash's total value.
@@ -828,13 +837,11 @@ and asks for confirmation: nothing gets lost by mistake here either.
   weight **of the whole lot**: 4 skeins of 165 yd show 660 yd. The length of
   a single skein is on the yarn's page.
 - **Search, filter, sort**: a search field and the **Filter** and **Sort**
-  buttons at the top of the stash. Filter opens a two-level window: the list
-  of seven criteria (**Brand**, **Label**, **Weight**, **Skein weight**,
-  **Colour**, **Composition**, **Status**: free, reserved or used), then, for the criterion you tapped, its
+  buttons at the top of the stash. Filter opens a two-level window: the list of nine criteria (**Brand**, **Label**, **Weight**, **Skein weight**,
+  **Colour**, **Composition**, **Status**: free, reserved or used, then **Favourites**: all yarns or favourites only, and **Rating**: from a given number of stars), then, for the criterion you tapped, its
   values. One choice per criterion, but criteria combine; a badge on the
   Filter button counts the active filters, and **Reset** clears them in one
-  gesture. Sort offers **Brand** (the default), **Weight** or **Purchase
-  date**. None of this is remembered: every return to the stash starts
+  gesture. Sort offers **Brand** (the default), **Weight**, **Purchase date**, **Favourites first** or **Highest rated first**. None of this is remembered: every return to the stash starts
   again with no filter, sorted by brand.
 - **Edit, duplicate or delete** a yarn from the **Actions** menu
   (vertical three-dot icon) at the top of its page. "Duplicate" is handy for the same
@@ -1102,7 +1109,7 @@ doesn't count: it takes a **logged** action.
     everything follows: entering your skeins, stash totals, gauge
     (10 × 10 cm or 4 × 4 inches). Switching systems doesn't change any
     of your saved numbers, it just redisplays them in the other unit.
-  - **Currency** among five (€, $, £, CHF, CA$). It applies to the
+  - **Currency** among six (€, $, £, CHF, CA$ and the Australian dollar). It applies to the
     prices you enter **from then on**: each price keeps the currency you
     noted it in and **nothing is converted**; the app reminds you of this
     before confirming.
@@ -1113,8 +1120,7 @@ doesn't count: it takes a **logged** action.
   - Export your stash, projects or patterns to a spreadsheet (CSV), to
     view or back them up elsewhere. Columns follow your current
     settings: lengths and weights in your chosen unit system, prices
-    followed by their currency in a column of its own (each price keeps
-    its own).
+    followed by their currency in a column of its own (each price keeps its own). The yarn export also has two more columns, **Favourite** and **Rating**. On Android the file is not saved by itself: {app} opens your phone's share sheet, from where you send it by email, put it in a folder or open it in a spreadsheet app.
   - A universal **Trash**: any project, yarn, tool or pattern you delete
     ends up there and can be restored at any time (until you empty it
     on purpose).

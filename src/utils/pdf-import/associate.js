@@ -1,6 +1,7 @@
 // Cœur PUR de l'association image → step (point #5). Aucune dépendance pdfjs/DOM.
 // Relie une image extraite (avec position) à la ligne d'instruction qu'elle illustre :
-//  1. ancrage géométrique : ligne de texte immédiatement AU-DESSUS de l'image (même page) ;
+//  1. ancrage géométrique : ligne de texte la plus proche de l'image (même page), le plus souvent
+//     AU-DESSUS, ou une légende courte SOUS la photo quand elle est plus proche (anchorCandidates) ;
 //  2. correspondance verbatim normalisée entre cette ligne et le texte d'un step ;
 //  3. à défaut, l'étape qui précède l'image en ordre de lecture (passe 3, hors page 1) ;
 //  4. succès → src poussée dans step.imgs (image consommée) ; échec → image renvoyée en galerie.
@@ -10,6 +11,7 @@
 // centre tombe dans le cadre en sont exclues. Décoration
 // (image répétée, région vectorielle posée sur une photo) : exclue de toutes les passes
 // (1 à 3), quelle que soit la couverture.
+// Région vectorielle qui englobe des photos extraites : écartée (envelopesPhotos), même de la galerie.
 // Après le rangement, une copie agrandie du même diagramme dans la même section est écartée
 // (dup-images.js, règle 4).
 // Option { symbolZoneSections } ([{ page (1..n), id, titles }], cf. assemble.js) : l'image d'une
@@ -18,6 +20,7 @@
 // rendent active pour les images qui suivent.
 
 import { findDuplicateKeys } from './dup-images'
+import { isExplicitNoiseLine } from './boilerplate'
 
 const ANCHOR_MAX_GAP = 140 // points PDF : au-delà, l'image n'illustre plausiblement plus la ligne
 const MIN_MATCH_LEN = 8 // longueur mini d'une sous-chaîne pour valider un « contient »
@@ -49,9 +52,9 @@ function stripDigitTokens(s) {
 
 // Correspondance stricte (verbatim, chiffres inclus). Cherchée en premier, dans TOUTES
 // les sections ; départage entre plusieurs steps par pickBest (cf. associateImages).
-function lineMatchesStepExact(lineNorm, stepNorm) {
+function lineMatchesStepExact(lineNorm, stepNorm, minContains = MIN_MATCH_LEN) {
   if (!lineNorm || !stepNorm) return false
-  if (lineNorm.length >= MIN_MATCH_LEN && stepNorm.includes(lineNorm)) return true
+  if (lineNorm.length >= minContains && stepNorm.includes(lineNorm)) return true
   if (stepNorm.length >= MIN_MATCH_LEN && lineNorm.includes(stepNorm)) return true
   const a = new Set(lineNorm.split(' ').filter(Boolean))
   const b = new Set(stepNorm.split(' ').filter(Boolean))
@@ -77,20 +80,103 @@ function lineMatchesStepDigitFold(lineNorm, stepNorm) {
   return false
 }
 
-// Ligne de texte dont le y est immédiatement au-dessus du bord haut de l'image (même page),
-// dans la limite ANCHOR_MAX_GAP. null si rien de plausible.
-function anchorLine(image, linesOfPage) {
+// Légende SOUS la photo (tutoriels Hobbii : Hurricane, Zig-Zag) : ligne courte, collée au bord bas de
+// l'image et commençant dans son emprise horizontale (une légende de colonne, jamais le paragraphe
+// pleine largeur qui suit). Elle l'emporte sur la ligne du dessus quand elle est plus proche.
+const CAPTION_MAX_GAP = 40 // points PDF sous le bord bas
+const CAPTION_MAX_LEN = 100 // caractères : au-delà, un paragraphe d'instruction, pas une légende
+const MIN_CAPTION_CONTAINS = 5 // longueur mini (caractères normalisés) d'une légende numérotée pour valider un « contient »
+// Légende numérotée (« 3. Work 1 dc… », « 4) … ») : seule forme retenue. Une ligne courte sous une
+// photo peut aussi être le début du paragraphe suivant (Dorn, Cella, margrethe p3 : texte d'étape
+// sous la photo de couverture), que la ligne du dessus décrit mieux.
+const NUMBERED_CAPTION_RE = /^\s*\d+\s*[.)]\s*\S/
+const CAPTION_X_TOL = 12 // points : une légende centrée ou en retrait commence un peu hors de l'image
+
+// Une ligne recouvre-t-elle la photo horizontalement ? Chaque morceau de la ligne (`parts`, abscisse x)
+// occupe [x, x + longueur du texte × 0,5 × taille] (estimation, comme cover-crop.js). Une ligne
+// fusionnée sur deux colonnes (Hurricane : « 3. … » sous la photo de gauche, « 4. Ch 3. » sous celle de
+// droite, un seul rang de texte) recouvre donc les deux photos ; une légende de colonne seule ne
+// recouvre que la sienne. Aucune abscisse connue : pas de filtre.
+function overlapsHorizontally(line, box) {
+  const size = line.size || 10
+  let known = false
+  for (const p of line.parts || []) {
+    if (p?.x == null) continue
+    known = true
+    const x1 = p.x + String(p.text ?? '').length * size * 0.5
+    if (x1 >= box.x0 - CAPTION_X_TOL && p.x <= box.x1 + CAPTION_X_TOL) return true
+  }
+  return !known
+}
+
+// Ligne la plus proche AU-DESSUS du bord haut (même page, hors bruit d'édition : en-tête caché
+// `hobbii-pattern-sku:`, pied, numéro de page), dans la limite ANCHOR_MAX_GAP.
+function lineAboveOf(image, linesOfPage) {
+  const top = image.y ?? 0
   let best = null
   let bestGap = Infinity
   for (const l of linesOfPage) {
-    const gap = (l.y ?? 0) - (image.y ?? 0) // ligne au-dessus ⇒ gap positif
+    if (isExplicitNoiseLine(l.text)) continue
+    const gap = (l.y ?? 0) - top // ligne au-dessus ⇒ gap positif
     if (gap >= 0 && gap < bestGap) {
       bestGap = gap
       best = l
     }
   }
-  if (!best || bestGap > ANCHOR_MAX_GAP) return null
-  return best
+  return best && bestGap <= ANCHOR_MAX_GAP ? { line: best, gap: bestGap } : null
+}
+
+// Légende numérotée la plus proche SOUS une photo (jamais sous une région vectorielle : un cadre, un
+// bandeau ou un schéma n'a pas de légende de photo). À distance égale (deux légendes de colonnes sur le
+// même rang), celle qui COMMENCE dans l'emprise de la photo.
+function captionBelowOf(image, linesOfPage) {
+  if (image.kind === 'reference') return null
+  const b = boxOf(image)
+  let best = null
+  let bestGap = Infinity
+  let bestStarts = false
+  for (const l of linesOfPage) {
+    const text = String(l.text ?? '')
+    if (isExplicitNoiseLine(text) || text.trim().length > CAPTION_MAX_LEN || !NUMBERED_CAPTION_RE.test(text)) continue
+    const under = b.y0 - (l.y ?? 0) // ligne sous le bord bas ⇒ positif
+    if (under <= 0 || under > CAPTION_MAX_GAP || !overlapsHorizontally(l, b)) continue
+    const x0 = l.parts?.[0]?.x
+    const starts = x0 == null || (x0 >= b.x0 - CAPTION_X_TOL && x0 <= b.x1)
+    if (under < bestGap - 0.5 || (Math.abs(under - bestGap) <= 0.5 && starts && !bestStarts)) {
+      best = l
+      bestGap = under
+      bestStarts = starts
+    }
+  }
+  return best ? { line: best, gap: bestGap } : null
+}
+
+// Page « légendes sous les photos » : au moins deux photos y ont une légende numérotée collée dessous
+// (tutoriels Hobbii). Sur une telle page, la ligne du dessus d'une photo est le plus souvent le bout de
+// la légende de la rangée précédente (« …shown by the needle. »), jamais ce qu'elle illustre.
+const CAPTION_PAGE_MIN = 2
+function captionLayoutPages(imgs, pages) {
+  const count = new Map()
+  for (const im of imgs) {
+    const pageIdx = (im.page || 1) - 1
+    if (captionBelowOf(im, pages[pageIdx] || [])) count.set(pageIdx, (count.get(pageIdx) || 0) + 1)
+  }
+  return new Set([...count].filter(([, n]) => n >= CAPTION_PAGE_MIN).map(([p]) => p))
+}
+
+// Lignes d'ancrage possibles d'une image, par ordre d'essai. La ligne la plus proche AU-DESSUS reste la
+// première, sauf : s'il n'y en a pas, si une légende numérotée sous la photo est plus proche, ou si la
+// page est en mode « légendes sous les photos » (captionLayout) ; la légende passe alors devant. Elle
+// reste en dernier recours quand la ligne du dessus (intertitre « Row 1: », texte hors patron) ne
+// rattache aucune étape.
+function anchorCandidates(image, linesOfPage, captionLayout = false) {
+  const above = lineAboveOf(image, linesOfPage)
+  const below = captionBelowOf(image, linesOfPage)
+  const out = []
+  if (below && (captionLayout || !above || below.gap < above.gap)) out.push({ line: below.line, caption: true })
+  if (above) out.push({ line: above.line, caption: false })
+  if (below && !out.some((c) => c.line === below.line)) out.push({ line: below.line, caption: true })
+  return out
 }
 
 // Continuité générique entre une suite de clés déjà normalisées (une ligne PDF par index)
@@ -204,6 +290,7 @@ function flattenLines(pages) {
   const flat = []
   pages.forEach((lines, pageIdx) => {
     for (const l of lines || []) {
+      if (isExplicitNoiseLine(l.text)) continue // jamais une ancre (en-tête caché, pied de page)
       const n = norm(l.text)
       flat.push({ page: pageIdx, y: l.y ?? 0, norm: n, key: stripDigitTokens(n) })
     }
@@ -250,6 +337,41 @@ function regionOverPhoto(image, imgs) {
   })
 }
 
+// Région vectorielle (`reference`) qui ENGLOBE des photos déjà extraites : cadre de page, bandeau, cadre
+// de photos (Dragon p1-p2, Hurricane, Zig-Zag, Arctic p4). C'est un second rendu de ces photos (souvent
+// avec le texte et les marges de la page), pas un schéma : écartée, ni dans le fil ni en galerie. Trois
+// signes, mesurés sur 17 PDF : plusieurs photos y tiennent presque entièrement (ENVELOP_CONTAIN) ; les
+// photos couvrent l'essentiel de la région (ENVELOP_MASS : rendu rogné d'une photo) ; la région couvre
+// presque toute la page (ENVELOP_PAGE, `pageW`/`pageH` posés par l'extraction) ET contient une photo.
+// Une SEULE photo dans une région plus petite que la page n'est PAS un signe suffisant : Anders p5 en a
+// une (la grille) dans une figure annotée (flèches, légende) qui est le vrai schéma ; Bonnet p1-p2 (photo
+// + texte de la page) reste donc en galerie, limite assumée. Jamais une zone de police de symboles (sa
+// boîte couvre souvent la page, cf. placesZoneImage) ni une grille ; les images répétées (logo) ne
+// comptent pas comme photos.
+const ENVELOP_CONTAIN = 0.85
+const ENVELOP_MASS = 0.6
+const ENVELOP_PAGE = 0.8
+export function envelopesPhotos(image, imgs) {
+  if (image?.kind !== 'reference' || image.symbolFont) return false
+  const box = boxOf(image)
+  const area = (box.x1 - box.x0) * (box.y1 - box.y0)
+  if (!(area > 0)) return false
+  let mass = 0
+  let contained = 0
+  for (const o of imgs) {
+    if (o === image || o.kind === 'reference' || o.kind === 'grid' || o.repeated || o.page !== image.page) continue
+    const ob = boxOf(o)
+    const oArea = (ob.x1 - ob.x0) * (ob.y1 - ob.y0)
+    if (!(oArea > 0)) continue
+    const inter = intersectionArea(box, ob)
+    if (inter / oArea >= ENVELOP_CONTAIN) contained += 1
+    mass += inter
+  }
+  if (contained >= 2 || mass / area >= ENVELOP_MASS) return true
+  const pageArea = (image.pageW || 0) * (image.pageH || 0) // px CSS, comme w et h
+  return contained >= 1 && pageArea > 0 && ((image.w || 0) * (image.h || 0)) / pageArea >= ENVELOP_PAGE
+}
+
 // Centre de l'image dans le cadre de la couverture rognée.
 function inBox(image, box) {
   if (!box) return false
@@ -288,6 +410,8 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
     const pageIdx = (image.page || 1) - 1
     return (pageIdx === 0 && (coverShown || inBox(image, coverBox))) || image.repeated || regionOverPhoto(image, imgs)
   }
+  // Régions qui englobent des photos : écartées, même de la galerie.
+  const enveloping = new Set(imgs.map((im, idx) => (envelopesPhotos(im, imgs) ? idx : -1)).filter((idx) => idx >= 0))
 
   // Image d'une zone de police de symboles (Creamohne p5 à p7) : diagramme de la section de zone
   // de sa page, sous la forme d'une image nue en section {chart} (étape diagramme en tête, comme
@@ -381,11 +505,20 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
     return null
   }
 
-  // Passes 1 et 2 (inchangées) : cible { si, k } par le texte juste au-dessus, ou null.
-  function placeByAnchor(image, linesOfPage, secIdx) {
-    const anchor = anchorLine(image, linesOfPage)
-    if (!anchor) return null
+  // Passes 1 et 2 : cible { si, k } par la ligne d'ancrage (cf. anchorCandidates), ou null.
+  function placeByAnchor(image, linesOfPage, secIdx, captionLayout) {
+    for (const { line, caption } of anchorCandidates(image, linesOfPage, captionLayout)) {
+      const target = placeByAnchorLine(line, linesOfPage, secIdx, caption)
+      if (target) return target
+    }
+    return null
+  }
+
+  function placeByAnchorLine(anchor, linesOfPage, secIdx, caption = false) {
     const lineNorm = norm(anchor.text)
+    // Légende numérotée sous la photo (« 4. Ch 3. » : 6 caractères) : trop courte pour la sous-chaîne
+    // ordinaire, mais son numéro la rend assez précise pour être cherchée dans le texte d'une étape.
+    const minContains = caption && /^\d+ /.test(lineNorm) ? MIN_CAPTION_CONTAINS : MIN_MATCH_LEN
     if (!lineNorm) return null
     const anchorIdx = linesOfPage.indexOf(anchor)
 
@@ -396,7 +529,7 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
     outSections.forEach((sec, si) => {
       sec.steps.forEach((st, k) => {
         const sn = stepNorms[si][k]
-        if (sn && lineMatchesStepExact(lineNorm, sn.n)) exact.push({ si, k })
+        if (sn && lineMatchesStepExact(lineNorm, sn.n, minContains)) exact.push({ si, k })
       })
     })
     if (exact.length) return pickBest(exact, (c) => continuity(stepNorms[c.si][c.k].n, anchorIdx, linesOfPage, false), secIdx)
@@ -416,6 +549,27 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
       : null
   }
 
+  // Région dessinée qui contient, en haut, le titre d'une partie (Petit gilet, « TORSADE » dans
+  // le cadre de son diagramme) : ce titre n'est jamais « au-dessus » d'elle, les passes la
+  // rattacheraient à la page précédente. Un seul titre, sinon on laisse faire les passes.
+  function placeByInnerTitle(image, linesOfPage) {
+    // Une seule colonne : un cadre plus large que la demi-page (encadré, tableau) n'est pas jugé.
+    if (image.kind !== 'reference' || !(image.w <= image.pageW / 2)) return null
+    const right = image.x + image.w * 0.75 // px CSS → points
+    const hits = new Set()
+    for (const l of linesOfPage) {
+      const x = l.x ?? l.parts?.[0]?.x
+      const inside = x >= image.x - 2 && x <= right && l.y <= image.y && l.y >= image.y - 2 * (l.size || 10)
+      const si = inside ? titleNorms.indexOf(norm(l.text)) : -1
+      if (si >= 0 && firstTextStep(si) >= 0) hits.add(si)
+    }
+    if (hits.size !== 1) return null
+    const [si] = hits
+    return { si, k: firstTextStep(si) }
+  }
+
+  const captionPages = captionLayoutPages(imgs.filter((im, idx) => !consumed.has(idx) && !excluded(im)), pages)
+
   // Dernière image rattachée (toutes passes) : une image sans texte reconnu sur la même
   // page ou la suivante prolonge la même série (diagramme découpé sur plusieurs pages).
   let last = null
@@ -425,7 +579,8 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
     if (consumed.has(idx) || excluded(image)) return
     const linesOfPage = pages[pageIdx] || []
     const secIdx = activeSectionIndex(titleEvents, pageIdx, image.y ?? 0)
-    let target = placeByAnchor(image, linesOfPage, secIdx)
+    let target =
+      placeByInnerTitle(image, linesOfPage) || placeByAnchor(image, linesOfPage, secIdx, captionPages.has(pageIdx))
     // Page 1 exclue de la passe 3 en toutes circonstances : sans couverture rendue, une
     // image de la page 1 n'a pas d'étape « précédente » qui ait un sens. La sortie
     // anticipée plus haut gère couverture et décoration pour toutes les passes (1 à 3).
@@ -452,7 +607,7 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
   }
 
   const gallery = imgs
-    .filter((_, idx) => !consumed.has(idx))
+    .filter((_, idx) => !consumed.has(idx) && !enveloping.has(idx))
     .map(({ src, page, w, h }) => ({ src, page: page || 0, w: w || 0, h: h || 0 }))
 
   return { sections: outSections, gallery }

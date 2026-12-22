@@ -142,3 +142,12 @@ describe('CorrectionHelp', () => {
     expect(txt).toContain(tk('correction.help.markupRow'))
   })
 })
+
+describe('CorrectionHelp — portée par taille', () => {
+  it('montre la ligne des tailles et dit où la placer', () => {
+    const wrapper = mountHelp()
+    const item = wrapper.findAll('.help__markup li').find((li) => li.text().includes('{tailles'))
+    expect(item.find('code').text()).toBe('> {tailles M, L}')
+    expect(item.text()).toContain(tk('correction.help.markupSizes'))
+  })
+})

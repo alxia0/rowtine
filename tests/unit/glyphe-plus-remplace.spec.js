@@ -144,13 +144,16 @@ describe('ReaderChart monté — rowbar, repbar et CTA « ajouter une répétiti
     const repbar = w.findAll('.chart__repbar .chart__btn')
     // rowbar = 3 boutons : les deux steppers + « corriger le nombre de rangs » (editrows).
     expect(rowbar).toHaveLength(3)
-    expect(repbar).toHaveLength(2)
+    // repbar = 3 boutons aussi : les deux steppers + « corriger le nombre de répétitions »
+    // (editreps, retour utilisatrice du 17/12).
+    expect(repbar).toHaveLength(3)
     // rowbar : aria-labels existants (reader.chart.prev/next) conservés.
     expect(rowbar[0].attributes('aria-label')).toBe(t('reader.chart.prev'))
     expect(rowbar[1].attributes('aria-label')).toBe(t('reader.chart.next'))
     // repbar : aria-labels POSÉS (ils n'existaient pas) — reader.chart.repPrev/repNext.
     expect(repbar[0].attributes('aria-label')).toBe(t('reader.chart.repPrev'))
     expect(repbar[1].attributes('aria-label')).toBe(t('reader.chart.repNext'))
+    expect(repbar[2].attributes('aria-label')).toBe(t('reader.chart.editReps'))
     for (const b of [...rowbar, ...repbar]) {
       expect(b.attributes('aria-label').length).toBeGreaterThan(0)
       expect(b.find('svg').exists()).toBe(true)

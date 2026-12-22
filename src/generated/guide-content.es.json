@@ -1317,6 +1317,21 @@
             {
               "spans": [
                 {
+                  "text": "Partes solo para algunas tallas",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": cuando una parte solo concierne a algunas tallas, su título muestra «Tallas M, XL». Si la tuya no está, la parte aparece atenuada, sin casillas, y no cuenta en tu avance. Sigue siendo legible por completo; la flechita de su título la pliega o la despliega, y {app} recuerda tu elección junto con tu avance. Cambiar de talla no borra ninguna marca. Al importar un PDF, {app} solo restringe una parte si el título lo dice claramente; en caso de duda, todo sigue visible y un aviso te lo indica. En el editor es la línea `> {tailles M, XL}` justo debajo del título.",
+                  "bold": false,
+                  "italic": false
+                }
+              ],
+              "children": null
+            },
+            {
+              "spans": [
+                {
                   "text": "El seguimiento paso a paso",
                   "bold": true,
                   "italic": false
@@ -1337,7 +1352,17 @@
                   "italic": false
                 },
                 {
-                  "text": ": un par de calcetines, dos mangas o las orejas o las patas de un amigurumi no hace falta escribirlos dos veces. En el editor del patrón, ajusta el número de ejemplares de una sección; cada ejemplar conserva su propio progreso, y la sección muestra el total de todos. Fuera de los calcetines, una sección duplicada se teje un ejemplar tras otro, con un botón para pasar al siguiente. Para un par de calcetines, el método de trabajo se elige en el proyecto, con «Método de trabajo» en la parte superior del lector, sobre las filas, o en la ficha del proyecto: «Uno tras otro» (todo el calcetín 1, luego el calcetín 2 desde su primera parte: marcar la última fila del calcetín 1, con todas sus partes, lleva al calcetín 2, a su primera parte, con «Deshacer») o «Los dos a la vez» (cada fila tiene entonces una marca por calcetín, y se muestra la diferencia entre los dos). Así, un mismo patrón puede tejerse de otra forma en otro proyecto. Cambiar de método de trabajo una vez empezado pide una confirmación y vuelve a poner los calcetines a cero, filas y diagramas incluidos; el resto del patrón no cambia. La notificación de la fila en curso sigue al ejemplar activo (o al que va con retraso) y lo nombra. ¿Una sección que repetir que no es una manga, ni una parte del calcetín, ni una oreja? Dale el tipo «Genérico repetible» y ajusta después su número de ejemplares.",
+                  "text": ": un par de calcetines, dos mangas o las orejas o las patas de un amigurumi no hace falta escribirlos dos veces. En el editor del patrón, ajusta el número de ejemplares de una sección; cada ejemplar conserva su propio progreso, y la sección muestra el total de todos. Fuera de los calcetines, una sección duplicada se teje un ejemplar tras otro, con un botón para pasar al siguiente. Para un par de calcetines, el método de trabajo se elige en el proyecto, con «Método de trabajo» en la parte superior del lector, sobre las filas, o en la ficha del proyecto: «Uno tras otro» (todo el calcetín 1, luego el calcetín 2 desde su primera parte: marcar la última fila del calcetín 1, con todas sus partes, lleva al calcetín 2, a su primera parte, con «Deshacer») o «Los dos a la vez» (cada fila tiene entonces una marca por calcetín, y se muestra la diferencia entre los dos). Así, un mismo patrón puede tejerse de otra forma en otro proyecto. Cambiar de método de trabajo una vez empezado pide una confirmación y vuelve a poner los calcetines a cero, filas y diagramas incluidos; el resto del patrón no cambia. La notificación de la fila en curso sigue al ejemplar activo (o al que va con retraso) y lo nombra. ¿Una sección que repetir que no es una manga, ni una parte del calcetín, ni una oreja, ni una mano? Dale el tipo «Genérico repetible» y ajusta después su número de ejemplares. ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Guantes y manoplas:",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " al importar un PDF, {app} los reconoce cuando un título del patrón habla de un guante, una manopla o un mitón, o nombra a la vez la mano y el pulgar. El puño, la mano, el pulgar y los dedos empiezan entonces con dos ejemplares, que se tejen uno tras otro: toda la mano 1 y luego toda la mano 2, con el botón «Mano siguiente». Una parte que nombra un lado («Manopla izquierda») se queda en un ejemplar; cuando la izquierda y la derecha están escritas las dos, solo se duplican las partes anteriores a la primera. Las dos manos a la vez no se ofrecen. Si la importación se ha equivocado, o no ha duplicado nada, ajusta el número de ejemplares en el editor del patrón.",
                   "bold": false,
                   "italic": false
                 }
@@ -4063,6 +4088,21 @@
             {
               "spans": [
                 {
+                  "text": "Favorita y valoración",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": en la ficha de una lana, un corazón la marca como favorita y 5 estrellas permiten valorarla. Ambas se muestran también en su tarjeta del stock.",
+                  "bold": false,
+                  "italic": false
+                }
+              ],
+              "children": null
+            },
+            {
+              "spans": [
+                {
                   "text": "El resumen",
                   "bold": true,
                   "italic": false
@@ -4128,7 +4168,7 @@
                   "italic": false
                 },
                 {
-                  "text": " en la parte superior del stock. Filtrar abre una ventana de dos niveles: la lista de siete criterios (",
+                  "text": " en la parte superior del stock. Filtrar abre una ventana de dos niveles: la lista de nueve criterios (",
                   "bold": false,
                   "italic": false
                 },
@@ -4198,7 +4238,27 @@
                   "italic": false
                 },
                 {
-                  "text": ": libre, reservada o usada), y luego, para el criterio tocado, sus valores. Una sola elección por criterio, pero los criterios se acumulan; una pastilla en el botón Filtrar cuenta los filtros activos, y ",
+                  "text": ": libre, reservada o usada, luego ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Favoritas",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": todas las lanas o solo las favoritas, y ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Valoración",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": a partir de un número de estrellas), y luego, para el criterio tocado, sus valores. Una sola elección por criterio, pero los criterios se acumulan; una pastilla en el botón Filtrar cuenta los filtros activos, y ",
                   "bold": false,
                   "italic": false
                 },
@@ -4228,12 +4288,32 @@
                   "italic": false
                 },
                 {
-                  "text": " o ",
+                  "text": ", ",
                   "bold": false,
                   "italic": false
                 },
                 {
                   "text": "Fecha de compra",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ", ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Favoritas primero",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " o ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Mejor valoradas primero",
                   "bold": true,
                   "italic": false
                 },
@@ -6143,7 +6223,7 @@
                         "italic": false
                       },
                       {
-                        "text": " entre cinco (€, $, £, CHF, CA$). Se aplica a los precios que introduzcas ",
+                        "text": " entre seis (€, $, £, CHF, CA$ y el dólar australiano). Se aplica a los precios que introduzcas ",
                         "bold": false,
                         "italic": false
                       },
@@ -6212,7 +6292,27 @@
                   {
                     "spans": [
                       {
-                        "text": "Exportación de tu stock, tus proyectos o tus patrones a hoja de cálculo (CSV), para consultarlos o guardarlos en otro sitio. Las columnas siguen tus ajustes actuales: longitudes y pesos en el sistema de unidades elegido, precios seguidos de su moneda en una columna aparte (cada precio conserva la suya).",
+                        "text": "Exportación de tu stock, tus proyectos o tus patrones a hoja de cálculo (CSV), para consultarlos o guardarlos en otro sitio. Las columnas siguen tus ajustes actuales: longitudes y pesos en el sistema de unidades elegido, precios seguidos de su moneda en una columna aparte (cada precio conserva la suya). La exportación de las lanas añade dos columnas, ",
+                        "bold": false,
+                        "italic": false
+                      },
+                      {
+                        "text": "Favorita",
+                        "bold": true,
+                        "italic": false
+                      },
+                      {
+                        "text": " y ",
+                        "bold": false,
+                        "italic": false
+                      },
+                      {
+                        "text": "Valoración",
+                        "bold": true,
+                        "italic": false
+                      },
+                      {
+                        "text": ". En Android el archivo no se guarda solo: {app} abre la hoja de compartir del teléfono, desde donde lo envías por correo, lo guardas en una carpeta o lo abres en una hoja de cálculo.",
                         "bold": false,
                         "italic": false
                       }

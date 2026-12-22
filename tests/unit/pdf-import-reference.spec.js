@@ -213,6 +213,65 @@ describe('extractReference', () => {
     const needleBlock = blocks.find((b) => /aiguille/i.test(b.h3 || ''))
     expect((needleBlock?.p || []).join('\n')).toContain('Stricknadeln 4')
   })
+  // R0398 (Schachenmayr/REGIA, corpus hobbii fr, 2026-12-20) : « Jeu d’aig. N° 2,5 – 3,0 »
+  // ne matchait ni NEEDLE_RE ni NEEDLE_BARE_RE (mot-outil abrégé « aig. », taille après
+  // « N° » sans unité mm) et partait en Matériel au lieu du bloc Aiguilles. Voie
+  // NEEDLE_ABBR_RE ajoutée en disjonct séparé dans isNeedleLine (NEEDLE_RE/NEEDLE_BARE_RE
+  // bit-identiques, règle centrale du fichier).
+  it('abréviation FR « aig. » avec taille après « N° » est reconnue comme aiguille (voie NEEDLE_ABBR_RE)', () => {
+    const materiel = sec('FOURNITURES', 'materiel', [
+      'REGIA PREMIUM Merino Yak, pelote de 100 g env. 100 g = 400 m',
+      'Jeu d’aig. N° 2,5 – 3,0',
+      '1 aig. à laine pour rentrer les fils',
+    ])
+    const { reference } = extractReference([materiel], { n: 1 })
+    const blocks = reference.tabs.find((t) => t.id === 'materiel')?.blocks || []
+    const needleBlock = blocks.find((b) => /aiguille/i.test(b.h3 || ''))
+    const matBlock = blocks.find((b) => /^mat[ée]riel$/i.test((b.h3 || '').trim()))
+    const needleText = (needleBlock?.p || []).join('\n')
+    expect(needleText).toContain('Jeu d’aig. N° 2,5 – 3,0')
+    // Non-régression anti-collision : l'aiguille à laine SANS taille ne matche pas la
+    // voie (le motif exige le point abréviatif PUIS un chiffre) et reste au Matériel.
+    expect(needleText).not.toContain('aig. à laine')
+    expect((matBlock?.p || []).join('\n')).toContain('1 aig. à laine pour rentrer les fils')
+  })
+  it('non-régression voie NEEDLE_ABBR_RE : la notation multi-tailles collée à « aig. » en prose ne matche pas', () => {
+    // « …sur chaque aig. 0 (1) 1 (0) 0 m. end.… » (R0398, réel) : le vecteur papier colle
+    // un chiffre au mot-outil — sans le resserrage (exiger « N° » ou « mm »), le filet
+    // global glanait la ligne en Aiguilles. Elle doit rester dans sa section.
+    const prose = sec('Expérimenté 4', null, ['Green en augmentant sur chaque aig. 0 (1) 1 (0) 0 m. end. torse ds le fil intercalaire = 28 (30) 30 (32) 32 m.'])
+    const materiel = sec('FOURNITURES', 'materiel', ['REGIA PREMIUM Merino Yak, pelote de 100 g env. 100 g = 400 m'])
+    const { reference } = extractReference([prose, materiel], { n: 5 })
+    const blocks = reference.tabs.find((t) => t.id === 'materiel')?.blocks || []
+    const needleText = (blocks.find((b) => /aiguille/i.test(b.h3 || ''))?.p || []).join('\n')
+    expect(needleText).not.toContain('chaque aig.')
+  })
+  // R0398 (2026-12-20) : rangées du tableau de pointures égarées dans la section abbr —
+  // aucun filet ne les reconnaissait et elles disparaissaient silencieusement (avant le
+  // garde anti-fabrication de readColumnGlossary, elles survivait en fausse entrée de
+  // glossaire, pire). La voie isGridDataRowLine les préserve en notes.
+  it('rangées de tableau de données en section abbr : préservées en notes (voie isGridDataRowLine)', () => {
+    const abbr = sec('ABRÉVIATIONS', 'abbr', [
+      'm. = maille(s)',
+      'Mailles pour le talon 28 28 30 30 32 32 34',
+      'au 4e tour 0x 0x 1x 1x 1x 1x 1x',
+      'Montage/m. par aiguille 56/14 56/14 60/15 60/15 64/16 64/16 68/17',
+    ])
+    const { reference, notes } = extractReference([abbr], { n: 1 })
+    expect(reference.abbr['m.']).toBe('maille(s)')
+    expect(notes).toContain('Mailles pour le talon 28 28 30 30 32 32 34')
+    expect(notes).toContain('au 4e tour 0x 0x 1x 1x 1x 1x 1x')
+    expect(notes).toContain('Montage/m. par aiguille 56/14 56/14 60/15 60/15 64/16 64/16 68/17')
+  })
+  it('non-régression voie isGridDataRowLine : fragments, rangs nus et totaux isolés ne deviennent PAS des notes', () => {
+    // Cas documentés « bug 2 resserré » : ces lignes ont d'autres destinations légitimes
+    // (ou doivent rester silencieusement absentes) — la voie ne doit pas les capturer.
+    const abbr = sec('ABRÉVIATIONS', 'abbr', ['m. = maille(s)', 'env. 33 cm', '12. Tricoter 6 mailles endroit', 'Total : 56'])
+    const { notes } = extractReference([abbr], { n: 1 })
+    expect(notes).not.toContain('env. 33 cm')
+    expect(notes).not.toContain('12. Tricoter 6 mailles endroit')
+    expect(notes).not.toContain('Total : 56')
+  })
   // Protège le libellé nu « Verbrauch » : il suit sa quantité de pelotes dans le bloc Fil (railway-pillow-de).
   it('« Verbrauch » nu reste en tête de sa quantité de pelotes, dans le bloc Fil', () => {
     const materiel = sec('Material', 'materiel', ['Baby Snuggle Fb. 24', '1 Holzknopf 60 mm', 'Verbrauch', '450g (5 Knäuel)', 'Bestelle Garn und Zubehör hier'])

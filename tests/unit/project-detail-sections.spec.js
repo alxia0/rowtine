@@ -98,3 +98,23 @@ describe('ProjectDetailView — onglet Sections unifié', () => {
     expect(w.findAll('.rovw__done').length).toBe(1)                // mais UNE seule case (section avec rangs)
   })
 })
+
+describe('ProjectDetailView — portée par taille', () => {
+  const reader = {
+    sizeLabels: ['S', 'M'],
+    sections: [
+      { id: 'm', title: 'Variante M', sizes: ['M'], steps: [{ t: 'Rg 1' }] },
+      { id: 'c', title: 'Corps', steps: [{ t: 'Rg 1' }] },
+    ],
+  }
+
+  it('la section d’une autre taille est atténuée, sans case, et dit sa portée', async () => {
+    const { w } = await mountDetail(undefined, { reader }, { size: 0 })
+    await vi.waitFor(() => expect(w.findAll('.rovw').length).toBe(2), { timeout: 10000 })
+    const [out, corps] = w.findAll('.rovw')
+    expect(out.classes()).toContain('rovw--out')
+    expect(out.find('.rovw__done').exists()).toBe(false)
+    expect(out.find('.rovw__pct').text()).toBe(i18n.global.t('reader.scope.badge', { sizes: 'M' }, 1))
+    expect(corps.find('.rovw__done').exists()).toBe(true)
+  })
+})

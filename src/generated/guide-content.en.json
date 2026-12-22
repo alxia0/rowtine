@@ -1312,6 +1312,21 @@
             {
               "spans": [
                 {
+                  "text": "Parts for some sizes only",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": when a part only concerns a few sizes, its heading shows “Sizes M, XL”. If yours is not one of them, the part is greyed out, has no checkbox and does not count in your progress. You can still read all of it; the small arrow on its heading folds or unfolds it, and {app} remembers your choice with your progress. Changing size erases no tick. When importing a PDF, {app} only restricts a part if its heading says so clearly; when in doubt, everything stays visible and a warning tells you. In the editor, it is the line `> {tailles M, XL}` just under the heading.",
+                  "bold": false,
+                  "italic": false
+                }
+              ],
+              "children": null
+            },
+            {
+              "spans": [
+                {
                   "text": "Step-by-step tracking",
                   "bold": true,
                   "italic": false
@@ -1332,7 +1347,17 @@
                   "italic": false
                 },
                 {
-                  "text": ": a pair of socks, two sleeves or the ears or legs of an amigurumi don't have to be written twice. In the pattern editor, set the number of copies of a section; each copy keeps its own progress, and the section shows the total of all of them. Outside socks, a doubled section is worked one copy after the other, with a button to move on to the next copy. For a pair of socks, the working method is chosen in the project, with \"Working method\" at the top of the reader, above the rows, or in the project sheet: \"One after the other\" (the whole of sock 1, then sock 2 from its first part: ticking the last row of sock 1, all its parts included, takes you to sock 2, at its first part, with \"Undo\") or \"Both at the same time\" (each row then has one tick per sock, and the gap between them is shown). The same pattern can therefore be knitted differently in another project. Changing the working method after you have started asks for confirmation and sends the socks back to zero, rows and charts included; the rest of the pattern stays as it is. The current-row notification follows the active copy (or the one that is behind) and names it. A section to repeat that is not a sleeve, a sock part or an ear? Give it the \"Generic repeatable\" type, then set its number of copies.",
+                  "text": ": a pair of socks, two sleeves or the ears or legs of an amigurumi don't have to be written twice. In the pattern editor, set the number of copies of a section; each copy keeps its own progress, and the section shows the total of all of them. Outside socks, a doubled section is worked one copy after the other, with a button to move on to the next copy. For a pair of socks, the working method is chosen in the project, with \"Working method\" at the top of the reader, above the rows, or in the project sheet: \"One after the other\" (the whole of sock 1, then sock 2 from its first part: ticking the last row of sock 1, all its parts included, takes you to sock 2, at its first part, with \"Undo\") or \"Both at the same time\" (each row then has one tick per sock, and the gap between them is shown). The same pattern can therefore be knitted differently in another project. Changing the working method after you have started asks for confirmation and sends the socks back to zero, rows and charts included; the rest of the pattern stays as it is. The current-row notification follows the active copy (or the one that is behind) and names it. A section to repeat that is not a sleeve, a sock part an ear or a hand? Give it the \"Generic repeatable\" type, then set its number of copies. ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Gloves and mittens:",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " when importing a PDF, {app} recognises them when a heading of the pattern mentions a glove, a mitten or mitts, or names both the hand and the thumb. The cuff, hand, thumb and fingers then start at two copies, worked one after the other: the whole of hand 1, then the whole of hand 2, with the \"Next hand\" button. A part that names a side (\"Left mitten\") stays at one copy; when both the left and the right are written out, only the parts before the first of them are doubled. Working both hands at the same time is not offered. If the import got it wrong, or doubled nothing, set the number of copies in the pattern editor.",
                   "bold": false,
                   "italic": false
                 }
@@ -4068,6 +4093,21 @@
             {
               "spans": [
                 {
+                  "text": "Favourite and rating",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": on a yarn's page, a heart marks it as a favourite and 5 stars let you rate it. Both also show on its card in the stash.",
+                  "bold": false,
+                  "italic": false
+                }
+              ],
+              "children": null
+            },
+            {
+              "spans": [
+                {
                   "text": "The summary",
                   "bold": true,
                   "italic": false
@@ -4133,7 +4173,7 @@
                   "italic": false
                 },
                 {
-                  "text": " buttons at the top of the stash. Filter opens a two-level window: the list of seven criteria (",
+                  "text": " buttons at the top of the stash. Filter opens a two-level window: the list of nine criteria (",
                   "bold": false,
                   "italic": false
                 },
@@ -4203,7 +4243,27 @@
                   "italic": false
                 },
                 {
-                  "text": ": free, reserved or used), then, for the criterion you tapped, its values. One choice per criterion, but criteria combine; a badge on the Filter button counts the active filters, and ",
+                  "text": ": free, reserved or used, then ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Favourites",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": all yarns or favourites only, and ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Rating",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": from a given number of stars), then, for the criterion you tapped, its values. One choice per criterion, but criteria combine; a badge on the Filter button counts the active filters, and ",
                   "bold": false,
                   "italic": false
                 },
@@ -4233,12 +4293,32 @@
                   "italic": false
                 },
                 {
-                  "text": " or ",
+                  "text": ", ",
                   "bold": false,
                   "italic": false
                 },
                 {
                   "text": "Purchase date",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ", ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Favourites first",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " or ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Highest rated first",
                   "bold": true,
                   "italic": false
                 },
@@ -6148,7 +6228,7 @@
                         "italic": false
                       },
                       {
-                        "text": " among five (€, $, £, CHF, CA$). It applies to the prices you enter ",
+                        "text": " among six (€, $, £, CHF, CA$ and the Australian dollar). It applies to the prices you enter ",
                         "bold": false,
                         "italic": false
                       },
@@ -6217,7 +6297,27 @@
                   {
                     "spans": [
                       {
-                        "text": "Export your stash, projects or patterns to a spreadsheet (CSV), to view or back them up elsewhere. Columns follow your current settings: lengths and weights in your chosen unit system, prices followed by their currency in a column of its own (each price keeps its own).",
+                        "text": "Export your stash, projects or patterns to a spreadsheet (CSV), to view or back them up elsewhere. Columns follow your current settings: lengths and weights in your chosen unit system, prices followed by their currency in a column of its own (each price keeps its own). The yarn export also has two more columns, ",
+                        "bold": false,
+                        "italic": false
+                      },
+                      {
+                        "text": "Favourite",
+                        "bold": true,
+                        "italic": false
+                      },
+                      {
+                        "text": " and ",
+                        "bold": false,
+                        "italic": false
+                      },
+                      {
+                        "text": "Rating",
+                        "bold": true,
+                        "italic": false
+                      },
+                      {
+                        "text": ". On Android the file is not saved by itself: {app} opens your phone's share sheet, from where you send it by email, put it in a folder or open it in a spreadsheet app.",
                         "bold": false,
                         "italic": false
                       }

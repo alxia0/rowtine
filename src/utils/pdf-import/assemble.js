@@ -16,6 +16,7 @@ import { detectGerman } from './lang-detect'
 import { consumeEaseHintLine } from './ease'
 import { readColumnGlossary } from './glossary-columns'
 import { groupSymbolZoneSections } from './symbol-zone-sections'
+import { sectionScope, resolveSizeScope, spillIndex } from './size-scope'
 import { W, WARNING_CODES } from '../pattern-md/warning-codes'
 
 // Rubrique de référence (sec.ref) → clé du libellé affiché (warnings.blockName.*). `techniques`
@@ -324,6 +325,12 @@ function isRescuableTitle(title) {
   return /\(.*\)/.test(title) && !!kindForTitle(title)
 }
 
+// Titre VIDE d'une partie de main (lot gants et moufles) : « mitts » ou « pouce » font d'un
+// sous-titre de couverture ou d'un titre chapeau (« Lace mitts », « Thumb gusset ») un titre
+// de partie. Vide, il disparaissait alors que son texte survivait avant ce lot. Gardé en
+// remarque, comme les autres titres rescapés.
+const RESCUED_HAND_KINDS = new Set(['main', 'pouce', 'doigts'])
+
 // Un arbitrage (vague 7, tranché le 03/09, option 1 « élargir le sauvetage ») : la
 // garde ci-dessus (parenthèse + kind reconnu) laisse perdre du contenu réel sur 3
 // patrons mesurés de la campagne — bird-nest-es (la page GUÍA quasi entière : « GUÍA »,
@@ -421,7 +428,10 @@ function mergeEmptyTitledSections(work, { n }) {
     const sec = work[i]
     const title = (sec.title || '').trim()
     if (isEmpty(sec)) {
-      if (title && (isRescuableTitle(title) || isLegendTitleRescuable(sec, i, work))) {
+      if (
+        title &&
+        (isRescuableTitle(title) || RESCUED_HAND_KINDS.has(kindForTitle(title)) || isLegendTitleRescuable(sec, i, work))
+      ) {
         pendingNotes.push({ t: `**${title}**`, note: true })
       }
       continue // vide non rescapable : ni gardée ni fusionnée, comme avant ce correctif
@@ -519,12 +529,17 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
     cleanPages = cleanPages.map((page, p) => (zonePages.has(p) ? page.map((l) => ({ ...l, zonePage: p })) : page))
   }
   const isGerman = detectGerman(cleanPages)
+  // Titre du document calculé AVANT la segmentation (detectTitle est pure sur les pages
+  // brutes, jamais mutées) : segmentSections en a besoin pour épargner de la rétrogradation
+  // les mini-sections dont le titre est un fragment du titre (cas réel R0398, cf. segment.js),
+  // et il est réutilisé plus bas pour pattern.name et la dédup des sections de couverture.
+  const docTitle = detectTitle(pages, { metaTitle: docMetaTitle })
   // Les tailles du patron sont connues AVANT la segmentation : un titre « Sizes XL, 2XL… »
   // qui n'en cite qu'une partie ouvre des instructions (cf. isPartialSizeTitle).
   // Détection faite UNE seule fois, ici, et réutilisée plus bas (pour le reader).
   const sizeInfo = detectSizeLabels(cleanPages)
   const sections = groupSymbolZoneSections(
-    segmentSections(cleanPages, { isGerman, onMerge, sizeLabels: sizeInfo.labels }),
+    segmentSections(cleanPages, { isGerman, onMerge, sizeLabels: sizeInfo.labels, docTitle }),
     zones,
   )
 
@@ -656,9 +671,9 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
     if (!raw) return ''
     return restoreSpacedTitle(raw, { metaTitle: docMetaTitle, texts: titleTexts }).toLowerCase()
   }
-  // Calculé une seule fois : detectTitle() est pure sur `pages` (jamais muté depuis),
-  // réutilisé plus bas pour pattern.name (évite de rebalayer les 2 premières pages deux fois).
-  const docTitle = detectTitle(pages, { metaTitle: docMetaTitle })
+  // docTitle est calculé en amont (avant segmentSections, cf. plus haut) : detectTitle()
+  // est pure sur `pages` (jamais muté), réutilisé ici pour la dédup et plus bas pour
+  // pattern.name.
   const docTitleNorm = normalizeTitleForDedup(docTitle)
   if (docTitleNorm) {
     for (const sec of sections) {
@@ -705,6 +720,34 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
     }
   }
 
+  // Fragments du titre de couverture promus en sections (cas réel R0398,
+  // socks-with-diamond-pattern-fr) : « Chaussettes », « à motifs de losanges »,
+  // « motifs de losanges » sont des MORCEAUX du titre du document (detectTitle recolle
+  // « Chaussettes » + « à motifs de losanges » en « Chaussettes à motifs de losanges »),
+  // promus par la seule grande police de couverture (35 pt). Une section de page 0/1 dont
+  // le titre est un fragment mot-à-mot du titre du document, sans ref et sans rang
+  // détectable, n'est pas une rubrique : ses lignes qui sont elles-mêmes des fragments de
+  // titre sont retirées, le reste (phrase d'intro réelle, ligne « Design : … ») est
+  // PRESERVÉ en rejoignant la Présentation (sec.intro, fusionné par consolidateIntro) ;
+  // si plus rien ne reste, la section part en bruit. Bornes : fragment d'AU MOINS 2 mots
+  // (un titre d'un seul mot comme « Motifs » peut être une vraie rubrique de travail) ou
+  // section vide ; même discriminant mot-entier que lineIsTitleLead ci-dessus.
+  if (docTitleNorm) {
+    for (const sec of sections) {
+      if (sec.ref || sec.noise || sec.intro || sec.page > 1 || sectionHasRowLine(sec)) continue
+      const titleNorm = normalizeTitleForDedup(sec.title)
+      if (!titleNorm || titleNorm === docTitleNorm || !lineIsTitleLead(titleNorm)) continue
+      if (!/\s/.test(titleNorm) && sec.lines.length > 0) continue
+      const kept = sec.lines.filter((l) => !lineIsTitleLead(normalizeTitleForDedup(l.text)))
+      if (kept.length) {
+        sec.lines = kept
+        sec.intro = true
+      } else {
+        sec.noise = true
+      }
+    }
+  }
+
   // Nettoyage des sections « diagramme » (axes puis légende collée) AVANT consolidateIntro et
   // mergeEmptyTitledSections : ces deux passes lisent sec.lines (stepsOf, vides). Cas réel : un
   // « CHART A LEFT » vide devant un « CHART A RIGHT » qui porte une ligne d'axe et une légende
@@ -732,8 +775,29 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
   )
 
   const stats = { sectionsTotal: 0, sectionsKnown: 0, totalLines: 0, structuredLines: 0, vectorsSeen: 0, vectorsOk: 0, bySection: {} }
-  const readerSections = work.map((sec) => {
-    const steps = sec.presteps || linesToSteps(sec.lines, { kind: sec.kind, n })
+  // Portée par taille (spec 2026-12-18), lue dans le titre BRUT (avant numérotation « (n) »).
+  const scopeWarnings = []
+  const SCOPE_CODES = { unresolved: WARNING_CODES.IMPORT_SCOPE_UNRESOLVED, overflow: WARNING_CODES.IMPORT_SCOPE_OVERFLOW, check: WARNING_CODES.IMPORT_SCOPE_CHECK }
+  const stepsBySection = work.map((sec) => sec.presteps || linesToSteps(sec.lines, { kind: sec.kind, n }))
+  // Dernier bloc d'une suite par taille (Croissant « Size 5XL ») : rien ne le ferme, il avale le
+  // bloc commun qui suit. Ce bloc commence au premier nombre donné à une autre taille ; il repasse
+  // en tête de la partie suivante, commune. Sans bloc par taille avant, on ne déplace rien.
+  const scopedTitle = (sec) => resolveSizeScope(sec?.title, sizeLabels)
+  work.forEach((sec, i) => {
+    const own = scopedTitle(sec)
+    const next = work[i + 1]
+    if (own.status !== 'scoped' || own.sizes.length * 2 > sizeLabels.length) return
+    if (scopedTitle(work[i - 1]).status !== 'scoped' || !next || scopedTitle(next).status !== 'none') return
+    const cut = spillIndex(stepsBySection[i], own.sizes, sizeLabels)
+    // Le bloc commun s'ouvre sur des nombres propres à CHAQUE taille. Un « encore 10 fois » (CECILE,
+    // même nombre pour toutes) n'en est pas un : on garderait alors des rangs du bloc dans la suite.
+    const perSize = (v) => v.length === sizeLabels.length && v.every((x) => /\d/.test(x)) && new Set(v).size > 1
+    if (cut > 0 && (stepsBySection[i][cut].c || []).some(perSize)) {
+      stepsBySection[i + 1] = [...stepsBySection[i].splice(cut), ...stepsBySection[i + 1]]
+    }
+  })
+  const readerSections = work.map((sec, i) => {
+    const steps = stepsBySection[i]
     const structuredForConfidence = steps.filter(STRUCTURED_FOR_CONFIDENCE).length
     stats.sectionsTotal += 1
     if (kindForTitle(sec.title)) stats.sectionsKnown += 1
@@ -745,7 +809,11 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
         if (v.values.length === n) stats.vectorsOk += 1
       }
     }
-    return { id: '', kind: sec.kind, title: sec.title, steps }
+    const scope = sectionScope(sec.title, steps, sizeLabels, sec.kind)
+    if (scope.warning) {
+      scopeWarnings.push(W(SCOPE_CODES[scope.warning], { section: sec.title, sizes: resolveSizeScope(sec.title, sizeLabels).sizes?.join(', ') }))
+    }
+    return { id: '', kind: sec.kind, title: sec.title, steps, ...(scope.sizes ? { sizes: scope.sizes } : {}) }
   })
 
   // Normalisation identique à la sauvegarde de l'éditeur : ids, compaction {{i}}, longueurs n.
@@ -772,6 +840,8 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
     warnings.push(W(WARNING_CODES.IMPORT_WORK_IN_REFERENCE, { blockKey, count }))
   }
   const confidence = computeConfidence({ stats, warnings, workInReference: workInRefCounts.size > 0 })
+  // APRÈS le calcul : ne rien réserver est la prudence voulue, pas un défaut de lecture.
+  warnings.push(...scopeWarnings)
   stats.multiColPages = countMultiColPages(pages)
   const blocking = computeBlocking(pages)
 

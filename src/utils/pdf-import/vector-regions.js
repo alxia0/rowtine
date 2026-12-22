@@ -7,6 +7,23 @@ const DEFAULTS = {
   // minW/minH mais avec la structure d'un tableau. `thin` : épaisseur max d'un filet ;
   // `ruleSpan` : part de la taille de la région qu'un filet doit traverser.
   smallMinW: 60, smallMinH: 20, smallHRules: 2, smallVRules: 3, thin: 2, ruleSpan: 0.5,
+  // Grille étroite et haute encadrée (diagramme de câbles de 80 pt de large, légende comprise 112 x
+  // 251 pt) : seules ses deux verticales de cadre sont des filets minces (les colonnes sont des
+  // rectangles), mais ses filets horizontaux sont nombreux. Au moins `frameHRules` niveaux
+  // horizontaux ET `frameVRules` verticaux suffisent, à la place du compte smallVRules, pour une
+  // région au moins `frameAspect` fois plus haute que large. La condition de forme garde la voie
+  // « mini-tableau » (larges et bas) telle quelle : une région aussi large que haute, aux mêmes
+  // filets, resterait écartée comme avant.
+  frameHRules: 4, frameVRules: 2, frameAspect: 2,
+  // Diagramme dessiné case par case (Knits-to-Wear p87 : 118 x 153 pt, cases de 12,8 pt dont chaque
+  // côté est un filet mince de la longueur de la case) : les filets sont trop courts pour compter
+  // comme niveaux (smallVRules), mais ils referment des cases carrées et ces cases se touchent.
+  // Une case = quatre filets minces qui la ferment, côté entre `cellMin` et `cellMax` pt. Deux cases
+  // se touchent quand elles partagent un côté. La région est gardée si au moins `tileCells` cases
+  // en touchent une autre, avec des voisines à l'horizontale ET à la verticale. Des cases isolées
+  // (légende de symboles encadrés un par un) ou une seule rangée ne suffisent pas.
+  // `tileTol` : tolérance (pt) sur l'alignement des filets et des côtés partagés.
+  cellMin: 2.5, cellMax: 40, tileTol: 1.2, tileCells: 12,
 }
 
 // Calcule l'intersection sur l'union (IoU) entre deux boîtes.
@@ -51,6 +68,61 @@ function countRuleLevels(rules, span, tol = 1.5) {
   return levels.filter((l) => l.len >= span).length
 }
 
+// Cases fermées par quatre filets minces (côtés entre cellMin et cellMax). `hw` : { pos: y, len, from: x0 },
+// `vh` : { pos: x, len, from: y0 }. Chaque filet est cherché par seau d'un point de large : le coût
+// reste proche du linéaire même pour une région de plusieurs centaines de filets.
+function closedCells(hw, vh, o) {
+  const tol = o.tileTol
+  const inRange = (l) => l >= o.cellMin && l <= o.cellMax
+  const bucket = (m, key, v) => { const k = Math.round(key); if (!m.has(k)) m.set(k, []); m.get(k).push(v) }
+  const near = (m, key) => [-1, 0, 1].flatMap((d) => m.get(Math.round(key) + d) || [])
+  const hs = (hw || []).filter((r) => inRange(r.len))
+  const vs = (vh || []).filter((r) => inRange(r.len))
+  const hByX = new Map()
+  for (const r of hs) bucket(hByX, r.from, r)
+  const vByX = new Map()
+  for (const r of vs) bucket(vByX, r.pos, r)
+  const spans = (v, x, y0, y1) => Math.abs(v.pos - x) <= tol && Math.abs(v.from - y0) <= tol && Math.abs(v.from + v.len - y1) <= tol
+  const cells = []
+  for (const a of hs) {
+    for (const b of near(hByX, a.from)) {
+      if (Math.abs(b.from - a.from) > tol || Math.abs(b.len - a.len) > tol) continue
+      const x0 = a.from
+      const x1 = a.from + a.len
+      if (!near(vByX, x0).some((v) => spans(v, x0, a.pos, b.pos))) continue
+      if (!near(vByX, x1).some((v) => spans(v, x1, a.pos, b.pos))) continue
+      if (cells.some((c) => Math.abs(c.x0 - x0) <= tol && Math.abs(c.y0 - a.pos) <= tol && Math.abs(c.x1 - x1) <= tol && Math.abs(c.y1 - b.pos) <= tol)) continue
+      cells.push({ x0, y0: a.pos, x1, y1: b.pos })
+    }
+  }
+  return cells
+}
+
+// Vrai si assez de cases fermées en touchent une autre (côté partagé), avec des voisines sur les
+// deux axes. Voir `tileCells` dans DEFAULTS.
+function isTiled(hw, vh, o) {
+  const cells = closedCells(hw, vh, o)
+  const tol = o.tileTol
+  const touching = new Set()
+  let horizontal = false
+  let vertical = false
+  for (let i = 0; i < cells.length; i++) {
+    for (let j = i + 1; j < cells.length; j++) {
+      const a = cells[i]
+      const b = cells[j]
+      const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)
+      const oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)
+      const side = (Math.abs(a.x1 - b.x0) <= tol || Math.abs(b.x1 - a.x0) <= tol) && oy > 0.5 * Math.min(a.y1 - a.y0, b.y1 - b.y0)
+      const stack = (Math.abs(a.y1 - b.y0) <= tol || Math.abs(b.y1 - a.y0) <= tol) && ox > 0.5 * Math.min(a.x1 - a.x0, b.x1 - b.x0)
+      if (!side && !stack) continue
+      touching.add(i); touching.add(j)
+      if (side) horizontal = true
+      if (stack) vertical = true
+    }
+  }
+  return touching.size >= o.tileCells && horizontal && vertical
+}
+
 // Vrai si plus de la moitié de l'aire de `a` tombe dans l'une des boîtes `others` de la même page.
 function coveredByAny(a, others) {
   const area = (a.x1 - a.x0) * (a.y1 - a.y0)
@@ -63,24 +135,49 @@ function coveredByAny(a, others) {
   })
 }
 
+// Plafond de régions rastérisées (perf mobile). Mesuré le 18/12/2026 sur 100 PDF de Modèles tricot et
+// Avec diagrammes, Modèles crochet et 330 PDF de corpus-web : un seul livre dépasse 24 clusters avec
+// de vrais diagrammes (Knits-to-Wear, 39), l'autre dépassement (eBook Cozy Crochet, 79) n'a que du
+// bruit au-delà du 24e (8 à 97 tracés). D'où deux paliers : les 24 premiers clusters en ordre de
+// lecture sont gardés quoi qu'il arrive (aucun PDF de 24 clusters ou moins ne change), puis les
+// clusters suivants ne sont gardés que s'ils ont au moins TAIL_MIN_PATHS tracés (ceux de
+// Knits-to-Wear en ont au moins 120), sans dépasser REGION_HARD_MAX au total.
+// Limite : un petit cluster n'est pas forcément du bruit (Knits-to-Wear p87 a de vrais petits
+// diagrammes de 51 et 89 tracés, gardés parce qu'ils sont parmi les 24 premiers) ; au-delà du 24e,
+// un diagramme aussi petit serait écarté.
+export const REGION_MAX = 24
+export const REGION_HARD_MAX = 48
+export const TAIL_MIN_PATHS = 100
+
+// Applique le plafond à des clusters en ordre de lecture ; l'ordre est conservé à la sortie.
+export function capClusters(clustered, { max = REGION_MAX, hardMax = REGION_HARD_MAX, tailMinPaths = TAIL_MIN_PATHS } = {}) {
+  const head = clustered.slice(0, max)
+  const tail = clustered.slice(max).filter((c) => (c.count || 0) >= tailMinPaths)
+  return [...head, ...tail].slice(0, hardMax)
+}
+
 // Fusionne les zones de police de symboles (points PDF, y vers le haut) avec les régions
 // regroupées par clusterPathBoxes. Le plafond `max` ne vaut que pour les clusters : les zones
 // sont toutes gardées (leur nombre est borné par les pages lues, et en couper une perdrait son
 // diagramme). Recouvrement dans les deux sens, toujours mesuré sur l'aire propre de la boîte :
-// une zone couverte à plus de 50 % par un cluster gardé avant ce chantier (les `max` premiers)
-// est écartée, le cluster garde son rôle ; un cluster couvert à plus de 50 % par une zone gardée
-// reste, marqué `gridOnly` : le rendu n'en émet que les blocs classés grille (une grille suivable
-// coexiste avec l'image de la zone, sans doublon d'image fixe). Il compte dans le plafond `max`.
+// une zone couverte à plus de 50 % par l'un des `max` premiers clusters (ceux gardés avant le
+// chantier des zones) est écartée, le cluster garde son rôle ; un cluster couvert à plus de 50 %
+// par une zone gardée reste, marqué `gridOnly` : le rendu n'en émet que les blocs classés grille
+// (une grille suivable coexiste avec l'image de la zone, sans doublon d'image fixe). De même pour un
+// cluster du palier qui couvre à plus de 50 % une zone, même petite devant lui. Il compte
+// dans le plafond. `capOpts.hardMax` (défaut : `max`, soit aucun palier supplémentaire) ouvre le
+// palier de capClusters au-delà du `max`-ième cluster.
 // Recouvrement mesuré boîte par boîte, sans union : la fusion suppose au plus une zone de
 // symboles par page (splitSymbolFont rend une seule boîte par page).
-export function mergeExtraRegions(clustered, extra, max) {
+export function mergeExtraRegions(clustered, extra, max, capOpts = {}) {
   const kept0 = clustered.slice(0, max)
   const zones = (extra || [])
     .filter((z) => !coveredByAny(z, kept0))
     .map((z) => ({ ...z, small: true, symbolFont: true }))
-  const clustersKept = clustered
-    .map((c) => (coveredByAny(c, zones) ? { ...c, gridOnly: true } : c))
-    .slice(0, max)
+  // Second sens (`coveredByAny(z, [c])`) : un cluster du palier de queue englobe une zone gardée.
+  // Les zones sous les `max` premiers clusters sont déjà écartées, ce test ne les concerne pas.
+  const marked = clustered.map((c) => (coveredByAny(c, zones) || zones.some((z) => coveredByAny(z, [c])) ? { ...c, gridOnly: true } : c))
+  const clustersKept = capClusters(marked, { max, hardMax: max, ...capOpts })
   return [...zones, ...clustersKept]
 }
 
@@ -98,8 +195,8 @@ export function clusterPathBoxes(boxes, opts = {}) {
     const pa = (o.pageArea && o.pageArea[b.page]) || 0
     if (pa > 0 && w * h > o.fullPageRatio * pa) continue // tracé pleine-page (fond/cadre)
     if (!byPage.has(b.page)) byPage.set(b.page, [])
-    const hw = h <= o.thin && w > o.thin ? [{ pos: b.y0, len: w }] : []
-    const vh = w <= o.thin && h > o.thin ? [{ pos: b.x0, len: h }] : []
+    const hw = h <= o.thin && w > o.thin ? [{ pos: b.y0, len: w, from: b.x0 }] : []
+    const vh = w <= o.thin && h > o.thin ? [{ pos: b.x0, len: h, from: b.y0 }] : []
     byPage.get(b.page).push({ ...b, count: 1, hw, vh })
   }
   const regions = []
@@ -135,7 +232,9 @@ export function clusterPathBoxes(boxes, opts = {}) {
         if (w < o.smallMinW || h < o.smallMinH) { o.onReject?.(region, 'size'); continue }
         const hRules = countRuleLevels(hw, o.ruleSpan * w)
         const vRules = countRuleLevels(vh, o.ruleSpan * h)
-        if (hRules < o.smallHRules || vRules < o.smallVRules) { o.onReject?.(region, 'small-no-grid'); continue }
+        const framed = hRules >= o.frameHRules && vRules >= o.frameVRules && h >= o.frameAspect * w
+        const ruled = hRules >= o.smallHRules && vRules >= o.smallVRules
+        if (!ruled && !framed && !isTiled(hw, vh, o)) { o.onReject?.(region, 'small-no-grid'); continue }
         small = true
       }
       if ((c.count || 0) < o.minPaths) { o.onReject?.(region, 'density'); continue }

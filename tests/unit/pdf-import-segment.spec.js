@@ -25,6 +25,24 @@ describe('segmentSections', () => {
     ])
     expect(secs[2].lines.map((l) => l.text)).toEqual(['Rang 1 : tricoter à l’endroit.'])
   })
+  it('un mini-patron de moufle « Poignet », « Main », « Pouce » donne trois sections bordure, main, pouce', () => {
+    // Protège la reconnaissance des titres courts de gants : sans les types main et pouce,
+    // « Main » et « Pouce » étaient sans type et se fondaient dans la section voisine.
+    const pages = [[
+      L('Poignet', { bold: true, size: 14 }),
+      L('Monter 40 m. et tricoter en côtes 2/2 sur 6 cm.'),
+      L('Main', { bold: true, size: 14 }),
+      L('Rang 1 : tricoter à l’endroit.'),
+      L('Pouce', { bold: true, size: 14 }),
+      L('Relever 16 m. et tricoter en rond sur 5 cm.'),
+    ]]
+    const secs = segmentSections(pages)
+    expect(secs.map((s) => [s.title, s.kind])).toEqual([
+      ['Poignet', 'bordure'],
+      ['Main', 'main'],
+      ['Pouce', 'pouce'],
+    ])
+  })
   it('marque les sections de référence (abréviations, matériel, mesures)', () => {
     const pages = [[
       L('ABRÉVIATIONS', { bold: true }), L('m. = maille'),
@@ -2648,5 +2666,91 @@ describe('kindForTitle : types chaussette', () => {
     for (const t of ['Pied-de-poule', 'Pied de coq', 'Pointe de flèche', 'Legend', 'Footnote', 'Wheel', 'Wheelbarrow', 'Toed', 'Heelless', 'et à double pointe', 'doubles pointes', 'Tic Tac Toe', 'Atlas Happy Feet', 'Heel veel plezier']) {
       expect(CHAUSSETTE, t).not.toContain(kindForTitle(t))
     }
+  })
+})
+
+describe('segmentSections — badges de couverture Schachenmayr (R0398)', () => {
+  it('saute code de version, badge métier en grappe et jauge : le corps reste dans la section courante', () => {
+    const pages = [[
+      L('RÉALISATION :', { bold: true }),
+      L('Monter 56 m. et fermer en rond.'),
+      L('V.1/RB/SK', { bold: true }),
+      L('Tricote', { bold: true }),
+      L('Expérimenté 4', { bold: true }),
+      L('et 3 trs en bleu nuit chiné. Au dernier tr du parement tric.'),
+      L('FINITIONS :', { bold: true }),
+      L('Rentrer le fil.'),
+    ]]
+    const secs = segmentSections(pages)
+    expect(secs.map((s) => s.title)).toEqual(['RÉALISATION', 'FINITIONS'])
+    expect(secs[0].lines.map((l) => l.text)).toContain('et 3 trs en bleu nuit chiné. Au dernier tr du parement tric.')
+  })
+  it('garde-fou : un mot-métier seul HORS grappe ouvre toujours sa section (pas de saut sauvage)', () => {
+    const pages = [[
+      L('Tricote', { bold: true }),
+      L('Rang 1 : tricoter à l’endroit.'),
+    ]]
+    const secs = segmentSections(pages)
+    expect(secs.map((s) => s.title)).toContain('Tricote')
+  })
+  it('garde-fou : le code de version ne saute que la forme stricte (un vrai titre proche reste)', () => {
+    const pages = [[
+      L('V.1/RB/SK', { bold: true }),
+      L('Version 1 du patron', { bold: true }),
+      L('Monter les mailles.'),
+    ]]
+    const secs = segmentSections(pages)
+    expect(secs.map((s) => s.title)).toEqual(['Version 1 du patron'])
+    expect(secs[0].lines.map((l) => l.text)).toContain('Monter les mailles.')
+  })
+})
+
+describe('segmentSections — en-tête de diagramme en tête de page (R0398 p.3)', () => {
+  it('promout « Diagramme 1 Diagramme 2 Légende » sans signal fort, suivi de numéros d’axe', () => {
+    const pages = [
+      [L('CONSEIL :', { bold: true, y: 194 }), L('Vous trouverez le cours.', { y: 182 })],
+      [L('Diagramme 1 Diagramme 2 Légende', { y: 738 }), L('19 18 = 1 m. en col. 07516 (Gras green)', { y: 726 })],
+    ]
+    const secs = segmentSections(pages)
+    expect(secs.map((s) => s.title)).toContain('Diagramme 1 Diagramme 2 Légende')
+    expect(secs.find((s) => s.title === 'Diagramme 1 Diagramme 2 Légende').kind).toBe('diagramme')
+  })
+  it('garde-fou : une consigne commençant par « Diagramme » avec ponctuation finale n’est pas promue', () => {
+    const pages = [
+      [L('Corps', { bold: true, y: 194 }), L('Rang 1 : tricoter.', { y: 182 })],
+      [L('Diagramme 1 se tricote ainsi.', { y: 738 }), L('Rang 2 : tricoter.', { y: 726 })],
+    ]
+    const secs = segmentSections(pages)
+    expect(secs.map((s) => s.title)).not.toContain('Diagramme 1 se tricote ainsi.')
+  })
+})
+
+describe('segmentSections — rétrogradation mini-section : un fragment du titre du document est épargné (R0398)', () => {
+  const corps = () => Array.from({ length: 12 }, (_, i) =>
+    L('Rang ' + (i + 1) + ' : tricoter à l’endroit toutes les mailles du tour.', { y: 700 - i * 12 }))
+  const couverture = () => [
+    L('PREMIUM', { size: 38, y: 725 }),
+    L('Chaussettes à', { size: 45, y: 159 }),
+    L('motifs de losanges', { size: 45, y: 114 }),
+  ]
+  it('avec docTitle : « Chaussettes à » (fragment) ouvre sa section au lieu d’être rétrogradé dans PREMIUM', () => {
+    const secs = segmentSections([couverture(), corps()], { docTitle: 'Chaussettes à motifs de losanges' })
+    expect(secs.map((s) => s.title)).toContain('Chaussettes à')
+    const premium = secs.find((s) => s.title === 'PREMIUM')
+    expect(premium.lines.map((l) => l.text)).not.toContain('Chaussettes à')
+  })
+  it('garde-fou : sans docTitle, la rétrogradation de la mini-section est inchangée', () => {
+    const secs = segmentSections([couverture(), corps()])
+    expect(secs.map((s) => s.title)).not.toContain('Chaussettes à')
+  })
+  it('garde-fou : une étiquette de boîte en corps normal est toujours rétrogradée, même avec docTitle', () => {
+    const pages = [[
+      L('MATÉRIEL', { bold: true, y: 700 }),
+      L('Fil : Silk Mohair 25 g', { y: 688 }),
+      L('Borduurnaald', { y: 600 }),
+      L('4 mm', { y: 588 }),
+    ]]
+    const secs = segmentSections(pages, { docTitle: 'Chaussettes à motifs de losanges' })
+    expect(secs.map((s) => s.title)).not.toContain('Borduurnaald')
   })
 })

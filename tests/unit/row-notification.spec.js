@@ -362,6 +362,12 @@ describe('buildRowNotification : exemplaires', () => {
     expect(p.title).toBe(t('rowNotif.titleCopy', { copy: t('reader.copies.title.generic', { n: 2, total: 2 }), index: 1, total: 2, section: 'Manche' }))
   })
 
+  it.each(['main', 'pouce', 'doigts', 'poignet'])('type %s : libellé Main n / N', (kind) => {
+    const hand = { sections: [{ id: 'h', kind, title: 'Partie', copies: 2, steps: [{ t: 'A' }, { t: 'B' }] }] }
+    const p = build(hand, { done: {}, activeCopy: { h: 2 } })
+    expect(p.title).toBe(t('rowNotif.titleCopy', { copy: t('reader.copies.title.main', { n: 2, total: 2 }), index: 1, total: 2, section: 'Partie' }))
+  })
+
   it("exemplaire 1 actif : titre de copie mais id nu", () => {
     const p = build(sock(), { done: {} })
     expect(p.stepId).toBe('pied#0')

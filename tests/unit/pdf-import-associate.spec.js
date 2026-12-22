@@ -397,8 +397,8 @@ describe('associateImages : placement par position de lecture', () => {
     // ligne loin au-dessus (> 140 pt) : la passe 1 ne s'applique pas, seule la passe 3 joue
     const pages = [[{ text: 'Couverture', y: 800 }], [{ text: 'Monter les mailles du dos.', y: 900 }]]
     const photo = img({ src: A, page: 2, x: 80, y: 560, w: 200, h: 136 })
-    // cadre + légendes autour de la photo : boîte (points) qui l'englobe
-    const region = img({ src: B, page: 2, x: 70, y: 580, w: 400, h: 200, kind: 'reference' })
+    // cadre + légendes qui recouvrent la moitié de la photo, sans l'englober (sinon : écartée, cf. M6)
+    const region = img({ src: B, page: 2, x: 70, y: 580, w: 120, h: 400, kind: 'reference' })
     const { sections: out, gallery } = associateImages(secs, [photo, region], pages)
     expect(out[0].steps[0].imgs).toEqual([A])
     expect(gallery.map((g) => g.src)).toEqual([B])
@@ -426,7 +426,7 @@ describe('associateImages : placement par position de lecture', () => {
     const secs = [{ title: 'DOS', steps: [{ t: 'Monter les mailles du dos.' }] }]
     const pages = [[{ text: 'Couverture', y: 800 }], [{ text: 'Monter les mailles du dos.', y: 600 }]]
     const photo = img({ src: A, page: 2, x: 80, y: 560, w: 200, h: 136 })
-    const region = img({ src: B, page: 2, x: 70, y: 580, w: 400, h: 200, kind: 'reference' })
+    const region = img({ src: B, page: 2, x: 70, y: 580, w: 120, h: 400, kind: 'reference' })
     const { sections: out, gallery } = associateImages(secs, [photo, region], pages)
     expect(out[0].steps[0].imgs).toEqual([A])
     expect(gallery.map((g) => g.src)).toEqual([B])
@@ -600,5 +600,229 @@ describe('associateImages : image de zone de police de symboles', () => {
     const later = img({ src: 'data:later', page: 3, y: 300 })
     const { sections: out } = associateImages(secs(), [later], pages, { symbolZoneSections: zones })
     expect(out.find((s) => s.id === 'z3').steps[0].imgs).toEqual(['data:later'])
+  })
+})
+
+// M5 : la légende d'une photo est parfois SOUS elle (tutoriels Hobbii : Hurricane, Zig-Zag). Ancrer
+// seulement sur la ligne du dessus donnait à chaque photo la légende de la précédente, ou, en haut de
+// page, l'en-tête caché `hobbii-pattern-sku:` (jamais une ancre).
+describe('associateImages : légende sous la photo (M5)', () => {
+  const S3 = '3. Work 1 dc in the next 3 ch stitches.'
+  const S4 = '4. Work 3 dc tog over the next 3 stitches.'
+  const S5 = '5. Work 3 dc in the same stitch.'
+  const secs = () => [{ id: 's', title: 'Instructions', steps: [{ t: S3 }, { t: S4 }, { t: S5 }] }]
+  // Photo en page 2 : bord haut 680, hauteur 150 pt (200 px), bord bas 530 ; x de 40 à 265 pt.
+  const photo = (o) => img({ src: 'data:p', page: 2, x: 40, y: 680, w: 300, h: 200, ...o })
+  const dest = (out) => out[0].steps.map((st, k) => (st.imgs ? k : null)).filter((k) => k !== null)
+
+  it('la légende sous la photo, plus proche que la ligne du dessus, l’emporte (rangée suivante d’un tutoriel)', () => {
+    const pages = [[], [{ text: S3, y: 699, parts: [{ x: 40 }] }, { text: S5, y: 526, parts: [{ x: 40 }] }]]
+    expect(dest(associateImages(secs(), [photo()], pages).sections)).toEqual([2])
+  })
+
+  it('la photo de droite prend la légende de SA colonne, pas celle de la photo de gauche', () => {
+    const pages = [[], [{ text: S3, y: 526, parts: [{ x: 40 }] }, { text: S4, y: 526, parts: [{ x: 300 }] }]]
+    const right = photo({ x: 290 }) // 290 à 515 pt : la légende S4 commence à x 300
+    expect(dest(associateImages(secs(), [right], pages).sections)).toEqual([1])
+  })
+
+  it('en haut de page, l’en-tête caché n’est jamais une ancre : la légende dessous prend le relais', () => {
+    const pages = [[{ text: S3, y: 300, parts: [{ x: 40 }] }], [{ text: 'hobbii-pattern-sku:pattern-1001-184-3557', y: 758, parts: [{ x: 40 }] }, { text: S4, y: 526, parts: [{ x: 40 }] }]]
+    expect(dest(associateImages(secs(), [photo({ y: 680 })], pages).sections)).toEqual([1])
+  })
+
+  it('un en-tête caché collé à la photo ne sert pas d’ancre, même sans légende dessous', () => {
+    // Le texte de l'en-tête est AUSSI celui d'une étape (copie de pied de page tombée dans le patron) :
+    // il ne doit pas rattacher la photo.
+    const sku = 'hobbii-pattern-sku:pattern-1001-184-3557'
+    const secsSku = [{ id: 's', title: 'Instructions', steps: [{ t: S3 }, { t: sku }] }]
+    const pages = [[], [{ text: sku, y: 690, parts: [{ x: 40 }] }]]
+    const out = associateImages(secsSku, [photo()], pages)
+    expect(out.sections[0].steps[1].imgs).toBeUndefined()
+  })
+
+  it('une ligne instruction proche au-dessus reste l’ancre, malgré un texte court plus loin dessous', () => {
+    const pages = [[], [{ text: S3, y: 690, parts: [{ x: 40 }] }, { text: S5, y: 515, parts: [{ x: 40 }] }]] // dessus 10 pt, dessous 15 pt
+    expect(dest(associateImages(secs(), [photo()], pages).sections)).toEqual([0])
+  })
+
+  it('une légende numérotée très courte (« 4. Ch 3. ») est trouvée dans l’étape qui regroupe deux légendes (Hurricane)', () => {
+    const secsPair = [{ id: 's', title: 'Instructions', steps: [
+      { t: '1. Ch 6, and join with a slip stich to make a ring. 2. Ch 5.' },
+      { t: '3. Crochet 3 dc into the ring. 4. Ch 3.' },
+    ] }]
+    const pages = [[], [
+      { text: '1. Ch 6, and join with a slip stich to make a ring.', y: 699, parts: [{ x: 40 }] },
+      { text: '4. Ch 3.', y: 526, parts: [{ x: 300 }] },
+    ]]
+    expect(dest(associateImages(secsPair, [photo({ x: 290 })], pages).sections)).toEqual([1])
+  })
+
+  it('une légende fusionnée sur les deux colonnes (un seul rang de texte) rattache les deux photos côte à côte (Hurricane)', () => {
+    const merged = '3. Crochet 3 dc into the ring. 4. Ch 3.'
+    const secsMerged = [{ id: 's', title: 'I', steps: [{ t: S3 }, { t: merged }] }]
+    const caption = { text: merged, y: 526, size: 9, parts: [{ x: 41, text: '3. Crochet 3 dc into the ring.' }, { x: 303, text: '4. Ch 3.' }] }
+    const pages = [[], [{ text: S3, y: 699, parts: [{ x: 40, text: S3 }] }, caption]]
+    const imgs = [photo({ src: 'data:L', x: 40 }), photo({ src: 'data:R', x: 303 })]
+    expect(associateImages(secsMerged, imgs, pages).sections[0].steps[1].imgs).toEqual(['data:L', 'data:R'])
+  })
+
+  it('page « légendes sous les photos » : le bout de la légende précédente, collé au-dessus, n’est pas l’ancre (Hurricane)', () => {
+    const A = '1. Ch 6 and turn the work. 2. The next cluster is made shown by the needle.'
+    const B = '3. Crochet 3 dc into the ring. 4. Ch 3.'
+    const secsTut = [{ id: 's', title: 'I', steps: [{ t: A }, { t: B }] }]
+    const pages = [[], [
+      { text: '1. Ch 6 and turn the work. 2. The next cluster', y: 526, parts: [{ x: 40, text: '1. Ch 6 and turn the work.' }] },
+      { text: 'shown by the needle.', y: 515, parts: [{ x: 40, text: 'shown by the needle.' }] }, // suite de la légende
+      { text: B, y: 351, parts: [{ x: 40, text: B }] },
+    ]]
+    const imgs = [photo({ src: 'data:1' }), photo({ src: 'data:2', y: 512 })] // 2e photo : bord haut 512, bas 362
+    const out = associateImages(secsTut, imgs, pages).sections[0].steps
+    expect(out[0].imgs).toEqual(['data:1'])
+    expect(out[1].imgs).toEqual(['data:2'])
+  })
+
+  it('deux légendes à égale distance qui recouvrent toutes deux la photo : celle qui commence dans son emprise l’emporte', () => {
+    const longLeft = { text: S3, y: 526, size: 10, parts: [{ x: 40, text: S3 + ' (légende longue, assez pour déborder sous la photo de droite)' }] }
+    const right = { text: S4, y: 526, parts: [{ x: 300, text: S4 }] }
+    expect(dest(associateImages(secs(), [photo({ x: 290 })], [[], [longLeft, right]]).sections)).toEqual([1])
+  })
+
+  it('une légende numérotée trop loin sous la photo (60 pt) n’en est pas une : la photo reste en galerie', () => {
+    const out = associateImages(secs(), [photo()], [[], [{ text: S5, y: 470, parts: [{ x: 40, text: S5 }] }]])
+    expect(dest(out.sections)).toEqual([])
+    expect(out.gallery).toHaveLength(1)
+  })
+
+  it('un intertitre au-dessus (« Row 1: ») qui ne correspond à aucune étape cède à la légende dessous, un peu plus loin', () => {
+    const pages = [[], [{ text: 'Row 1:', y: 690, parts: [{ x: 40 }] }, { text: S4, y: 518, parts: [{ x: 40 }] }]]
+    expect(dest(associateImages(secs(), [photo()], pages).sections)).toEqual([1])
+  })
+
+  it('un texte non numéroté sous la photo (début du paragraphe suivant) ne prend pas la place de la ligne du dessus', () => {
+    const pages = [[], [{ text: S3, y: 699, parts: [{ x: 40 }] }, { text: S4.slice(3), y: 526, parts: [{ x: 40 }] }]]
+    const secsPlain = [{ id: 's', title: 'I', steps: [{ t: S3 }, { t: S4.slice(3) }] }]
+    expect(dest(associateImages(secsPlain, [photo()], pages).sections)).toEqual([0])
+  })
+
+  it('une région vectorielle (kind reference) n’a pas de légende dessous : ancrage dessus seul', () => {
+    const pages = [[], [{ text: S3, y: 699, parts: [{ x: 40 }] }, { text: S5, y: 526, parts: [{ x: 40 }] }]]
+    expect(dest(associateImages(secs(), [photo({ kind: 'reference' })], pages).sections)).toEqual([0])
+  })
+
+  it('une ligne sous la photo mais hors de son emprise horizontale n’est pas sa légende', () => {
+    const pages = [[], [{ text: S3, y: 699, parts: [{ x: 40 }] }, { text: S5, y: 526, parts: [{ x: 400 }] }]]
+    expect(dest(associateImages(secs(), [photo()], pages).sections)).toEqual([0])
+  })
+
+  it('un long paragraphe sous la photo n’est pas une légende', () => {
+    const long = `${S5} ${'Continuer en rond selon le motif. '.repeat(8)}`
+    const secsLong = [{ id: 's', title: 'I', steps: [{ t: S3 }, { t: long }] }]
+    const pages = [[], [{ text: S3, y: 699, parts: [{ x: 40 }] }, { text: long, y: 526, parts: [{ x: 40 }] }]]
+    expect(dest(associateImages(secsLong, [photo()], pages).sections)).toEqual([0])
+  })
+
+  it('une légende dessous qui ne correspond à aucune étape : on retombe sur la ligne du dessus', () => {
+    const pages = [[], [{ text: S3, y: 699, parts: [{ x: 40 }] }, { text: '9. Photo : Hobbii', y: 526, parts: [{ x: 40 }] }]]
+    expect(dest(associateImages(secs(), [photo()], pages).sections)).toEqual([0])
+  })
+})
+
+// M6 : une région vectorielle `reference` qui ENGLOBE des photos déjà extraites (cadre de page, bandeau,
+// cadre de photos : Dragon, Hurricane, Bonnet, Zig-Zag) n'est qu'un second rendu de ces photos. Elle ne
+// va ni dans le fil ni en galerie. Une région authentique (schéma, légende) reste inchangée.
+describe('associateImages : régions qui englobent des photos (M6)', () => {
+  const photoA = { src: 'data:photoA', page: 1, x: 100, y: 600, w: 200, h: 200 } // 100..250 pt, 450..600 pt
+  const photoB = { src: 'data:photoB', page: 1, x: 300, y: 600, w: 200, h: 200 }
+  const region = (o) => ({ src: 'data:region', page: 1, kind: 'reference', ...o })
+  const gallerySrcs = (r) => r.gallery.map((g) => g.src)
+  const none = [[]]
+
+  it('un cadre qui contient deux photos n’est ni en galerie ni sous une étape', () => {
+    const frame = region({ x: 40, y: 700, w: 700, h: 600 }) // 40..565 pt, 250..700 pt
+    const r = associateImages([], [photoA, photoB, frame], none)
+    expect(gallerySrcs(r)).toEqual(['data:photoA', 'data:photoB'])
+  })
+
+  it('une région qui couvre presque toute la page et contient une photo est écartée (page entière)', () => {
+    const page = region({ x: 0, y: 800, w: 794, h: 1123, pageW: 794, pageH: 1123 }) // A4, 96 dpi
+    expect(gallerySrcs(associateImages([], [photoA, page], none))).toEqual(['data:photoA'])
+  })
+
+  it('une région pleine page SANS photo dessous reste (page entière de schéma)', () => {
+    const page = region({ x: 0, y: 800, w: 794, h: 1123, pageW: 794, pageH: 1123 })
+    expect(gallerySrcs(associateImages([], [{ ...photoA, page: 2 }, page], [[], []]))).toContain('data:region')
+  })
+
+  it('une SEULE photo dans une région plus petite que la page ne suffit pas (figure annotée : Anders p5)', () => {
+    const figure = region({ x: 40, y: 800, w: 600, h: 900, pageW: 794, pageH: 1123 }) // contient la photo, 0,53 de la page
+    expect(gallerySrcs(associateImages([], [photoA, figure], none)).sort()).toEqual(['data:photoA', 'data:region'])
+  })
+
+  it('une image répétée (logo) dans une région n’est pas une photo qu’elle englobe (Arctic p4)', () => {
+    const logo = { ...photoA, src: 'data:logo', repeated: true }
+    const logoB = { ...photoB, src: 'data:logo2', repeated: true }
+    const diagram = region({ x: 40, y: 700, w: 700, h: 600 })
+    expect(gallerySrcs(associateImages([], [logo, logoB, diagram], none))).toContain('data:region')
+  })
+
+  it('une région qui n’est presque qu’un fragment de photo (rendu rogné) est écartée', () => {
+    const big = { ...photoA, w: 400, h: 200 } // 100..400 pt, 450..600 pt
+    const crop = region({ x: 150, y: 560, w: 200, h: 100 }) // 150..300 pt, 485..560 pt : dans la photo
+    expect(gallerySrcs(associateImages([], [big, crop], none))).toEqual(['data:photoA'])
+  })
+
+  it('une région sans photo dessous reste en galerie (schéma de mesures, légende)', () => {
+    const schema = region({ x: 40, y: 300, w: 300, h: 200 })
+    expect(gallerySrcs(associateImages([], [photoA, schema], none)).sort()).toEqual(['data:photoA', 'data:region'])
+  })
+
+  it('une région qui ne frôle qu’un coin d’une photo n’est pas écartée', () => {
+    const corner = region({ x: 230, y: 480, w: 300, h: 200 }) // 230..455 pt, 330..480 pt : effleure le bas de la photo
+    expect(gallerySrcs(associateImages([], [photoA, corner], none)).sort()).toEqual(['data:photoA', 'data:region'])
+  })
+
+  it('une zone de police de symboles qui couvre une photo n’est pas écartée (placesZoneImage)', () => {
+    const zone = region({ x: 40, y: 800, w: 700, h: 900, symbolFont: true, page: 1 })
+    expect(gallerySrcs(associateImages([], [photoA, photoB, zone], none))).toContain('data:region')
+  })
+
+  it('une grille (kind grid) posée sur une photo n’est pas concernée', () => {
+    const grid = region({ x: 40, y: 700, w: 700, h: 600, kind: 'grid' })
+    expect(gallerySrcs(associateImages([], [photoA, grid], none))).toContain('data:region')
+  })
+})
+
+// Petit gilet à torsades p4 : le titre « TORSADE » est DANS l'image de son diagramme, donc jamais
+// « au-dessus » d'elle ; elle partait sous la dernière étape de la page précédente.
+describe('associateImages — région qui contient son titre', () => {
+  const note = (t) => ({ t, c: [], note: true })
+  const secs = [
+    { id: 'fin', title: 'FINITIONS', steps: [{ t: 'Coudre les boutons.', c: [] }] },
+    { id: 'los', title: 'LOSANGE', steps: [note('= 1 m. jersey envers')] },
+    { id: 'tor', title: 'TORSADE', steps: [note('22 38')] },
+  ]
+  const pages = [
+    [{ text: 'Page 1', x: 40, y: 700, size: 10 }],
+    [{ text: 'FINITIONS', x: 40, y: 300, size: 12 }, { text: 'Coudre les boutons.', x: 40, y: 280, size: 10 }],
+    [{ text: 'LOSANGE', x: 76, y: 623, size: 12 }, { text: 'TORSADE', x: 365, y: 623, size: 12 }],
+  ]
+  const region = (o) => ({ page: 3, y: 631, h: 335, kind: 'reference', pageW: 794, pageH: 1123, ...o })
+
+  it('va sous la partie dont le titre est en haut de la région', () => {
+    const { sections: out } = associateImages(
+      secs,
+      [region({ src: 'los', x: 76, w: 220 }), region({ src: 'tor', x: 357, w: 148 })],
+      pages,
+    )
+    expect(out[2].steps[0].imgs).toEqual(['tor'])
+    expect(out[1].steps[0].imgs).toEqual(['los'])
+    expect(out[0].steps[0].imgs).toBeUndefined()
+  })
+
+  it('un cadre plus large que la moitié de la page ne compte pas (encadré, tableau)', () => {
+    const wide = region({ src: 'cadre', x: 357, w: 500 })
+    const before = associateImages(secs, [{ ...wide, kind: undefined }], pages)
+    expect(associateImages(secs, [wide], pages)).toEqual(before)
   })
 })

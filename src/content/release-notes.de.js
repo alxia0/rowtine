@@ -11,6 +11,18 @@
 // allemande, même réserve que les traductions d'interface des 29/07 et 31/07.
 export const RELEASE_NOTES_DE = [
   {
+    version: '1.5.3',
+    notes: [
+      'Handschuhe und Fäustlinge werden beim Import erkannt: Bündchen, Hand, Daumen und Finger starten doppelt, und im Lesemodus kommt erst die ganze Hand 1, dann die ganze Hand 2. Diese Teiltypen kannst du auch selbst im Editor wählen.',
+      'Ein Teil für andere Größen als deine ist ausgegraut, hat kein Kästchen zum Abhaken und zählt nicht zu deinem Fortschritt. Mit einem Pfeil am Titel kannst du ihn einklappen.',
+      'Die Gesamtzahl der Wiederholungen eines Diagramms bleibt jetzt erhalten, und seine Leiste sieht aus wie die der Reihen.',
+      'Der PDF-Import wurde verbessert: Einige fehlende Diagramme werden gefunden und besser eingeordnet, und Texte werden in der richtigen Reihenfolge gelesen.',
+      'Auf der Seite eines Garns markiert ein Herz es als Favorit, und mit 5 Sternen kannst du es bewerten. Beides erscheint auf seiner Karte im Vorrat.',
+      'Im Garnvorrat bietet „Sortieren“ die Optionen „Favoriten zuerst“ und „Beste Bewertung zuerst“. Mit „Filtern“ behältst du nur die Favoriten oder die Garne ab einer bestimmten Bewertung.',
+      'Der Tabellenexport der Garne hat zwei neue Spalten: „Favorit“ und „Bewertung“.',
+    ],
+  },
+  {
     version: '1.5.2',
     notes: [
       'Du kannst bis zu 5 PDF-Anleitungen auf einmal auswählen. Sie werden nacheinander analysiert, am Ende gibt es eine Übersicht pro Datei.',

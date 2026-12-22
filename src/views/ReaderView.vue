@@ -34,9 +34,9 @@ import {
   isRowNotificationAvailable,
 } from '@/native/row-notification'
 import { verifyRowNotificationAuthorization } from '@/utils/row-notification-activation'
-import { withStepIds, isRowStep, checkableStepsOf, currentStep, lastPlace, copyAfterFinish, alignSockActiveCopy, nextStepAfter, repeatTotal, scrollTargetId, retractCurtain, sizeLabelText, sectionTitleLabel, stepIsDone, workCopies, hasSockProgress, resetSockProgress, isTrackedStep } from '@/utils/reader'
+import { withStepIds, isRowStep, checkableStepsOf, currentStep, lastPlace, copyAfterFinish, alignSockActiveCopy, nextStepAfter, repeatTotal, scrollTargetId, retractCurtain, sizeLabelText, sectionTitleLabel, stepIsDone, workCopies, hasSockProgress, resetSockProgress, isTrackedStep, scopedSections, sectionAppliesToSize, effectiveSizeIndex } from '@/utils/reader'
 import { copiesOf, copyModeOf, copyView, activeCopyOf, laggingCopy, counterCopy, copiesSummary, sockPairSections } from '@/utils/section-copies'
-import { sectionKind, isSockKind, canWorkSimultaneously } from '@/utils/section-kinds'
+import { sectionKind, copyLabelKey, canWorkSimultaneously } from '@/utils/section-kinds'
 import { withStitchMemo, PICK_STITCHES_EVENT, STITCH_MEMO_TAB } from '@/utils/stitch-memo'
 import { resolveStitches } from '@/content/stitch-memo'
 import { resolveOpenSyncTarget } from '@/utils/resolve-open-sync-target'
@@ -146,7 +146,7 @@ const tourHasSlot = useNoticeSlot(
   computed(() => ready.value && tourRequested.value),
 )
 
-const st = reactive({ size: null, done: {}, counters: {}, copyState: {}, activeCopy: {}, copyMode: null, last: null, chartRows: {}, chartReps: {}, chartFrames: {}, chartCurtains: {} })
+const st = reactive({ size: null, done: {}, counters: {}, copyState: {}, activeCopy: {}, copyMode: null, last: null, chartRows: {}, chartReps: {}, chartFrames: {}, chartCurtains: {}, folded: {} })
 
 // Bandeau compact au défilement (P2/T2) : le gros titre + le surtitre (nom du projet,
 // ou « Aperçu du patron ») rétrécissent une fois qu'on a commencé à défiler — sur l'écran
@@ -408,18 +408,8 @@ let savedSectionSnap = null
 
 function loadState() {
   let saved
-  // Taille bornée aux tailles du patron : un index hérité d'un AUTRE patron (patron lié changé
-  // dans l'édition du projet, qui garde `readerState`) ferait compter toutes les répétitions
-  // comme faites (total[i] absent = 0). Hors bornes, il vaut « aucune » et le libellé
-  // `activeSize` reprend la main ci-dessous.
-  const nSizes = reader.value?.sizeLabels?.length ?? 0
-  const validSize = (i) => (Number.isInteger(i) && i >= 0 && i < nSizes ? i : null)
   if (ctx === 'project') {
     saved = project.value?.readerState || {}
-    if (validSize(saved.size) == null && project.value?.activeSize) {
-      const i = reader.value.sizeLabels.indexOf(project.value.activeSize)
-      if (i >= 0) saved = { ...saved, size: i }
-    }
   } else {
     try {
       saved = JSON.parse(localStorage.getItem(lsKey.value)) || {}
@@ -427,14 +417,21 @@ function loadState() {
       saved = {}
     }
   }
-  st.size = validSize(saved.size)
+  // Taille bornée aux tailles du patron : un index hérité d'un AUTRE patron (patron lié changé
+  // dans l'édition du projet, qui garde `readerState`) ferait compter toutes les répétitions
+  // comme faites (total[i] absent = 0). Hors bornes, il vaut « aucune » et le libellé
+  // `activeSize` reprend la main (effectiveSizeIndex, règle commune avec les cartes).
+  st.size = effectiveSizeIndex(reader.value, {
+    readerState: saved,
+    activeSize: ctx === 'project' ? project.value?.activeSize : '',
+  })
   st.done = saved.done || {}
   st.counters = saved.counters || {}
   // Exemplaires 2+ des sections répétables et exemplaire actif : absents des anciens projets.
   st.copyState = saved.copyState || {}
   // Une partie de chaussette x2 sans exemplaire actif (ajoutée au patron pendant la chaussette 2)
   // suit les autres parties (alignSockActiveCopy).
-  st.activeCopy = alignSockActiveCopy(sections.value, saved)
+  st.activeCopy = alignSockActiveCopy(scoped.value, saved)
   // Technique des chaussettes du projet (spec 2026-10-05) ; absente = l'une après l'autre.
   st.copyMode = saved.copyMode === 'simultaneous' ? 'simultaneous' : null
   savedSectionSnap = saved.sectionSnap || null
@@ -450,6 +447,10 @@ function loadState() {
   // Pas de migration nécessaire (champ neuf, aucun équivalent hérité) : lu tel quel.
   st.chartFrames = saved.chartFrames || {}
   st.chartCurtains = saved.chartCurtains || {}
+  // Parties d'une autre taille repliées par l'utilisatrice ; absent = tout déplié. Un lien vers
+  // une section (`?section=`) la montre même si elle avait été repliée.
+  st.folded = { ...saved.folded }
+  delete st.folded[route.query.section]
 }
 // Appelée quand la synchro de fond (syncOnOpen(), lancée sans attendre en fin de
 // onMounted) se résout : relit project/pattern/reader pour refléter une éventuelle
@@ -482,7 +483,7 @@ async function refreshAfterSync() {
   if (!interactedSinceMount) loadState()
   // Sans relecture de `st` : une partie de chaussette arrivée par la synchro suit quand même la
   // chaussette en cours (alignSockActiveCopy ne touche à aucune progression).
-  else st.activeCopy = alignSockActiveCopy(sections.value, st)
+  else st.activeCopy = alignSockActiveCopy(scoped.value, st)
 }
 // Sérialise les écritures : deux actions rapprochées (choisir taille + cocher) déclenchent
 // deux persist() concurrents ; sans file, l'écriture la plus ancienne peut atterrir en dernier
@@ -527,6 +528,7 @@ function persist({ worked = false } = {}) {
     chartReps: { ...st.chartReps },
     chartFrames: { ...st.chartFrames },
     chartCurtains: { ...st.chartCurtains },
+    ...(Object.keys(st.folded).length ? { folded: { ...st.folded } } : {}),
     // Report tel quel (jamais lu par le lecteur) : voir savedSectionSnap ci-dessus.
     ...(savedSectionSnap ? { sectionSnap: savedSectionSnap } : {}),
   }
@@ -539,6 +541,25 @@ function persist({ worked = false } = {}) {
 /* ── dérivés ── */
 // Sections avec ids d'items générés (stables par version des données) : `${sec.id}#${i}`.
 const sections = computed(() => withStepIds(reader.value?.sections || []))
+// Portée par taille (spec 2026-12-18) : l'avancement et la navigation passent par `scoped`,
+// l'affichage garde toutes les sections. En aperçu lecture seule, tout est montré et compte.
+const scopeSize = computed(() => (readOnly ? null : st.size))
+const scoped = computed(() => scopedSections(sections.value, reader.value?.sizeLabels, scopeSize.value))
+const isOut = (sec) => !sectionAppliesToSize(sec, reader.value?.sizeLabels, scopeSize.value)
+// Section d'une autre taille : jamais cochable (`ro`), dépliée par défaut, repliable à la
+// demande par la flèche de son titre. Le repli est gardé avec la progression (`st.folded`).
+const ro = (sec) => readOnly || isOut(sec)
+const folded = (sec) => isOut(sec) && !!st.folded[sec.id]
+function setFolded(id, value) {
+  if (!!st.folded[id] === value) return
+  if (value) st.folded[id] = true
+  else delete st.folded[id]
+  persist()
+}
+const hasScope = computed(() => sections.value.some((s) => s.sizes?.length))
+const sizeNames = (labels) => labels.map((s) => sizeLabelText(s, t)).join(', ')
+// Un lien vers une section (`?section=`) la montre, même repliée.
+watch(() => route.query.section, (id) => { if (id) delete st.folded[id] })
 const allSteps = computed(() => sections.value.flatMap((s) => s.steps))
 const abbrKeys = computed(() => Object.keys(reader.value?.reference?.abbr || {}))
 const sizeLabel = computed(() => (st.size != null ? reader.value?.sizeLabels?.[st.size] : null))
@@ -560,7 +581,7 @@ function chartVisible(sec) {
 // Une section ne compte comme « grille » que si elle porte une étape diagramme (le repli
 // reader.chart ne doit pas rendre visible une section ordinaire).
 const visibleChartSections = computed(() =>
-  sections.value.filter((s) => s.steps.some((st) => st.chart) && chartVisible(s)),
+  scoped.value.filter((s) => s.steps.some((st) => st.chart) && chartVisible(s)),
 )
 const hasChart = computed(() => visibleChartSections.value.length > 0)
 function goToChart() {
@@ -640,15 +661,15 @@ function sectionDoneCount(sec) {
 function sectionTotalCount(sec) {
   return sectionCountable(sec).length * copiesOf(sec)
 }
-const doneCount = computed(() => sections.value.reduce((a, sec) => a + sectionDoneCount(sec), 0))
-const totalCount = computed(() => sections.value.reduce((a, sec) => a + sectionTotalCount(sec), 0))
+const doneCount = computed(() => scoped.value.reduce((a, sec) => a + sectionDoneCount(sec), 0))
+const totalCount = computed(() => scoped.value.reduce((a, sec) => a + sectionTotalCount(sec), 0))
 const progressPct = computed(() => (totalCount.value ? Math.round((doneCount.value / totalCount.value) * 100) : 0))
 // État vu par la navigation (étape en cours, reprise) : pour chaque section séquentielle, la
 // progression de son exemplaire de travail (workCopies, même règle que la notification : l'actif,
 // ou l'exemplaire non complet quand tout l'actif est fait). Sans exemplaires, c'est `st` lui-même.
 const trackState = computed(() => {
-  if (!sections.value.some((sec) => copiesOf(sec) > 1)) return st
-  const works = workCopies(sections.value, st, st.size)
+  if (!scoped.value.some((sec) => copiesOf(sec) > 1)) return st
+  const works = workCopies(scoped.value, st, st.size)
   const done = {}
   const counters = {}
   // Comme la notification : un `last` posé sur un autre exemplaire que celui de travail d'une
@@ -658,7 +679,7 @@ const trackState = computed(() => {
     const lastSec = sectionOfStep(last.id)
     if (lastSec && copiesOf(lastSec) > 1 && !isSimul(lastSec) && (last.copy || 1) !== works[lastSec.id]) last = null
   }
-  for (const sec of sections.value) {
+  for (const sec of scoped.value) {
     if (isSimul(sec)) {
       // Simultané : une étape n'est « faite » que si elle l'est dans les deux exemplaires
       // (le rang en cours est le premier où une chaussette reste à faire).
@@ -682,7 +703,7 @@ const trackState = computed(() => {
 })
 // Étape en cours : premier rang non coché OU compteur non atteint (spec 30/09). La navigation
 // préc/suiv (`isRow`) reste sur les seuls rangs.
-const currentStepId = computed(() => currentStep(sections.value, trackState.value)?.step.id || null)
+const currentStepId = computed(() => currentStep(scoped.value, trackState.value)?.step.id || null)
 
 function sectionProgress(sec) {
   return `${sectionDoneCount(sec)}/${sectionTotalCount(sec)}`
@@ -701,7 +722,7 @@ const showCopies = (sec) => copiesOf(sec) > 1 && copyModeOf(sec, st.copyMode) ==
 // Technique des chaussettes du projet (spec 2026-10-05) : un choix pour tout le projet, en haut
 // du lecteur. Changer avec des rangs de chaussette faits remet ces parties à zéro, après
 // confirmation ; sans progression, la bascule est immédiate.
-const sockPairs = computed(() => sockPairSections(sections.value))
+const sockPairs = computed(() => sockPairSections(scoped.value))
 const techMode = computed(() => (st.copyMode === 'simultaneous' ? 'simultaneous' : 'sequential'))
 const TECH_MODES = ['sequential', 'simultaneous']
 const techLabel = (m) => t(m === 'simultaneous' ? 'reader.copies.together' : 'reader.copies.sequential')
@@ -709,7 +730,7 @@ const pendingTechnique = ref(null)
 const isSockPair = (sec) => canWorkSimultaneously(sectionKind(sec), copiesOf(sec))
 function requestTechnique(m) {
   if (m === techMode.value) return
-  if (hasSockProgress(sockPairs.value, st)) pendingTechnique.value = m
+  if (hasSockProgress(sockPairSections(sections.value), st)) pendingTechnique.value = m
   else applyTechnique(m)
 }
 function applyTechnique(m) {
@@ -733,9 +754,8 @@ function confirmTechnique() {
   const first = sockPairs.value[0]?.steps.find(isTrackedStep)
   if (first) nextTick(() => document.getElementById('rstep-' + first.id)?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' }))
 }
-const copyKey = (sec) => (isSockKind(sectionKind(sec)) ? 'chaussette' : 'generic')
 function copyTitle(sec) {
-  return t('reader.copies.title.' + copyKey(sec), { n: activeCopyOf(st, sec), total: copiesOf(sec) })
+  return t('reader.copies.title.' + copyLabelKey(sectionKind(sec)), { n: activeCopyOf(st, sec), total: copiesOf(sec) })
 }
 function switchCopy(sec, c) {
   st.activeCopy = { ...st.activeCopy, [sec.id]: c }
@@ -756,6 +776,8 @@ function nextCopy(sec) {
 /* ── actions ── */
 function selectSize(i) {
   st.size = st.size === i ? null : i
+  // Une partie de chaussette qui redevient la mienne rejoint la chaussette en cours.
+  st.activeCopy = alignSockActiveCopy(scoped.value, st)
   persist()
 }
 // Écrit dans la progression de l'exemplaire actif de la section de l'étape (exemplaire 1 =
@@ -806,7 +828,7 @@ function toggleDone(id, c) {
 // quitté, serait écarté par trackState et l'étape en cours retomberait au premier non fait du
 // patron. « Annuler » rend les exemplaires et le `last` d'avant (coche du dernier rang par erreur).
 function afterStepDone(sec, copy) {
-  const next = sec ? copyAfterFinish(sections.value, sec, st, copy, st.size) : null
+  const next = sec ? copyAfterFinish(scoped.value, sec, st, copy, st.size) : null
   if (!next) return nextTick(() => resumeAfterGesture())
   const prev = { last: st.last, activeCopy: st.activeCopy }
   st.last = next.copy > 1 ? { kind: 'step', id: next.step.id, copy: next.copy } : { kind: 'step', id: next.step.id }
@@ -918,7 +940,7 @@ function counterVal(step, c) {
 }
 // Simultané : chaussette que vise « + », nommée dans le libellé du compteur.
 function counterCopyLabel(sec, step) {
-  return t('reader.copies.title.' + copyKey(sec), { n: counterCopyOf(step, 1), total: copiesOf(sec) })
+  return t('reader.copies.title.' + copyLabelKey(sectionKind(sec)), { n: counterCopyOf(step, 1), total: copiesOf(sec) })
 }
 // `c` : exemplaire visé (appui de la notification) ; sinon résolu AVANT l'écriture (le geste
 // peut faire changer l'exemplaire en retard, le dernier geste doit garder celui touché).
@@ -1005,8 +1027,7 @@ function setChartCurtain(secId, curtain) {
   markChartGesture(secId)
   persist({ worked: true })
 }
-// readOnly est une const booléenne (calculée une fois depuis route.name), pas une ref :
-// on la passe telle quelle au payload du store (pas de .value à déréférencer).
+// `ro(sec)` : aperçu de bibliothèque, ou section d'une autre taille (lire, pas compter).
 function openChartZoom(sec) {
   chartZoom.show({
     chart: effectiveChart(sec),
@@ -1014,31 +1035,38 @@ function openChartZoom(sec) {
     rep: chartRep(sec.id),
     frame: chartFrame(sec.id),
     curtain: chartCurtain(sec.id),
-    readOnly,
+    readOnly: ro(sec),
     onRow: (r) => setChartRow(sec.id, r),
     onRep: (k) => setChartRep(sec.id, k),
     onFrame: (f) => setChartFrame(sec.id, f),
     onCurtain: (c) => setChartCurtain(sec.id, c),
   })
 }
-// Grille sans compteur de répétition (pas de « · répéter N fois » dans le MD) : la tricoteuse
-// déclare combien de fois répéter la grille. Saisie simple (app perso) ; réglable ensuite.
-function requestReps(sec) {
+// Total de répétitions d'une grille : la tricoteuse le déclare quand ni le MD (« · répéter N
+// fois ») ni l'import ne l'ont fourni, puis peut le corriger (même prompt, valeur par défaut =
+// total déjà enregistré). Comme le nombre de rangs (requestRows), le total est une
+// propriété du diagramme : il s'écrit dans le READER DU PATRON. Retour utilisatrice du 17/12 :
+// il ne vivait qu'en mémoire et disparaissait à la réouverture du lecteur.
+async function requestReps(sec) {
   const ch = effectiveChart(sec)
-  if (!ch) return
-  const n = Number(window.prompt(t('reader.chart.addRep'), '2'))
-  if (Number.isFinite(n) && n >= 1) {
-    ch.reps = Math.round(n)
-    st.chartReps[sec.id] = 1
-    persist()
-  }
+  if (!ch || ro(sec)) return
+  const prev = Number(ch.reps) > 0 ? Number(ch.reps) : 0
+  const label = prev ? t('reader.chart.editReps') : t('reader.chart.addRep')
+  const n = Number(window.prompt(label, String(prev || 2)))
+  if (!Number.isFinite(n) || n < 1) return
+  ch.reps = Math.round(n)
+  // Position CONSERVÉE, bornée au nouveau total (même règle que requestRows) : corriger le
+  // total ne renvoie jamais à la répétition 1.
+  st.chartReps[sec.id] = Math.min(chartRep(sec.id), ch.reps)
+  if (pattern.value?.id != null) await patternsStore.update(pattern.value.id, { reader: reader.value })
+  persist()
 }
 // Grille importée sans nombre de rangs connu (rows:0) : la tricoteuse l'indique pour activer le
-// suivi rang-par-rang. Contrairement à requestReps, on l'écrit dans le READER DU PATRON (durable,
+// suivi rang-par-rang. Comme le total de requestReps, on l'écrit dans le READER DU PATRON (durable,
 // survit au rechargement) — c'est une propriété intrinsèque du diagramme, pas de la progression.
 async function requestRows(sec) {
   const ch = effectiveChart(sec)
-  if (!ch || readOnly) return
+  if (!ch || ro(sec)) return
   // Corriger un nombre de rangs déjà saisi (retour terrain 26/08 : une fois indiqué, il n'y
   // avait plus moyen de rectifier une erreur de frappe) réutilise ce même prompt — sa valeur
   // par défaut reflète alors ce qui est déjà enregistré, pas toujours 20.
@@ -1070,7 +1098,7 @@ function resume(behavior = 'smooth') {
 // cours, qui depuis le chantier « reprise » replie vers le premier non fait du patron : un
 // yank indésirable ici. Pour qui suit l'ordre : identique à l'ancien comportement.
 function resumeAfterGesture(behavior = 'smooth') {
-  const lp = st.last?.kind === 'step' ? nextStepAfter(sections.value, trackState.value, st.last.id) : null
+  const lp = st.last?.kind === 'step' ? nextStepAfter(scoped.value, trackState.value, st.last.id) : null
   if (lp) document.getElementById('rstep-' + lp.step.id)?.scrollIntoView({ behavior, block: 'center' })
 }
 
@@ -1080,7 +1108,7 @@ function resumeAfterGesture(behavior = 'smooth') {
 // sorte de cible atteinte ('step'|'chart') ou null (rien de résolvable : l'appelant retombe
 // sur le chemin historique, sans badge).
 function goToLastWorked(behavior = 'smooth') {
-  const lp = lastPlace(sections.value, trackState.value, reader.value)
+  const lp = lastPlace(scoped.value, trackState.value, reader.value)
   if (!lp) return null
   if (lp.kind === 'step') {
     document.getElementById('rstep-' + lp.step.id)?.scrollIntoView({ behavior, block: 'center' })
@@ -1143,6 +1171,7 @@ function resumeToCurrent() {
 // ne gouverne pas un behavior passé en ARGUMENT à scrollIntoView (piège mesuré deux fois
 // dans ce projet, documenté en tête du module).
 async function goToSection(id) {
+  setFolded(id, false)
   await router.push({ query: { ...route.query, section: id } })
   document.getElementById('rsec-' + id)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
 }
@@ -1169,7 +1198,7 @@ const tourSteps = [
   {
     key: 'steps',
     target: () => {
-      const sec = sections.value.find((s) => s.steps.some(isRow))
+      const sec = scoped.value.find((s) => s.steps.some(isRow))
       return sec ? document.getElementById('rsec-' + sec.id) : null
     },
     // Section longue : c'est l'étape en cours qui doit rester visible à côté de la bulle.
@@ -1315,7 +1344,8 @@ const fixTarget = ref(null)
 function onCardTap(e, target, checkable = false) {
   if (readOnly) return
   if (e.target.closest('button, a, input, select, textarea')) return
-  if (checkable) {
+  // Une section d'une autre taille se lit (et se corrige) mais ne se coche pas.
+  if (checkable && !ro(sectionOfStep(target.id))) {
     const box = e.currentTarget.getBoundingClientRect()
     if (inCheckZone(e.clientX, box.left, box.width)) {
       tapRow(sectionOfStep(target.id), target)
@@ -1473,6 +1503,7 @@ function onKey(e) {
             <template v-if="reader.sizeSub"> · {{ reader.sizeSubLabel }} {{ reader.sizeSub[st.size] }}</template></template
           >
         </p>
+        <p v-if="hasScope" class="szcard__scope">{{ t('reader.scope.invite') }}</p>
       </section>
 
       <!-- Technique des chaussettes (projet seulement, spec 2026-10-05) : même pastilles que la taille. -->
@@ -1566,31 +1597,45 @@ function onKey(e) {
       <!-- Sommaire : rangée de puces toujours visible (une par section), masquée si le
            patron n'a qu'une seule section — le clic émet navigate et la vue défile vers
            la section. -->
-      <ReaderToc :sections="sections" :active-id="String(route.query.section || '')" @navigate="goToSection" />
+      <ReaderToc :sections="sections" :muted-ids="sections.filter(isOut).map((s) => s.id)" :active-id="String(route.query.section || '')" @navigate="goToSection" />
 
       <!-- Sections & étapes (instructions reprises telles quelles) -->
-      <section v-for="sec in sections" :key="sec.id" :id="'rsec-' + sec.id" class="rsec">
+      <section v-for="sec in sections" :key="sec.id" :id="'rsec-' + sec.id" class="rsec" :class="{ 'rsec--out': isOut(sec) }">
         <div class="rsec__head" @click="onCardTap($event, sec)">
           <div class="rsec__ic"><AppIcon :name="sectionKind(sec)" :size="24" /></div>
           <h2 class="rsec__title">{{ sectionTitleLabel(sec, t) }}</h2>
-          <span v-if="!readOnly" class="rsec__prog" :class="{ 'rsec__prog--done': sectionDone(sec) }">
+          <span v-if="sec.sizes?.length" class="rsec__scope">{{ t('reader.scope.badge', { sizes: sizeNames(sec.sizes) }, sec.sizes.length) }}</span>
+          <span v-if="!ro(sec)" class="rsec__prog" :class="{ 'rsec__prog--done': sectionDone(sec) }">
             <template v-if="sectionDone(sec)"><AppIcon name="check" :size="14" /> {{ t('reader.sectionDone') }}</template>
             <template v-else>{{ sectionProgress(sec) }}</template>
           </span>
+          <button
+            v-if="isOut(sec)"
+            type="button"
+            class="rsec__fold"
+            :aria-expanded="String(!folded(sec))"
+            :aria-label="t(folded(sec) ? 'reader.scope.showFor' : 'reader.scope.hideFor', { title: sectionTitleLabel(sec, t) })"
+            @click.stop="setFolded(sec.id, !folded(sec))"
+          >
+            <AppIcon :name="folded(sec) ? 'chevronRight' : 'chevronDown'" :size="20" />
+          </button>
           <ReaderFixOverlay v-if="fixTarget === sec.id" @fix="startFixSection(sec)" @close="fixTarget = null" />
+        </div>
+        <div v-if="isOut(sec)" class="rsec__out">
+          <p>{{ t('reader.scope.out', { sizes: sizeNames(sec.sizes), size: sizeLabelText(reader.sizeLabels[st.size], t) }, sec.sizes.length) }}</p>
         </div>
         <div v-if="readOnly && copiesSummary(sec)" class="rsec__copies">
           <span class="rsec__copy rsec__copy--ro"><AppIcon name="repeat" :size="14" /> {{ copiesText(copiesSummary(sec)) }}</span>
         </div>
-        <div v-else-if="!readOnly && showCopies(sec)" class="rsec__copies">
+        <div v-else-if="!ro(sec) && showCopies(sec)" class="rsec__copies">
           <span class="rsec__copy">{{ copyTitle(sec) }}</span>
-          <button v-if="!isSockPair(sec)" type="button" class="rsec__copies-next" @click="nextCopy(sec)">{{ t('reader.copies.next.' + copyKey(sec)) }}</button>
+          <button v-if="!isSockPair(sec)" type="button" class="rsec__copies-next" @click="nextCopy(sec)">{{ t('reader.copies.next.' + copyLabelKey(sectionKind(sec))) }}</button>
         </div>
-        <div v-else-if="!readOnly && copyGap(sec)" class="rsec__copies">
+        <div v-else-if="!ro(sec) && copyGap(sec)" class="rsec__copies">
           <span class="rsec__gap">{{ t('reader.copies.gap', { ...copyGap(sec), count: copyGap(sec).rows }) }}</span>
         </div>
 
-        <template v-for="step in sec.steps" :key="step.id">
+        <template v-for="step in folded(sec) ? [] : sec.steps" :key="step.id">
           <!-- NOTE : information, non cochable. Aperçu lecture seule : marqueur .rmark--note
                à gauche, la note passe en flex UNIQUEMENT dans ce cas (classe rnote--ro) — en
                suivi, la note garde sa mise en page d'origine. -->
@@ -1618,7 +1663,7 @@ function onKey(e) {
                  le banc tools/mdedit le monte sans jamais fournir ces slots). -->
             <ReaderChart
               :chart="effectiveChart(sec)"
-              :read-only="readOnly"
+              :read-only="ro(sec)"
               :model-value="chartRow(sec.id)"
               :current-rep="chartRep(sec.id)"
               :frame="chartFrame(sec.id)"
@@ -1689,7 +1734,7 @@ function onKey(e) {
           <!-- RÉPÉTITION : texte verbatim + compteur (interactif en projet). Aperçu lecture
                seule : marqueur .rmark--rep en premier enfant — .rstep est déjà flex, il se
                place donc à gauche du corps sans CSS supplémentaire. -->
-          <article v-else-if="step.repeat" :id="'rstep-' + step.id" class="rstep rstep--rep" :class="{ 'rstep--done': !readOnly && isDoneFor(sec, step), 'rstep--cur': !readOnly && currentStepId === step.id }" @click="onCardTap($event, step)">
+          <article v-else-if="step.repeat" :id="'rstep-' + step.id" class="rstep rstep--rep" :class="{ 'rstep--done': !ro(sec) && isDoneFor(sec, step), 'rstep--cur': !ro(sec) && currentStepId === step.id }" @click="onCardTap($event, step)">
             <span v-if="readOnly" class="rmark rmark--rep" aria-hidden="true"><AppIcon name="counter" :size="16" /></span>
             <div class="rstep__body">
               <p class="rstep__p"><ReaderLine :line="step" :size-index="st.size" :abbr-keys="abbrKeys" @abbr="onAbbr" /></p>
@@ -1698,7 +1743,7 @@ function onKey(e) {
                    est masqué) — cette info fait partie du patron, on ne la perd jamais. -->
               <p v-if="step.every" class="rstep__cadence">{{ t('reader.cadenceEvery', { every: step.every }) }}</p>
               <StepImages v-if="step.imgs && step.imgs.length" :imgs="step.imgs" />
-              <div v-if="!readOnly && !(st.size != null && stepTotal(step) === 0)" class="rcount">
+              <div v-if="!ro(sec) && !(st.size != null && stepTotal(step) === 0)" class="rcount">
                 <span class="rcount__lab">{{ t('reader.repeatCounter') }}<template v-if="isSimul(sec)"> · {{ counterCopyLabel(sec, step) }}</template><template v-if="st.size == null"> · {{ t('reader.pickSizeShort') }}</template></span>
                 <!-- Libellés d'accessibilité : une ACTION, jamais le glyphe affiché (revue finale
                      du passage multilingue, 29/07). « moins » / « plus » annoncés tels quels par
@@ -1709,7 +1754,7 @@ function onKey(e) {
                 <span class="rcount__val" :class="{ 'rcount__val--full': counterVal(step) >= stepTotal(step) }">{{ counterVal(step) }} / {{ stepTotal(step) }}</span>
                 <button class="rcount__btn" :disabled="counterVal(step) >= stepTotal(step)" :aria-label="t('reader.repeatPlus')" @click="bumpCounter(step, 1)"><AppIcon name="plus" :size="16" /></button>
               </div>
-              <p v-else-if="!readOnly" class="rcount rcount--none"><span class="rcount__lab">{{ t('reader.noRepeat', { size: sizeLabelText(reader.sizeLabels[st.size], t) }) }}</span></p>
+              <p v-else-if="!ro(sec)" class="rcount rcount--none"><span class="rcount__lab">{{ t('reader.noRepeat', { size: sizeLabelText(reader.sizeLabels[st.size], t) }) }}</span></p>
             </div>
             <ReaderFixOverlay v-if="fixTarget === step.id" @fix="startFix(sec, step)" @close="fixTarget = null" />
           </article>
@@ -1724,10 +1769,10 @@ function onKey(e) {
             v-else-if="!step.chart"
             :id="'rstep-' + step.id"
             class="rstep"
-            :class="{ 'rstep--done': !readOnly && isDoneFor(sec, step), 'rstep--cur': !readOnly && currentStepId === step.id }"
+            :class="{ 'rstep--done': !ro(sec) && isDoneFor(sec, step), 'rstep--cur': !ro(sec) && currentStepId === step.id }"
             @click="onCardTap($event, step, true)"
           >
-            <div v-if="!readOnly && isSimul(sec)" class="rchecks">
+            <div v-if="!ro(sec) && isSimul(sec)" class="rchecks">
               <button
                 v-for="c in 2"
                 :key="c"
@@ -1743,7 +1788,7 @@ function onKey(e) {
               </button>
             </div>
             <button
-              v-else-if="!readOnly"
+              v-else-if="!ro(sec)"
               class="rcheck"
               role="checkbox"
               :aria-checked="isDoneFor(sec, step)"
@@ -1754,7 +1799,7 @@ function onKey(e) {
             </button>
             <!-- Aperçu lecture seule : à la place exacte de .rcheck, un marqueur de suivi
                  décoratif — la légende (.rlegend) porte le sens, pas ce marqueur. -->
-            <span v-else class="rmark rmark--row" aria-hidden="true"><AppIcon name="check" :size="16" /></span>
+            <span v-else-if="readOnly" class="rmark rmark--row" aria-hidden="true"><AppIcon name="check" :size="16" /></span>
             <div class="rstep__body">
               <p class="rstep__p"><ReaderLine :line="step" :size-index="st.size" :abbr-keys="abbrKeys" @abbr="onAbbr" /></p>
               <StepImages v-if="step.imgs && step.imgs.length" :imgs="step.imgs" />
@@ -2122,6 +2167,11 @@ html[data-theme='dark'] .rhdr {
 .szpill--on small {
   color: var(--sage-deep);
 }
+.szcard__scope {
+  font-size: 12.5px;
+  color: var(--ink-70);
+  margin: var(--sp-2) 0 0;
+}
 .szcard__chosen {
   font-size: 12.5px;
   color: var(--ink-70);
@@ -2240,6 +2290,44 @@ html[data-theme='dark'] .rhdr {
 }
 .rsec {
   margin-bottom: var(--sp-5);
+}
+.rsec__scope {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: center;
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-70);
+}
+/* Réservée à d'autres tailles : titre et contenu atténués, l'explication reste lisible. */
+.rsec--out .rsec__ic, .rsec--out .rsec__title { opacity: 0.55; }
+.rsec--out .rstep, .rsec--out .rnote, .rsec--out .rstep__chart { opacity: 0.65; }
+/* Pastille sous le titre : à 360 px, la flèche et elle sur la même ligne l'écrasaient. */
+.rsec--out .rsec__head { flex-wrap: wrap; row-gap: var(--sp-2); }
+.rsec--out .rsec__title { flex: 1 1 0; min-width: 0; }
+.rsec--out .rsec__head::after { content: ''; order: 1; flex-basis: 100%; height: 0; margin-top: calc(-1 * var(--sp-2)); }
+.rsec--out .rsec__scope { order: 2; margin-left: calc(38px + var(--sp-3)); }
+.rsec__out {
+  margin: 0 2px var(--sp-3);
+  font-size: 13px;
+  color: var(--ink-70);
+}
+.rsec__out p { margin: 0; }
+.rsec__fold {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -3px -8px -3px 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-70);
 }
 .rsec__head {
   position: relative;

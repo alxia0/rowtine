@@ -29,4 +29,20 @@ describe('sauvegarde des caractéristiques', () => {
     const data = files.find((f) => f.path === 'laines.json').data
     expect(deserializeYarns(JSON.parse(data))[0].swatches).toEqual(swatches)
   })
+
+  // Favori et note : même garde que les labels, pour qu'une reconstruction champ par champ ne
+  // les perde pas à la restauration.
+  it('conserve le favori et la note après un aller-retour sauvegarde puis restauration', () => {
+    const { files } = serializeYarns([{ id: 1, brand: 'Drops', favorite: true, rating: 4 }])
+    const data = files.find((f) => f.path === 'laines.json').data
+    expect(deserializeYarns(JSON.parse(data))[0]).toMatchObject({ favorite: true, rating: 4 })
+  })
+
+  it('restaure une sauvegarde d’avant sans inventer de favori ni de note', () => {
+    const { files } = serializeYarns([{ id: 1, brand: 'Drops' }])
+    const data = files.find((f) => f.path === 'laines.json').data
+    const restored = deserializeYarns(JSON.parse(data))[0]
+    expect(restored.favorite).toBeUndefined()
+    expect(restored.rating).toBeUndefined()
+  })
 })

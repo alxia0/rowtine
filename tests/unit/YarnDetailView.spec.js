@@ -430,3 +430,63 @@ describe('YarnDetailView, Notes et Lieu de rangement', () => {
     })
   })
 })
+
+describe('YarnDetailView, favori et note', () => {
+  const iconOf = (w, sel) => w.find(sel).find('app-icon-stub').attributes('name')
+
+  it('une fiche d’avant (sans les champs) s’affiche non favorite et non notée', async () => {
+    const { w } = await mountView({ ...BASE_YARN })
+    expect(w.find('[data-test="yarn-favorite"]').attributes('aria-pressed')).toBe('false')
+    expect(iconOf(w, '[data-test="yarn-favorite"]')).toBe('heart')
+    for (const n of [1, 2, 3, 4, 5]) {
+      expect(iconOf(w, `[data-test="yarn-star-${n}"]`)).toBe('star')
+    }
+  })
+
+  it('le cœur bascule le favori en base, et l’icône suit', async () => {
+    const { w, id } = await mountView({ ...BASE_YARN })
+    await w.find('[data-test="yarn-favorite"]').trigger('click')
+    await flushPromises()
+    expect((await db.yarns.get(id)).favorite).toBe(true)
+    // Le rendu suit le rechargement du store (lecture de la base), un tick après l'écriture.
+    await vi.waitFor(() => expect(w.find('[data-test="yarn-favorite"]').attributes('aria-pressed')).toBe('true'))
+    expect(iconOf(w, '[data-test="yarn-favorite"]')).toBe('heartFilled')
+    await w.find('[data-test="yarn-favorite"]').trigger('click')
+    await flushPromises()
+    expect((await db.yarns.get(id)).favorite).toBe(false)
+  })
+
+  it('appuyer sur une étoile pose la note, et les étoiles jusque-là sont pleines', async () => {
+    const { w, id } = await mountView({ ...BASE_YARN })
+    await w.find('[data-test="yarn-star-4"]').trigger('click')
+    await flushPromises()
+    expect((await db.yarns.get(id)).rating).toBe(4)
+    await vi.waitFor(() => {
+      expect([1, 2, 3, 4, 5].map((n) => iconOf(w, `[data-test="yarn-star-${n}"]`))).toEqual([
+        'starFilled', 'starFilled', 'starFilled', 'starFilled', 'star',
+      ])
+    })
+  })
+
+  it('appuyer sur l’étoile de la note courante remet la laine à non notée', async () => {
+    const { w, id } = await mountView({ ...BASE_YARN, rating: 4 })
+    await w.find('[data-test="yarn-star-4"]').trigger('click')
+    await flushPromises()
+    expect((await db.yarns.get(id)).rating).toBe(0)
+  })
+
+  it('noter ou mettre en favori ne touche à aucun autre champ de la fiche', async () => {
+    const { w, id } = await mountView({ ...BASE_YARN, notes: 'à garder' })
+    await w.find('[data-test="yarn-star-2"]').trigger('click')
+    await w.find('[data-test="yarn-favorite"]').trigger('click')
+    await flushPromises()
+    expect(await db.yarns.get(id)).toMatchObject({ brand: 'DROPS', quantity: 5, notes: 'à garder', rating: 2, favorite: true })
+  })
+
+  it('les libellés accessibles viennent des clés i18n', async () => {
+    const { w } = await mountView({ ...BASE_YARN })
+    expect(w.find('[data-test="yarn-favorite"]').attributes('aria-label')).toBe(fr.yarn.favoriteToggle)
+    expect(w.find('[data-test="yarn-star-3"]').attributes('aria-label')).toBe(fr.yarn.ratingStar.replace('{n}', '3'))
+    expect(w.find('[role="group"]').attributes('aria-label')).toBe(fr.yarn.ratingLabel)
+  })
+})

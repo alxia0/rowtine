@@ -1,6 +1,7 @@
 // Exemplaires d'une section répétable (paire de chaussettes, manches, pétales...).
 // Pur JS, imports relatifs seulement (importé par reader.js, qui tourne sous Node nu).
-import { sectionKind, isRepeatable, isPaired, canWorkSimultaneously, SIMULTANEOUS_KINDS } from './section-kinds'
+import { sectionKind, isRepeatable, isPaired, canWorkSimultaneously, copyRunGroup, SIMULTANEOUS_KINDS, HAND_KINDS } from './section-kinds'
+import { SIDE_RE, LEFT_RE, RIGHT_RE, BOTH_RE, STRONG_GLOVE_RE, WASH_GLOVE_RE, SLEEVE_TITLE_RE, GARMENT_TITLE_RE } from './glove-words'
 
 export const MAX_COPIES = 99
 
@@ -28,6 +29,22 @@ export function copiesSummary(sec, mode) {
 // Parties de chaussette que concerne la technique du projet (chaussette à 2 exemplaires).
 export function sockPairSections(sections) {
   return (sections || []).filter((s) => canWorkSimultaneously(sectionKind(s), copiesOf(s)))
+}
+
+// Sections qui changent d'exemplaire ensemble en séquentiel (ordre du patron) : une chaussette
+// entière, puis l'autre (parties de chaussette à 2 exemplaires, même non voisines) ; une main
+// entière, puis l'autre (parties de main au MÊME nombre d'exemplaires que `sec`). Groupes séparés ;
+// une section hors groupe, à 1 exemplaire, ou de côté (autre nombre d'exemplaires) n'en fait pas
+// partie. Les mains restent hors de SIMULTANEOUS_KINDS : jamais « en même temps ».
+export function copyRunSections(sections, sec) {
+  const group = copyRunGroup(sectionKind(sec))
+  const n = copiesOf(sec)
+  if (!group || n < 2) return [sec]
+  if (group === 'chaussette') {
+    const socks = sockPairSections(sections)
+    return socks.some((s) => s.id === sec.id) ? socks : [sec]
+  }
+  return (sections || []).filter((s) => copyRunGroup(sectionKind(s)) === group && copiesOf(s) === n)
 }
 
 // Vue { done, counters } de l'exemplaire `c` (1-based). Mêmes ids d'étape (`sec#i`)
@@ -76,6 +93,27 @@ export function parseCopyStepId(raw) {
   return m && c >= 2 ? { stepId: m[1], copy: c } : { stepId: raw, copy: 1 }
 }
 
+// Patron de gants, moufles ou mitaines ? Deux critères, un seul suffit : (A) un titre de section
+// porte un mot fort de gant (quel que soit le type de la section), ou (B) au moins 2 types
+// distincts parmi main, pouce et doigts (`poignet` ne compte pas : il est requalifié depuis
+// `bordure`). Sert aussi à l'outil de mesure du corpus. Idempotent sur la sortie d'applyPairedDefaults.
+const GLOVE_SIGNAL_KINDS = ['main', 'pouce', 'doigts']
+export function isGlovePattern(sections) {
+  const list = (sections || []).filter((s) => !WASH_GLOVE_RE.test(String(s?.title || '')))
+  if (list.some((s) => STRONG_GLOVE_RE.test(String(s?.title || '')))) return true
+  return new Set(list.map((s) => sectionKind(s)).filter((k) => GLOVE_SIGNAL_KINDS.includes(k))).size >= 2
+}
+
+// Un ensemble (moufles et pull, moufles et bonnet) : rien ne dit à quoi appartient une bordure.
+// Dans le doute, rien n'est requalifié (un x2 manquant vaut mieux qu'un faux).
+function hasGarment(sections) {
+  return sections.some((s) => {
+    const k = sectionKind(s)
+    const title = String(s.title || '')
+    return k === 'encolure' || k === 'boutonniere' || (k === 'manche' && SLEEVE_TITLE_RE.test(title)) || GARMENT_TITLE_RE.test(title)
+  })
+}
+
 // Défaut à 2 exemplaires pour les types qui vont par paire (import, pur, ne mute pas).
 // Jamais de copyMode ; une section qui a déjà `copies` reste intacte. Manche, membre, oreille et
 // jambe sont doublés, même à plusieurs sections du même type (« Manches », « Poignets des
@@ -84,17 +122,37 @@ export function parseCopyStepId(raw) {
 // 3 types chaussette distincts dans le patron (écarte « Pointe du nez », les « Pieds » d'un hibou).
 // Dans ce même patron de chaussettes, une `bordure` (Côtes, Cuff...) est le bord-côtes de la
 // chaussette : requalifiée en `cotes`.
-const SIDE_RE = /\b(gauches?|droite?s?|left|right|links|rechts|linke[nmrs]?|rechte[nmrs]?|izquierd[oa]s?|derech[oa]s?)\b/i
+// Parties de main (main, pouce, doigts, poignet) : doublées seulement dans un patron de gants
+// (`isGlovePattern`). Dans un patron de gants qui n'est pas aussi un patron de chaussettes,
+// `bordure` et `manche` deviennent `poignet`, `gousset` devient `pouce`, sauf si le patron
+// contient aussi un vêtement (`hasGarment`). Un titre « les deux »
+// n'est pas doublé (parties de main seulement). Si le patron écrit la paire en entier (une section
+// `main` côté gauche ET une côté droit), seules les parties de main situées avant la première qui
+// nomme un côté sont doublées (le tronc commun précède les variantes).
 const PAIRED_ANYWHERE = ['manche', 'membre', 'oreille', 'jambe']
+const HAND_REQUALIFY = { bordure: 'poignet', manche: 'poignet', gousset: 'pouce' }
 export function applyPairedDefaults(sections) {
   const sockKinds = new Set(sections.map((s) => sectionKind(s)).filter((k) => SIMULTANEOUS_KINDS.includes(k)))
   const isSockPattern = sockKinds.size >= 3
-  const requalified = isSockPattern
-    ? sections.map((s) => (sectionKind(s) === 'bordure' ? { ...s, kind: 'cotes' } : s))
-    : sections
-  return requalified.map((s) => {
+  const glove = isGlovePattern(sections)
+  let list = sections
+  if (isSockPattern) {
+    list = sections.map((s) => (sectionKind(s) === 'bordure' ? { ...s, kind: 'cotes' } : s))
+  } else if (glove && !hasGarment(sections)) {
+    list = sections.map((s) => (HAND_REQUALIFY[sectionKind(s)] ? { ...s, kind: HAND_REQUALIFY[sectionKind(s)] } : s))
+  }
+  const title = (s) => String(s.title || '')
+  const mains = list.filter((s) => sectionKind(s) === 'main')
+  const pairWritten = mains.some((s) => LEFT_RE.test(title(s)) && !RIGHT_RE.test(title(s)))
+    && mains.some((s) => RIGHT_RE.test(title(s)) && !LEFT_RE.test(title(s)))
+  const firstSide = pairWritten ? list.findIndex((s) => HAND_KINDS.includes(sectionKind(s)) && SIDE_RE.test(title(s))) : -1
+  return list.map((s, i) => {
     const k = sectionKind(s)
-    if (s.copies != null || !isPaired(k) || SIDE_RE.test(String(s.title || ''))) return s
+    if (s.copies != null || !isPaired(k) || SIDE_RE.test(title(s))) return s
+    if (HAND_KINDS.includes(k)) {
+      if (!glove || BOTH_RE.test(title(s)) || (firstSide >= 0 && i > firstSide)) return s
+      return { ...s, copies: 2 }
+    }
     const ok = PAIRED_ANYWHERE.includes(k) || isSockPattern
     return ok ? { ...s, copies: 2 } : s
   })

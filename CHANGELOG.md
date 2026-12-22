@@ -2,6 +2,15 @@
 
 All notable changes to the app. Date format: YYYY-MM-DD.
 
+## [1.5.3]
+
+- Gloves and mittens are recognised on import: cuff, hand, thumb and fingers start as two copies, and the reader goes through all of hand 1, then all of hand 2.
+- A part meant for other sizes is greyed out, has no checkbox and does not count towards progress. It can be folded, and stays folded.
+- A chart's total number of repeats is now kept.
+- PDF import: more charts found and better placed, texts read in the right order.
+- Yarns: favourites, a 5-star rating, sorting, filtering and two more spreadsheet export columns.
+- Android: smaller app (R8), native libraries ready for 16 KB memory pages.
+
 ## [1.5.2]
 
 - You can pick up to 5 PDF patterns at once. They are analysed one by one, with a file-by-file summary at the end.

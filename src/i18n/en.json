@@ -545,6 +545,10 @@
     "sortBrand": "Brand",
     "sortWeight": "Weight",
     "sortPurchased": "Purchase date",
+    "sortFavorites": "Favourites first",
+    "sortRating": "Highest rated first",
+    "favoriteToggle": "Favourite yarn", "ratingLabel": "Yarn rating", "ratingStar": "Rate {n} out of 5 stars",
+    "ratingValue": "Rating: {n} out of 5",
     "add": "Add yarn",
     "importRavelry": "Import from Ravelry",
     "edit": "Edit yarn",
@@ -660,6 +664,8 @@
     "filterLabel": "Filter", "filterAll": "All yarns", "brandFilterAll": "All brands", "brandNone": "No brand",
     "filterCritLabel": "Label", "filterCritWeight": "Weight", "filterCritGrams": "Skein weight", "filterCritColor": "Colour", "filterCritUsage": "Status",
     "filterWeightAll": "All weights", "filterGramsAll": "All skein weights", "filterColorAll": "All colours", "filterUsageAll": "All statuses",
+    "filterCritFavorite": "Favourites", "filterFavoriteAll": "All yarns", "filterFavoriteOnly": "Favourites only",
+    "filterCritRating": "Rating", "filterRatingAll": "All ratings", "filterRatingMin": "{n} star and up | {n} stars and up", "filterRatingMax": "5 stars",
     "filterCompositionAll": "All compositions", "colorCustomFamily": "Off palette",
     "filterReset": "Reset", "filterActiveCount": "Active filters: {n}",
     "unit": { "m": "m", "km": "km", "g": "g", "kg": "kg", "yd": "yards", "oz": "ounces", "lb": "pounds" }
@@ -955,6 +961,7 @@
       "markupTitle": "What you see in “{editCode}” mode",
       "markupTag": "the braces carry the category marker, always in English. Don’t translate it: the app would no longer recognise it, and the block would drop out of your project’s reference sheet.",
       "markupTitlePlaceholder": "Title",
+      "markupSizes": "as the first line of a part: the part is only for those sizes. The word “tailles” stays in French.",
       "markupSubtitle": "a subheading, inside a Techniques block.",
       "markupSyntaxIntro": "At the start of a line:",
       "markupStep": "a step",
@@ -1010,6 +1017,7 @@
     "exportCsv": "Spreadsheet export (CSV)",
     "exportProjects": "Projects",
     "exportDone": "CSV file exported.",
+    "exportFailed": "The export failed. Please try again.",
     "trash": "Trash",
     "restoreItem": "Restore",
     "restoreShortfall": "Project restored, but some reserved skeins had been claimed by another project in the meantime — the allocation was reduced accordingly.",
@@ -1050,7 +1058,11 @@
         "purchaseDate": "Purchase date",
         "composition": "Composition",
         "labels": "Characteristics",
-        "swatches": "Swatches"
+        "swatches": "Swatches",
+        "favorite": "Favourite",
+        "rating": "Rating",
+        "favoriteYes": "yes",
+        "favoriteNo": "no"
       },
       "project": {
         "name": "Name",
@@ -1219,6 +1231,14 @@
       "intro": "Presentation"
     },
     "noSize": "No size chosen — all numbers are shown.",
+    "scope": {
+      "badge": "Size {sizes} | Sizes {sizes}",
+      "out": "Only for size {sizes}. Not for your size ({size}). | Only for sizes {sizes}. Not for your size ({size}).",
+      "showFor": "Unfold the part {title}",
+      "chip": "{title}, other size",
+      "hideFor": "Fold the part {title}",
+      "invite": "Some sections are only for some sizes: pick yours to see only your own."
+    },
     "sizeChosen": "Size {size}",
     "resume": "Back to my step",
     "resumeBadgeStep": "Last row you worked",
@@ -1266,6 +1286,7 @@
       "setRows": "Set the number of rows to track this chart",
       "setRowsPrompt": "How many rows does this chart have?",
       "editRows": "Correct the row count",
+      "editReps": "Correct the repeat count",
       "rowsUnknownFull": "Rows not set — set them on the diagram card to track.",
       "pane": "Pinned chart",
       "pinned": "Shown on the right",
@@ -1347,6 +1368,7 @@
       "vetement": "Garments",
       "accessoire": "Accessories",
       "chaussette": "Socks",
+      "gant": "Gloves and mittens",
       "amigurumi": "Toys",
       "technique": "Stitch patterns & technique",
       "transversal": "General"
@@ -1369,6 +1391,10 @@
       "talon": "Heel",
       "jambe": "Leg / cuff",
       "gousset": "Gusset",
+      "main": "Hand (glove, mitten)",
+      "pouce": "Thumb",
+      "doigts": "Fingers",
+      "poignet": "Cuff / wrist",
       "motif": "Stitch pattern",
       "dentelle": "Lace",
       "echantillon": "Gauge",
@@ -1401,10 +1427,12 @@
       "removeConfirm": "Removing {n} copy(ies) erases their progress. Continue?",
       "next": {
         "chaussette": "Next sock",
+        "main": "Next hand",
         "generic": "Next copy"
       },
       "title": {
         "chaussette": "Sock {n} / {total}",
+        "main": "Hand {n} / {total}",
         "generic": "Copy {n} / {total}"
       },
       "gap": "Sock {n}: {rows} row behind | Sock {n}: {rows} rows behind",
@@ -1521,7 +1549,10 @@
       "notATable": "Block \"{block}\": unrecognized content (expected a table), kept as notes",
       "unrecognizedLine": "Block \"{block}\": \"{line}\" is not recognized here, kept as notes"
     },
-    "import": { "workInReference": "The {block} block contains {count} line(s) of instructions that are not in the steps: check them in the original pattern." },
+    "import": { "scopeUnresolved": "Section “{section}”: its title mentions sizes Rowtine cannot find in this pattern. It stays visible for every size.",
+      "scopeOverflow": "Section “{section}”: its title keeps it for sizes {sizes}, but it holds numbers for every size. It stays visible for all of them: check where it ends.",
+      "scopeCheck": "Section “{section}”: kept for sizes {sizes}, but it also holds numbers for other sizes. Check where it ends.",
+      "workInReference": "The {block} block contains {count} line(s) of instructions that are not in the steps: check them in the original pattern." },
     "blockName": {
       "abbr": "Abbreviations",
       "sizeTable": "Sizes",
@@ -1551,6 +1582,7 @@
     },
     "section": {
       "unknownSizes": "Section \"{section}\": unknown size(s) \"{sizes}\" in the chart",
+      "unknownScopeSizes": "Section “{section}”: sizes “{sizes}” are not sizes of this pattern. The section stays visible for every size.",
       "unknownKind": "Section \"{section}\": unknown kind \"{kind}\" (falling back to the default type)",
       "orphanImage": "Section \"{section}\": indented image with no step to attach to, ignored",
       "extraChart": "Section \"{section}\": only one chart per section; extra chart ignored",

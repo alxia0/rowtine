@@ -1,9 +1,10 @@
 // La recherche doit couvrir le modèle, sinon le champ ajouté est introuvable. Retour terrain, 16/07.
 import { describe, it, expect } from 'vitest'
 import {
-  matchesQuery, matchesLabel, matchesBrand, NO_BRAND, sortYarns,
+  matchesQuery, matchesLabel, matchesBrand, NO_BRAND, sortYarns, matchesFavorite, matchesRating,
   yarnPickLabel, matchesWeight, matchesGrams, colorFamily, matchesColorFamily, COLOR_CUSTOM, matchesComposition,
 } from '@/utils/yarn-filter'
+import { isFavorite, ratingOf, nextRating } from '@/utils/yarn-rating'
 import { YARN_WEIGHTS } from '@/constants/catalog'
 import { COLOR_PALETTE } from '@/constants/swatch'
 
@@ -317,5 +318,129 @@ describe('libellé d’une laine dans les sélecteurs', () => {
   it('garde le tiret quand la marque manque, comme avant', () => {
     expect(yarnPickLabel({ colorName: 'Bleu' })).toBe('— · Bleu')
     expect(yarnPickLabel({})).toBe('—')
+  })
+})
+
+describe('favori et note : lecture tolérante', () => {
+  it('isFavorite : vrai seulement pour le booléen true', () => {
+    expect(isFavorite({ favorite: true })).toBe(true)
+    for (const v of [false, undefined, null, 'true', 1, 'oui']) expect(isFavorite({ favorite: v })).toBe(false)
+    expect(isFavorite(null)).toBe(false)
+    expect(isFavorite(undefined)).toBe(false)
+  })
+
+  it('ratingOf : entier de 0 à 5, tout le reste vaut 0', () => {
+    for (const n of [0, 1, 2, 3, 4, 5]) expect(ratingOf({ rating: n })).toBe(n)
+    for (const v of [undefined, null, '', 'abc', 6, 7, -1, 2.5, NaN, Infinity, {}, []]) {
+      expect(ratingOf({ rating: v })).toBe(0)
+    }
+    expect(ratingOf(null)).toBe(0)
+  })
+})
+
+describe('tri du stock : favorites d’abord', () => {
+  const stock = [
+    { id: 1, brand: 'Zeta' },
+    { id: 2, brand: 'Beta', favorite: true },
+    { id: 3, brand: 'Alpha' },
+    { id: 4, brand: 'Gamma', favorite: true },
+  ]
+
+  it('regroupe les favorites en tête, chaque groupe trié par marque', () => {
+    expect(sortYarns(stock, 'favorites').map((y) => y.brand)).toEqual(['Beta', 'Gamma', 'Alpha', 'Zeta'])
+  })
+
+  it('une laine sans le champ, ou au champ douteux, passe pour non favorite', () => {
+    const tri = sortYarns([{ brand: 'B', favorite: 'true' }, { brand: 'A', favorite: 1 }, { brand: 'C', favorite: true }], 'favorites')
+    expect(tri.map((y) => y.brand)).toEqual(['C', 'A', 'B'])
+  })
+
+  it('sans aucune favorite, retombe sur l’ordre par marque', () => {
+    const sansFavori = [{ brand: 'B' }, { brand: 'A' }]
+    expect(sortYarns(sansFavori, 'favorites').map((y) => y.brand)).toEqual(['A', 'B'])
+  })
+
+  it('ne modifie pas la liste reçue, et les tris existants ignorent les favorites', () => {
+    const copie = stock.map((y) => y.brand)
+    sortYarns(stock, 'favorites')
+    expect(stock.map((y) => y.brand)).toEqual(copie)
+    expect(sortYarns(stock, 'brand').map((y) => y.brand)).toEqual(['Alpha', 'Beta', 'Gamma', 'Zeta'])
+  })
+})
+
+describe('filtre du stock : favorites', () => {
+  it('une valeur vide retient toutes les laines', () => {
+    expect(matchesFavorite({ brand: 'A' }, '')).toBe(true)
+    expect(matchesFavorite({ brand: 'A', favorite: true }, '')).toBe(true)
+  })
+
+  it('« favorite » ne retient que les favorites', () => {
+    expect(matchesFavorite({ favorite: true }, 'favorite')).toBe(true)
+    expect(matchesFavorite({ favorite: false }, 'favorite')).toBe(false)
+    expect(matchesFavorite({ brand: 'ancienne fiche' }, 'favorite')).toBe(false)
+  })
+})
+
+describe('tri du stock : mieux notées d’abord', () => {
+  const stock = [
+    { id: 1, brand: 'Alpha' },
+    { id: 2, brand: 'Zeta', rating: 5 },
+    { id: 3, brand: 'Gamma', rating: 3 },
+    { id: 4, brand: 'Beta', rating: 3 },
+    { id: 5, brand: 'Delta', rating: 1 },
+  ]
+
+  it('note décroissante, à note égale par marque, non notées en dernier', () => {
+    expect(sortYarns(stock, 'rating').map((y) => y.brand)).toEqual(['Zeta', 'Beta', 'Gamma', 'Delta', 'Alpha'])
+  })
+
+  it('une note douteuse passe pour non notée', () => {
+    const tri = sortYarns([{ brand: 'B', rating: '5' }, { brand: 'C', rating: 4.5 }, { brand: 'D', rating: 1 }, { brand: 'A' }], 'rating')
+    expect(tri.map((y) => y.brand)).toEqual(['D', 'A', 'B', 'C'])
+  })
+
+  it('ne modifie pas la liste reçue', () => {
+    const liste = [{ brand: 'A', rating: 1 }, { brand: 'B', rating: 5 }]
+    sortYarns(liste, 'rating')
+    expect(liste.map((y) => y.brand)).toEqual(['A', 'B'])
+  })
+})
+
+describe('filtre du stock : note', () => {
+  it('une valeur vide retient tout', () => {
+    expect(matchesRating({ brand: 'A' }, '')).toBe(true)
+    expect(matchesRating({ rating: 2 }, '')).toBe(true)
+  })
+
+  it('« n » retient les notes supérieures ou égales à n', () => {
+    expect(matchesRating({ rating: 3 }, '3')).toBe(true)
+    expect(matchesRating({ rating: 4 }, '3')).toBe(true)
+    expect(matchesRating({ rating: 2 }, '3')).toBe(false)
+    expect(matchesRating({ rating: 5 }, '5')).toBe(true)
+    expect(matchesRating({ rating: 4 }, '5')).toBe(false)
+  })
+
+  it('une laine non notée ou à la note douteuse n’est jamais retenue', () => {
+    expect(matchesRating({ brand: 'ancienne fiche' }, '1')).toBe(false)
+    expect(matchesRating({ rating: '5' }, '1')).toBe(false)
+  })
+})
+
+describe('note en étoiles : appui sur une étoile', () => {
+  it('appuyer sur une étoile pose cette note', () => {
+    expect(nextRating(0, 3)).toBe(3)
+    expect(nextRating(2, 5)).toBe(5)
+    expect(nextRating(5, 1)).toBe(1)
+  })
+
+  it('appuyer sur l’étoile de la note courante remet la laine à non notée', () => {
+    for (const n of [1, 2, 3, 4, 5]) expect(nextRating(n, n)).toBe(0)
+  })
+
+  it('une étoile hors plage ou illisible laisse la note courante inchangée', () => {
+    expect(nextRating(3, 0)).toBe(3)
+    expect(nextRating(3, 6)).toBe(3)
+    expect(nextRating(3, 2.5)).toBe(3)
+    expect(nextRating(3, undefined)).toBe(3)
   })
 })

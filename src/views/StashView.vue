@@ -7,6 +7,7 @@ import BackToTop from '@/components/BackToTop.vue'
 import { useYarnsStore } from '@/stores/yarns'
 import { useProjectsStore } from '@/stores/projects'
 import { yarnUsageState } from '@/utils/yarn-usage'
+import { isFavorite, ratingOf, RATING_MAX } from '@/utils/yarn-rating'
 import { YARN_WEIGHTS, YARN_BRANDS } from '@/constants/catalog'
 import { COLOR_PALETTE } from '@/constants/swatch'
 import { COMPOSITIONS, normalizeComposition, compositionLabel as compositionLabelOf } from '@/constants/compositions'
@@ -18,7 +19,7 @@ import FirstDetailTip from '@/components/FirstDetailTip.vue'
 import YarnCard from '@/components/YarnCard.vue'
 import {
   matchesQuery, matchesLabel, matchesBrand, matchesWeight, matchesGrams,
-  matchesColorFamily, matchesComposition, matchesUsageState, colorFamily, COLOR_CUSTOM, NO_BRAND, sortYarns,
+  matchesColorFamily, matchesComposition, matchesUsageState, matchesFavorite, matchesRating, colorFamily, COLOR_CUSTOM, NO_BRAND, sortYarns,
 } from '@/utils/yarn-filter'
 import { EXAMPLE_YARN } from '@/constants/empty-samples'
 import { parseDecimal } from '@/utils/decimal'
@@ -49,10 +50,10 @@ onMounted(() => {
 })
 
 const search = ref('')
-const sortBy = ref('brand') // 'brand' | 'weight' | 'purchasedAt'
+const sortBy = ref('brand') // 'brand' | 'weight' | 'purchasedAt' | 'favorites' | 'rating'
 // Filtres du stock : une valeur par critère de la popup Filtrer, '' = critère inactif
 // (tous les matchers de yarn-filter.js retiennent tout sur '').
-const filters = reactive({ brand: '', label: '', weight: '', grams: '', color: '', composition: '', usage: '' })
+const filters = reactive({ brand: '', label: '', weight: '', grams: '', color: '', composition: '', usage: '', favorite: '', rating: '' })
 const filterOpen = ref(false)
 const sortOpen = ref(false)
 function resetFilters() {
@@ -73,7 +74,9 @@ const filtered = computed(() => {
       matchesGrams(y, filters.grams) &&
       matchesColorFamily(y, filters.color) &&
       matchesComposition(y, filters.composition) &&
-      matchesUsageState(usage(y).state, filters.usage),
+      matchesUsageState(usage(y).state, filters.usage) &&
+      matchesFavorite(y, filters.favorite) &&
+      matchesRating(y, filters.rating),
   )
   // `purchasesStore.forYarn` (les travaux sur le budget) : le tri « date d'achat » lit désormais
   // le registre d'achats, plus `yarn.purchasedAt` (retiré du formulaire
@@ -198,6 +201,17 @@ const usageFilterOptions = computed(() => {
   return USAGE_STATE_ORDER.filter((s) => presents.has(s)).map((s) => ({ value: s, label: t(`yarn.usage.${s}`) }))
 })
 
+const hasFavorite = computed(() => yarnsStore.yarns.some(isFavorite))
+const hasRating = computed(() => yarnsStore.yarns.some((y) => ratingOf(y) > 0))
+
+// Seuils du critère « Note » : « n étoiles et plus », puis la note maximale seule.
+const ratingFilterOptions = computed(() =>
+  Array.from({ length: RATING_MAX }, (_, i) => i + 1).map((n) => ({
+    value: String(n),
+    label: n === RATING_MAX ? t('yarn.filterRatingMax') : t('yarn.filterRatingMin', n),
+  })),
+)
+
 // Critères de la popup Filtrer : libellés TRADUITS ici, le composant n'a aucune clé i18n
 // métier (contrat YarnFilterDialog). L'ordre des critères = ordre d'affichage.
 const filterCriteria = computed(() => [
@@ -245,13 +259,34 @@ const filterCriteria = computed(() => [
     allLabel: t('yarn.filterUsageAll'),
     options: usageFilterOptions.value,
   },
+  // Favorites : proposé seulement s'il y a de quoi filtrer (au moins une laine favorite), ou si
+  // le filtre est déjà actif (pour pouvoir le relâcher même après avoir retiré la dernière).
+  ...(hasFavorite.value || filters.favorite
+    ? [{
+        key: 'favorite',
+        label: t('yarn.filterCritFavorite'),
+        allLabel: t('yarn.filterFavoriteAll'),
+        options: [{ value: 'favorite', label: t('yarn.filterFavoriteOnly') }],
+      }]
+    : []),
+  // Note : même règle d'affichage que Favorites.
+  ...(hasRating.value || filters.rating
+    ? [{
+        key: 'rating',
+        label: t('yarn.filterCritRating'),
+        allLabel: t('yarn.filterRatingAll'),
+        options: ratingFilterOptions.value,
+      }]
+    : []),
 ])
 
-// Options de la popup Trier (mêmes trois clés que l'ancien select).
+// Options de la popup Trier (les trois clés de l'ancien select, plus favorites et note).
 const sortOptions = computed(() => [
   { value: 'brand', label: t('yarn.sortBrand') },
   { value: 'weight', label: t('yarn.sortWeight') },
   { value: 'purchasedAt', label: t('yarn.sortPurchased') },
+  { value: 'favorites', label: t('yarn.sortFavorites') },
+  { value: 'rating', label: t('yarn.sortRating') },
 ])
 
 </script>

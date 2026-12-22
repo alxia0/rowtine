@@ -545,6 +545,10 @@
     "sortBrand": "Marke",
     "sortWeight": "Stärke",
     "sortPurchased": "Kaufdatum",
+    "sortFavorites": "Favoriten zuerst",
+    "sortRating": "Beste Bewertung zuerst",
+    "favoriteToggle": "Lieblingswolle", "ratingLabel": "Bewertung der Wolle", "ratingStar": "Mit {n} von 5 Sternen bewerten",
+    "ratingValue": "Bewertung: {n} von 5",
     "add": "Garn hinzufügen",
     "importRavelry": "Von Ravelry importieren",
     "edit": "Garn bearbeiten",
@@ -708,6 +712,8 @@
     "filterLabel": "Filtern", "filterAll": "Alle Garne", "brandFilterAll": "Alle Marken", "brandNone": "Ohne Marke",
     "filterCritLabel": "Label", "filterCritWeight": "Stärke", "filterCritGrams": "Gewicht pro Knäuel", "filterCritColor": "Farbe", "filterCritUsage": "Status",
     "filterWeightAll": "Alle Stärken", "filterGramsAll": "Alle Gewichte", "filterColorAll": "Alle Farben", "filterUsageAll": "Alle Status",
+    "filterCritFavorite": "Favoriten", "filterFavoriteAll": "Alle Wollen", "filterFavoriteOnly": "Nur Favoriten",
+    "filterCritRating": "Bewertung", "filterRatingAll": "Alle Bewertungen", "filterRatingMin": "Ab {n} Stern | Ab {n} Sternen", "filterRatingMax": "5 Sterne",
     "filterCompositionAll": "Alle Materialien", "colorCustomFamily": "Eigene Farbe",
     "filterReset": "Zurücksetzen", "filterActiveCount": "Aktive Filter: {n}",
     "unit": {
@@ -1019,6 +1025,7 @@
       "markupTitle": "Was du im Modus „{editCode}“ siehst",
       "markupTag": "die geschweiften Klammern tragen die Kategorie-Markierung, immer auf Englisch. Übersetze sie nicht: Die App würde sie nicht mehr erkennen, und der Block würde aus dem Anleitungsblatt deines Projekts verschwinden.",
       "markupTitlePlaceholder": "Titel",
+      "markupSizes": "als erste Zeile eines Abschnitts: Er gilt nur für diese Größen. Das Wort „tailles“ bleibt französisch.",
       "markupSubtitle": "eine Zwischenüberschrift, innerhalb eines Techniken-Blocks.",
       "markupSyntaxIntro": "Am Zeilenanfang:",
       "markupStep": "ein Schritt",
@@ -1074,6 +1081,7 @@
     "exportCsv": "Tabellenexport (CSV)",
     "exportProjects": "Projekte",
     "exportDone": "CSV-Datei exportiert.",
+    "exportFailed": "Der Export ist fehlgeschlagen. Versuche es erneut.",
     "trash": "Papierkorb",
     "restoreItem": "Wiederherstellen",
     "restoreShortfall": "Projekt wiederhergestellt, aber einige reservierte Knäuel wurden zwischenzeitlich einem anderen Projekt zugewiesen — die Zuteilung wurde entsprechend reduziert.",
@@ -1114,7 +1122,11 @@
         "purchaseDate": "Kaufdatum",
         "composition": "Zusammensetzung",
         "labels": "Eigenschaften",
-        "swatches": "Maschenproben"
+        "swatches": "Maschenproben",
+        "favorite": "Favorit",
+        "rating": "Bewertung",
+        "favoriteYes": "ja",
+        "favoriteNo": "nein"
       },
       "project": {
         "name": "Name",
@@ -1288,6 +1300,14 @@
       "intro": "Präsentation"
     },
     "noSize": "Keine Größe gewählt – alle Zahlen werden angezeigt.",
+    "scope": {
+      "badge": "Größe {sizes} | Größen {sizes}",
+      "out": "Nur für Größe {sizes}. Gilt nicht für deine Größe ({size}). | Nur für die Größen {sizes}. Gilt nicht für deine Größe ({size}).",
+      "showFor": "Abschnitt {title} ausklappen",
+      "chip": "{title}, andere Größe",
+      "hideFor": "Abschnitt {title} einklappen",
+      "invite": "Manche Abschnitte gelten nur für bestimmte Größen: Wähle deine, um nur deine zu sehen."
+    },
     "sizeChosen": "Größe {size}",
     "resume": "Zu meinem Schritt",
     "resumeBadgeStep": "Zuletzt bearbeitete Reihe",
@@ -1335,6 +1355,7 @@
       "setRows": "Anzahl der Reihen angeben, um dieses Diagramm zu verfolgen",
       "setRowsPrompt": "Wie viele Reihen hat dieses Diagramm?",
       "editRows": "Reihenanzahl korrigieren",
+      "editReps": "Anzahl der Wiederholungen korrigieren",
       "rowsUnknownFull": "Reihen nicht angegeben – trage sie auf der Diagrammkarte ein, um sie zu verfolgen.",
       "pane": "Gepinntes Diagramm",
       "pinned": "Rechts angezeigt",
@@ -1431,6 +1452,7 @@
       "vetement": "Kleidung",
       "accessoire": "Zubehör",
       "chaussette": "Socken",
+      "gant": "Handschuhe und Fäustlinge",
       "amigurumi": "Stofftiere",
       "technique": "Muster & Technik",
       "transversal": "Allgemein"
@@ -1453,6 +1475,10 @@
       "talon": "Ferse",
       "jambe": "Schaft",
       "gousset": "Keil",
+      "main": "Hand (Handschuh, Fäustling)",
+      "pouce": "Daumen",
+      "doigts": "Finger",
+      "poignet": "Bündchen / Handgelenk",
       "motif": "Muster",
       "dentelle": "Spitze",
       "echantillon": "Maschenprobe",
@@ -1485,10 +1511,12 @@
       "removeConfirm": "Das Entfernen von {n} Exemplar(en) löscht den Fortschritt. Fortfahren?",
       "next": {
         "chaussette": "Nächste Socke",
+        "main": "Nächste Hand",
         "generic": "Nächstes Exemplar"
       },
       "title": {
         "chaussette": "Socke {n} / {total}",
+        "main": "Hand {n} / {total}",
         "generic": "Exemplar {n} / {total}"
       },
       "gap": "Socke {n}: {rows} Reihe Rückstand | Socke {n}: {rows} Reihen Rückstand",
@@ -1605,7 +1633,10 @@
       "notATable": "Block „{block}“: nicht erkannter Inhalt (Tabelle erwartet), als Notiz behalten",
       "unrecognizedLine": "Block „{block}“: „{line}“ wird hier nicht erkannt, als Notiz behalten"
     },
-    "import": { "workInReference": "Der Block {block} enthält {count} Zeile(n) mit Anleitung, die nicht in den Schritten stehen: Prüfe sie in der Originalanleitung." },
+    "import": { "scopeUnresolved": "Abschnitt „{section}“: Der Titel nennt Größen, die Rowtine in diesem Muster nicht findet. Der Abschnitt bleibt für alle Größen sichtbar.",
+      "scopeOverflow": "Abschnitt „{section}“: Laut Titel gilt er nur für die Größen {sizes}, enthält aber Zahlen für alle Größen. Er bleibt für alle sichtbar: Prüfe, wo er endet.",
+      "scopeCheck": "Abschnitt „{section}“: nur für die Größen {sizes}, enthält aber auch Zahlen für andere Größen. Prüfe, wo er endet.",
+      "workInReference": "Der Block {block} enthält {count} Zeile(n) mit Anleitung, die nicht in den Schritten stehen: Prüfe sie in der Originalanleitung." },
     "blockName": {
       "abbr": "Abkürzungen",
       "sizeTable": "Größen",
@@ -1635,6 +1666,7 @@
     },
     "section": {
       "unknownSizes": "Abschnitt „{section}“: unbekannte Größe(n) „{sizes}“ im Diagramm",
+      "unknownScopeSizes": "Abschnitt „{section}“: Die Größen „{sizes}“ gibt es in diesem Muster nicht. Der Abschnitt bleibt für alle Größen sichtbar.",
       "unknownKind": "Abschnitt „{section}“: unbekannter Typ „{kind}“ (Rückfall auf den Standardtyp)",
       "orphanImage": "Abschnitt „{section}“: eingerücktes Bild ohne tragenden Schritt, ignoriert",
       "extraChart": "Abschnitt „{section}“: nur ein Diagramm pro Abschnitt; zusätzliches Diagramm ignoriert",

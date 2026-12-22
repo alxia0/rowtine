@@ -19,6 +19,9 @@ import { useProjectsStore } from '@/stores/projects'
 import { useActiveSessionStore } from '@/stores/activeSession'
 import { useSnackbarStore } from '@/stores/snackbar'
 import ChronoPill from '@/components/ChronoPill.vue'
+import { useChartZoomStore } from '@/stores/chart-zoom'
+import ReaderFixOverlay from '@/components/ReaderFixOverlay.vue'
+import ReaderChart from '@/components/ReaderChart.vue'
 
 const nav = vi.hoisted(() => ({
   route: { name: 'project-read', params: {}, query: {} },
@@ -753,6 +756,30 @@ describe('ReaderView — suivi de projet (interactif)', () => {
       await settle()
       expect(w.find('.rsec__copy').text()).toBe(tk('reader.copies.title.chaussette', { n: 2, total: 2 }))
       expect(scrollCalls.at(-1).id).toBe('rstep-p1#0')
+    })
+
+    it.each(['main', 'pouce', 'doigts', 'poignet'])('le type %s porte « Main n » et le bouton main suivante', async (kind) => {
+      await seedProject(copiesReader({ kind }))
+      const w = mountReader()
+      await settle()
+      expect(w.find('.rsec__copy').text()).toBe(tk('reader.copies.title.main', { n: 1, total: 2 }))
+      expect(nextBtn(w).text()).toBe(tk('reader.copies.next.main'))
+    })
+
+    it('un patron de mains seul : aucune carte « Mode de réalisation », toute la main 1 puis la main 2', async () => {
+      await seedProject({
+        ...FIX_READER,
+        sections: ['poignet', 'main', 'pouce'].map((k) => ({ id: k, kind: k, title: k, copies: 2, steps: [{ t: 'Rang A' }] })),
+      }, { readerState: { copyMode: 'simultaneous' } })
+      const w = mountReader()
+      await settle()
+      expect(w.find('.techcard').exists()).toBe(false)
+      expect(w.findAll('.rsec__copies-next').length).toBe(3)
+      const titles = () => w.findAll('.rsec__copy').map((x) => x.text())
+      for (const b of w.findAll('.rcheck')) await b.trigger('click')
+      await settle()
+      expect(titles()).toEqual(Array(3).fill(tk('reader.copies.title.main', { n: 2, total: 2 })))
+      expect(w.findAll('.rstep--cur').map((x) => x.attributes('id'))).toEqual(['rstep-poignet#0'])
     })
 
     it('un type non chaussette utilise les libellés génériques', async () => {
@@ -1698,5 +1725,412 @@ describe('ReaderView — reprise sur le dernier geste', () => {
     await w.find('.chip--resume').trigger('click')
     expect(scrollCalls.at(-1).id).toBe('rstep-s1#2')
     expect(w.find('.rbadge').text()).toBe(tk('reader.resumeBadgeStep'))
+  })
+})
+
+// Retour utilisatrice du 17/12 : le compteur de répétition ajouté sur un diagramme
+// disparaissait à la réouverture du lecteur (seule la répétition courante était enregistrée,
+// jamais le total `chart.reps`). Le total appartient au patron, comme le nombre de rangs.
+describe('ReaderView — compteur de répétition d’un diagramme conservé', () => {
+  let promptSpy
+  beforeEach(() => {
+    promptSpy = vi.spyOn(window, 'prompt')
+  })
+  afterEach(() => promptSpy.mockRestore())
+
+  it('le total saisi est écrit dans le patron et retrouvé à la réouverture', async () => {
+    const { patternId } = await seedProject()
+    const w = mountReader()
+    await settle()
+    promptSpy.mockReturnValue('4')
+    await w.find('.chart__addrep').trigger('click')
+    await settle()
+    expect(w.find('.chart__repval').text()).toBe('1 / 4')
+    const saved = await db.patterns.get(patternId)
+    expect(saved.reader.chart.reps).toBe(4)
+    w.unmount()
+    wrappers.splice(wrappers.indexOf(w), 1)
+    const w2 = mountReader()
+    await settle()
+    expect(w2.find('.chart__addrep').exists()).toBe(false)
+    expect(w2.find('.chart__repval').text()).toBe('1 / 4')
+  })
+
+  it('corriger le total garde la répétition en cours, bornée au nouveau total', async () => {
+    const { patternId } = await seedProject(
+      { ...FIX_READER, chart: { ...FIX_READER.chart, reps: 4 } },
+      { readerState: { chartReps: { s1: 3 } } },
+    )
+    const w = mountReader()
+    await settle()
+    expect(w.find('.chart__repval').text()).toBe('3 / 4')
+    promptSpy.mockReturnValue('5')
+    await w.find('.chart__editreps').trigger('click')
+    await settle()
+    expect(promptSpy).toHaveBeenLastCalledWith(tk('reader.chart.editReps'), '4')
+    expect(w.find('.chart__repval').text()).toBe('3 / 5')
+    expect((await db.patterns.get(patternId)).reader.chart.reps).toBe(5)
+    promptSpy.mockReturnValue('2')
+    await w.find('.chart__editreps').trigger('click')
+    await settle()
+    expect(w.find('.chart__repval').text()).toBe('2 / 2')
+  })
+})
+
+// Portée par taille (spec 2026-12-18) : une section réservée à d'autres tailles sort de
+// l'avancement et de la navigation.
+const SCOPE_READER = {
+  sizeLabels: ['S', 'M', 'L'],
+  sections: [
+    { id: 'm', title: 'Variante M', sizes: ['M'], steps: [{ t: 'Rang M un' }, { t: 'Rang M deux' }] },
+    { id: 'all', title: 'Corps', steps: [{ t: 'Rang un' }, { t: 'Rang deux' }] },
+  ],
+}
+
+describe('ReaderView — portée par taille : avancement et navigation', () => {
+  it('le pourcentage ne compte que les sections de la taille', async () => {
+    await seedProject(SCOPE_READER, { activeSize: 'S', readerState: { done: { 'all#0': true } } })
+    const w = mountReader()
+    await settle()
+    expect(w.find('.rhdr__pct').text()).toBe('50 %')
+  })
+
+  it('l’étape en cours saute la section d’une autre taille, et y revient avec la bonne', async () => {
+    await seedProject(SCOPE_READER, { activeSize: 'S' })
+    const w = mountReader()
+    await settle()
+    expect(w.find('.rstep--cur').attributes('id')).toBe('rstep-all#0')
+    await w.findAll('.szpill')[1].trigger('click') // M
+    await settle()
+    expect(w.find('.rstep--cur').attributes('id')).toBe('rstep-m#0')
+  })
+
+  it('un dernier geste devenu hors portée ne ramène pas la reprise sur cette section', async () => {
+    await seedProject(SCOPE_READER, {
+      activeSize: 'S',
+      readerState: { done: {}, last: { kind: 'step', id: 'm#1' } },
+    })
+    const w = mountReader()
+    await settle()
+    expect(scrollCalls.map((c) => c.id)).not.toContain('rstep-m#1')
+    expect(w.find('.rbadge').exists()).toBe(false)
+  })
+})
+
+describe('ReaderView — portée par taille : affichage', () => {
+  const sec = (w, id) => w.find(`[id="rsec-${id}"]`)
+
+  const fold = async (w, id) => {
+    await w.find(`[id="rsec-${id}"] .rsec__fold`).trigger('click')
+    await settle()
+  }
+
+  it('une section d’une autre taille est dépliée, expliquée, sans cases, et se replie par sa flèche', async () => {
+    await seedProject(SCOPE_READER, { activeSize: 'S' })
+    const w = mountReader()
+    await settle()
+    const out = sec(w, 'm')
+    expect(out.classes()).toContain('rsec--out')
+    expect(out.find('.rsec__out').text()).toContain(tk('reader.scope.out', { sizes: 'M', size: 'S' }, 1))
+    expect(out.findAll('.rstep').length).toBe(2)
+    expect(out.find('.rsec__prog').exists()).toBe(false)
+    expect(out.find('.rcheck').exists()).toBe(false)
+    // Ni le marqueur décoratif de l'aperçu, qui ressemblerait à une case cochée.
+    expect(out.find('.rmark').exists()).toBe(false)
+    expect(sec(w, 'all').findAll('.rcheck').length).toBe(2)
+    expect(sec(w, 'all').find('.rsec__fold').exists()).toBe(false)
+
+    const arrow = () => sec(w, 'm').find('.rsec__head .rsec__fold')
+    expect(arrow().attributes('aria-expanded')).toBe('true')
+    expect(arrow().attributes('aria-label')).toBe(tk('reader.scope.hideFor', { title: 'Variante M' }))
+    await fold(w, 'm')
+    expect(sec(w, 'm').findAll('.rstep').length).toBe(0)
+    expect(arrow().attributes('aria-expanded')).toBe('false')
+    expect(arrow().attributes('aria-label')).toBe(tk('reader.scope.showFor', { title: 'Variante M' }))
+    // La flèche ne déclenche pas « Corriger » sur le titre.
+    expect(w.findComponent(ReaderFixOverlay).exists()).toBe(false)
+    await fold(w, 'm')
+    expect(sec(w, 'm').findAll('.rstep').length).toBe(2)
+  })
+
+  it('à l’ouverture, le lecteur ne s’arrête pas sur une section d’une autre taille', async () => {
+    const { projectId } = await seedProject(SCOPE_READER, { activeSize: 'S', readerState: { done: { 'all#0': true } } })
+    nav.route = { name: 'project-read', params: { id: String(projectId) }, query: {} }
+    mountReader()
+    await settle()
+    expect(scrollCalls.map((c) => c.id)).toContain('rstep-all#1')
+    expect(scrollCalls.filter((c) => String(c.id).includes('m'))).toEqual([])
+  })
+
+  it('avec sa taille, la section est ordinaire et garde sa pastille de portée', async () => {
+    await seedProject(SCOPE_READER, { activeSize: 'M' })
+    const w = mountReader()
+    await settle()
+    const m = sec(w, 'm')
+    expect(m.classes()).not.toContain('rsec--out')
+    expect(m.findAll('.rcheck').length).toBe(2)
+    expect(m.find('.rsec__scope').text()).toBe(tk('reader.scope.badge', { sizes: 'M' }, 1))
+    expect(sec(w, 'all').find('.rsec__scope').exists()).toBe(false)
+  })
+
+  it('sans taille choisie, tout est visible et la carte de taille invite à choisir', async () => {
+    await seedProject(SCOPE_READER)
+    const w = mountReader()
+    await settle()
+    expect(sec(w, 'm').findAll('.rcheck').length).toBe(2)
+    expect(w.find('.szcard__scope').text()).toBe(tk('reader.scope.invite'))
+  })
+
+  it('sans aucune portée, pas d’invitation', async () => {
+    await seedProject()
+    const w = mountReader()
+    await settle()
+    expect(w.find('.szcard__scope').exists()).toBe(false)
+  })
+
+  it('en aperçu de bibliothèque : pastille, rien de replié', async () => {
+    await seedLibrary(SCOPE_READER)
+    const w = mountReader()
+    await settle()
+    expect(sec(w, 'm').find('.rsec__scope').exists()).toBe(true)
+    expect(sec(w, 'm').findAll('.rstep').length).toBe(2)
+  })
+
+  it('le sommaire déplie une section repliée qu’on vise', async () => {
+    await seedProject(SCOPE_READER, { activeSize: 'S' })
+    const w = mountReader()
+    await settle()
+    await fold(w, 'm')
+    await w.findAll('.rtoc__chip')[0].trigger('click')
+    await settle()
+    expect(sec(w, 'm').findAll('.rstep').length).toBe(2)
+  })
+
+  it('le sommaire atténue la puce et le dit aux lecteurs d’écran', async () => {
+    await seedProject(SCOPE_READER, { activeSize: 'S' })
+    const w = mountReader()
+    await settle()
+    const [chipM, chipAll] = w.findAll('.rtoc__chip')
+    expect(chipM.classes()).toContain('rtoc__chip--out')
+    expect(chipM.attributes('aria-label')).toBe(tk('reader.scope.chip', { title: 'Variante M' }))
+    expect(chipAll.classes()).not.toContain('rtoc__chip--out')
+  })
+})
+
+describe('ReaderView — portée par taille : le repli est mémorisé', () => {
+  const rows = (w, id) => w.find(`[id="rsec-${id}"]`).findAll('.rstep').length
+  const arrow = async (w, id) => {
+    await w.find(`[id="rsec-${id}"] .rsec__fold`).trigger('click')
+    await settle()
+  }
+  async function open(extra = {}, query = {}) {
+    const { projectId } = await seedProject(SCOPE_READER, { activeSize: 'S', ...extra })
+    nav.route = { name: 'project-read', params: { id: String(projectId) }, query }
+    const w = mountReader()
+    await settle()
+    return { w, projectId }
+  }
+  const reopen = async () => {
+    wrappers.pop().unmount()
+    const w = mountReader()
+    await settle()
+    return w
+  }
+  const stored = async (id) => (await db.projects.get(id)).readerState
+
+  it('une section repliée le reste à la réouverture, sans compter comme du tricot', async () => {
+    const { w, projectId } = await open()
+    await arrow(w, 'm')
+    expect((await stored(projectId)).folded).toEqual({ m: true })
+    expect((await db.projects.get(projectId)).lastWorkedAt).toBeFalsy()
+    expect(rows(await reopen(), 'm')).toBe(0)
+  })
+
+  it('dépliée, la marque disparaît du projet', async () => {
+    const { w, projectId } = await open()
+    await arrow(w, 'm')
+    await arrow(w, 'm')
+    expect('folded' in (await stored(projectId))).toBe(false)
+    expect(rows(await reopen(), 'm')).toBe(2)
+  })
+
+  it('une coche ailleurs ne perd pas le repli', async () => {
+    const { w, projectId } = await open()
+    await arrow(w, 'm')
+    await w.find('[id="rsec-all"] .rcheck').trigger('click')
+    await settle()
+    expect((await stored(projectId)).done).toEqual({ 'all#0': true })
+    expect((await stored(projectId)).folded).toEqual({ m: true })
+  })
+
+  it('une ancienne progression sans le champ se lit : tout déplié', async () => {
+    const { w } = await open({ readerState: { done: { 'all#0': true } } })
+    expect(rows(w, 'm')).toBe(2)
+  })
+
+  it('à sa taille la section est ordinaire ; le repli revient avec l’autre taille', async () => {
+    const { w } = await open()
+    await arrow(w, 'm')
+    await w.findAll('.szpill')[1].trigger('click') // M
+    await settle()
+    expect(rows(w, 'm')).toBe(2)
+    expect(w.find('[id="rsec-m"] .rsec__fold').exists()).toBe(false)
+    await w.findAll('.szpill')[0].trigger('click') // S
+    await settle()
+    expect(rows(w, 'm')).toBe(0)
+  })
+
+  it('un lien vers la section la montre, même repliée à la visite précédente', async () => {
+    const { w } = await open({ readerState: { folded: { m: true } } }, { section: 'm' })
+    expect(rows(w, 'm')).toBe(2)
+  })
+})
+
+// « Lire, pas compter » (spec §3.1) : dépliée,, une section d'une autre taille
+// n'écrit rien, quel que soit le geste.
+describe('ReaderView — portée par taille : une section d’une autre taille ne s’écrit pas', () => {
+  const OUT_CHART_READER = {
+    ...SCOPE_READER,
+    sections: [
+      { id: 'm', title: 'Variante M', sizes: ['M'], chart: { rows: 4, img: '/patterns/twist-chart.png' }, steps: [{ t: 'Rang M un' }, { chart: true }] },
+      { id: 'all', title: 'Corps', steps: [{ t: 'Rang un' }] },
+    ],
+  }
+  async function unfold(reader = SCOPE_READER) {
+    const { projectId } = await seedProject(reader, { activeSize: 'S' })
+    const w = mountReader()
+    await settle()
+    return { w, projectId }
+  }
+  const tapLeftThird = async (w, id) => {
+    const card = w.find(`[id="rstep-${id}"]`)
+    card.element.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 40, right: 300, bottom: 40 })
+    await card.trigger('click', { clientX: 20 })
+    await settle()
+  }
+
+  it('un appui dans le tiers gauche d’un rang ne coche rien', async () => {
+    const { w, projectId } = await unfold()
+    await tapLeftThird(w, 'm#0')
+    const p = await db.projects.get(projectId)
+    expect(p.readerState?.done || {}).toEqual({})
+    expect(p.readerState?.last ?? null).toBeNull()
+    expect(p.lastWorkedAt).toBeUndefined()
+    // Le même geste sur une section de la taille coche toujours.
+    await tapLeftThird(w, 'all#0')
+    expect((await db.projects.get(projectId)).readerState.done).toEqual({ 'all#0': true })
+  })
+
+  it('le diagramme agrandi depuis une section d’une autre taille est en lecture seule', async () => {
+    const { w } = await unfold(OUT_CHART_READER)
+    await w.find('[id="rsec-m"] .chart__zoom').trigger('click')
+    expect(useChartZoomStore(w.vm.$pinia).payload.readOnly).toBe(true)
+  })
+
+  it('les demandes du diagramme (rangs, répétitions) sont ignorées sur une autre taille', async () => {
+    const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('3')
+    const { w, projectId } = await unfold(OUT_CHART_READER)
+    const chart = w.findComponent(ReaderChart)
+    chart.vm.$emit('request-rows')
+    chart.vm.$emit('request-reps')
+    await settle()
+    expect(promptSpy).not.toHaveBeenCalled()
+    expect((await db.projects.get(projectId)).readerState?.chartRows ?? {}).toEqual({})
+    promptSpy.mockRestore()
+  })
+})
+
+// Les mêmes règles, là où la section d'une autre taille partage des exemplaires, des compteurs
+// ou un diagramme avec le reste du patron.
+describe('ReaderView — portée par taille : exemplaires, navigation et commandes', () => {
+  const sec = (w, id) => w.find(`[id="rsec-${id}"]`)
+  const pied = (id, extra = {}) => ({ id, kind: 'pied', copies: 2, title: id, steps: [{ t: `Rang ${id}` }], ...extra })
+  const SOCKS = { sizeLabels: ['S', 'M'], sections: [pied('a'), pied('b', { sizes: ['M'] })] }
+  const tick = async (w, id) => {
+    await w.find(`[id="rstep-${id}"] .rcheck`).trigger('click')
+    await settle()
+  }
+
+  it('finir sa partie bascule sur la chaussette 2 sans attendre celle d’une autre taille', async () => {
+    const { projectId } = await seedProject(SOCKS, { activeSize: 'S' })
+    const w = mountReader()
+    await settle()
+    await tick(w, 'a#0')
+    await settle()
+    expect((await db.projects.get(projectId)).readerState.activeCopy).toEqual({ a: 2 })
+  })
+
+  it('après un rang coché, le défilement saute la section d’une autre taille', async () => {
+    const reader = {
+      sizeLabels: ['S', 'M'],
+      sections: [
+        { id: 'x', title: 'X', steps: [{ t: 'Rang x' }] },
+        { id: 'y', title: 'Y', sizes: ['M'], steps: [{ t: 'Rang y' }] },
+        { id: 'z', title: 'Z', steps: [{ t: 'Rang z' }] },
+      ],
+    }
+    await seedProject(reader, { activeSize: 'S' })
+    const w = mountReader()
+    await settle()
+    scrollCalls.length = 0
+    await tick(w, 'x#0')
+    expect(scrollCalls.map((c) => c.id)).toContain('rstep-z#0')
+  })
+
+  it('une partie qui redevient la mienne rejoint la chaussette en cours', async () => {
+    const { projectId } = await seedProject(SOCKS, { activeSize: 'S', readerState: { activeCopy: { a: 2 } } })
+    const w = mountReader()
+    await settle()
+    await w.findAll('.szpill')[1].trigger('click') // M
+    await settle()
+    expect((await db.projects.get(projectId)).readerState.activeCopy).toEqual({ a: 2, b: 2 })
+  })
+
+  async function unfoldOut(section, readerState = {}) {
+    const reader = {
+      sizeLabels: ['S', 'M'],
+      sections: [{ id: 'o', title: 'O', sizes: ['M'], ...section }, { id: 'all', title: 'Corps', steps: [{ t: 'Rang' }] }],
+    }
+    await seedProject(reader, { activeSize: 'S', readerState })
+    const w = mountReader()
+    await settle()
+    return sec(w, 'o')
+  }
+
+  it('dépliée : ni en-tête d’exemplaires, ni compteur, ni « aucune répétition », ni rang en cours ou fait', async () => {
+    const out = await unfoldOut(
+      {
+        kind: 'manche',
+        copies: 2,
+        steps: [
+          { t: 'Rang' },
+          { t: 'Répéter {{0}} fois.', total: [2, 3], c: [[2, 3]], repeat: true },
+          { t: 'Répéter {{0}} fois.', total: [0, 3], c: [[0, 3]], repeat: true },
+        ],
+      },
+      { done: { 'o#0': true } },
+    )
+    expect(out.findAll('.rstep').length).toBe(3)
+    expect(out.find('.rsec__copies').exists()).toBe(false)
+    expect(out.find('.rcount').exists()).toBe(false)
+    expect(out.find('.rstep--done').exists()).toBe(false)
+    expect(out.find('.rstep--cur').exists()).toBe(false)
+  })
+
+  it('dépliée en « les deux en même temps » : ni écart entre chaussettes, ni double case', async () => {
+    const out = await unfoldOut(
+      { kind: 'pied', copies: 2, steps: [{ t: 'Rang' }, { t: 'Rang' }] },
+      { copyMode: 'simultaneous', done: { 'o#0': true } },
+    )
+    expect(out.find('.rsec__gap').exists()).toBe(false)
+    expect(out.find('.rcheck').exists()).toBe(false)
+  })
+
+  it('dépliée : le diagramme n’offre aucune commande de suivi', async () => {
+    const out = await unfoldOut({ chart: { rows: 4, img: '/patterns/twist-chart.png' }, steps: [{ chart: true }] })
+    expect(out.find('.chart__zoom').exists()).toBe(true)
+    expect(out.find('.chart__rowbar').exists()).toBe(false)
+    expect(out.find('.chart__addrep').exists()).toBe(false)
+    expect(out.find('.chart__calinvite').exists()).toBe(false)
   })
 })

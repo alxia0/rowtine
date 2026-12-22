@@ -27,6 +27,7 @@ import { orderedLabels } from '@/constants/yarn-labels'
 import { deduceOrigin } from '@/constants/fiber-origin'
 import { compositionText } from '@/constants/compositions'
 import { yarnUsageState } from '@/utils/yarn-usage'
+import { isFavorite, ratingOf, nextRating, RATING_MAX } from '@/utils/yarn-rating'
 import { cleanSwatches, swatchSummary } from '@/utils/yarn-swatches'
 
 // Fiche détail plein écran d'une laine — remplace le tiroir YarnDetailDialog.vue (motif
@@ -118,6 +119,18 @@ const usageLabel = computed(() => {
     : base
 })
 
+// --- Favori et note : écriture immédiate, un geste = un enregistrement ---
+const favorite = computed(() => isFavorite(yarn.value))
+const rating = computed(() => ratingOf(yarn.value))
+async function toggleFavorite() {
+  if (!yarn.value) return
+  await yarnsStore.update(yarn.value.id, { favorite: !favorite.value })
+}
+async function setRating(n) {
+  if (!yarn.value) return
+  await yarnsStore.update(yarn.value.id, { rating: nextRating(rating.value, n) })
+}
+
 // --- Galerie (ajout/suppression/couverture) : motif ProjectDetailView.vue:599-634 ---
 const photos = computed(() => photosOf(yarn.value))
 const coverIndex = computed(() => yarn.value?.coverIndex ?? 0)
@@ -196,6 +209,31 @@ async function remove() {
     </header>
 
     <main class="screen">
+      <div class="yrate">
+        <button
+          class="yrate__btn"
+          :class="{ 'yrate__btn--on': favorite }"
+          type="button"
+          data-test="yarn-favorite"
+          :aria-label="t('yarn.favoriteToggle')"
+          :aria-pressed="favorite"
+          @click="toggleFavorite"
+        ><AppIcon :name="favorite ? 'heartFilled' : 'heart'" :size="24" /></button>
+        <div class="yrate__stars" role="group" :aria-label="t('yarn.ratingLabel')">
+          <button
+            v-for="n in RATING_MAX"
+            :key="n"
+            class="yrate__btn"
+            :class="{ 'yrate__btn--on': n <= rating }"
+            type="button"
+            :data-test="`yarn-star-${n}`"
+            :aria-label="t('yarn.ratingStar', { n })"
+            :aria-pressed="n === rating"
+            @click="setRating(n)"
+          ><AppIcon :name="n <= rating ? 'starFilled' : 'star'" :size="24" /></button>
+        </div>
+      </div>
+
       <dl class="ydet__list">
         <template v-for="r in rows" :key="r.labelKey">
           <dt class="ydet__dt">{{ t(r.labelKey, { symbol: currencySymbol(r.symbol, locale) }) }}</dt>
@@ -260,6 +298,14 @@ async function remove() {
 .menu__scrim { position: fixed; inset: 0; z-index: 50; }
 .menu-enter-active, .menu-leave-active { transition: all var(--motion-fast); }
 .menu-enter-from, .menu-leave-to { opacity: 0; transform: translateY(-6px); }
+/* Favori et note : boutons à cible tactile de 44 px, couleur par les jetons du thème (clair et
+   sombre) ; l'état n'est jamais porté par la couleur seule — le cœur et l'étoile changent de
+   forme (contour / plein) et `aria-pressed` le dit aux lecteurs d'écran. */
+.yrate { display: flex; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-3); }
+.yrate__stars { display: flex; }
+.yrate__btn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent; color: var(--ink-55); border-radius: var(--r-md); padding: 0; }
+.yrate__btn--on { color: var(--brand-deep); }
+.yrate__btn:active { transform: scale(0.95); }
 .ydet__list { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-2) var(--sp-3); margin: 0 0 var(--sp-3); }
 .ydet__dt { color: var(--ink-55); font-size: 13px; }
 .ydet__dd { color: var(--ink); font-weight: 600; margin: 0; }

@@ -1093,3 +1093,45 @@ describe('YarnEditView : devise du prix (base réelle)', () => {
     expect(line.currency).toBe('EUR')
   })
 })
+
+describe('YarnEditView — favori et note', () => {
+  const AIMEE = {
+    id: 1, brand: 'Drops', model: 'Baby Merino', colorName: 'Bleu', color: 'hsl(210, 60%, 55%)',
+    weight: 'dk', lengthM: '100', grams: '50', quantity: 5, composition: ['laine'],
+    favorite: true, rating: 4,
+  }
+
+  it('enregistrer le formulaire d’une laine favorite et notée conserve les deux champs', async () => {
+    const { w, pinia } = await mountView({ routeParams: { id: '1' }, existingYarns: [{ ...AIMEE }] })
+    const store = useYarnsStore(pinia)
+    await w.find('#yarn-color-name').setValue('Bleu nuit')
+    await w.find('.addform__actions .btn--primary').trigger('click')
+    await flushPromises()
+
+    expect(store.update).toHaveBeenCalledTimes(1)
+    expect(store.update.mock.calls[0][1]).toMatchObject({ colorName: 'Bleu nuit', favorite: true, rating: 4 })
+  })
+
+  it('enregistrer une fiche d’avant (sans les champs) ne lui invente ni favori ni note', async () => {
+    const ancienne = { ...AIMEE }
+    delete ancienne.favorite
+    delete ancienne.rating
+    const { w, pinia } = await mountView({ routeParams: { id: '1' }, existingYarns: [ancienne] })
+    const store = useYarnsStore(pinia)
+    await w.find('.addform__actions .btn--primary').trigger('click')
+    await flushPromises()
+
+    expect(store.update.mock.calls[0][1]).toMatchObject({ favorite: false, rating: 0 })
+  })
+
+  it('dupliquer une laine favorite et notée crée une fiche neuve, ni favorite ni notée', async () => {
+    const { w, pinia } = await mountView({ routeQuery: { duplicateFrom: '1' }, existingYarns: [{ ...AIMEE }] })
+    const store = useYarnsStore(pinia)
+    store.add.mockResolvedValue(9)
+    await w.find('#yarn-color-name').setValue('Verte')
+    await w.find('.addform__actions .btn--primary').trigger('click')
+    await flushPromises()
+
+    expect(store.add.mock.calls[0][0]).toMatchObject({ colorName: 'Verte', favorite: false, rating: 0 })
+  })
+})

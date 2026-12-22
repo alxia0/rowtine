@@ -1611,3 +1611,72 @@ describe('buildReaderFromPages : une section par zone de police de symboles', ()
     expect(symbolZoneSections).toEqual([])
   })
 })
+
+// Lot gants et moufles (19/12) : « mitts » ou « pouce » font désormais d'un sous-titre un vrai
+// titre de partie. Vide, il n'était plus rétrogradé dans l'introduction et disparaissait
+// (Maze mitts, « Lace mitts »). Un titre vide de partie de main est gardé en remarque.
+describe('buildReaderFromPages — titres vides de gants et moufles : jamais perdus', () => {
+  const textOf = (reader) => reader.sections.flatMap((s) => [s.title, ...s.steps.map((st) => st.t)]).join('\n')
+
+  it.each(['Lace mitts', 'Thumb gusset', 'Fingers'])('garde « %s » suivi immédiatement d’un autre titre', (title) => {
+    const pages = [[
+      L('Maze', { size: 24 }),
+      L(title, { bold: true, size: 14 }),
+      L('LEFT SIDE', { bold: true, size: 14 }),
+      L('Row 1: knit 10 sts.'),
+    ]]
+    const { reader } = buildReaderFromPages(pages, { fileName: 'maze.pdf' })
+    expect(textOf(reader)).toContain(title)
+  })
+})
+
+describe('buildReaderFromPages — fragments du titre de couverture (R0398)', () => {
+  const coverPages = () => [
+    [
+      L('PREMIUM', { size: 12, y: 725 }),
+      L('R0398', { size: 10, y: 209 }),
+      L('Chaussettes à', { size: 35, y: 159 }),
+      L('motifs de losanges', { size: 35, y: 114 }),
+    ],
+    [
+      L('R0398', { size: 10, y: 806 }),
+      L('Chaussettes', { size: 35, y: 767 }),
+      L('à motifs de losanges', { size: 35, y: 737 }),
+      L('Design : Arne & Carlos', { y: 719 }),
+      L('Les explications pour les tailles sont séparées par un tiret,', { y: 638 }),
+      L('depuis la plus petite jusqu’à la plus grande.', { y: 626 }),
+      L('ÉCHANTILLON', { bold: true, y: 302 }),
+      L('30 m. et 42 rgs = 10 x 10 cm.', { y: 290 }),
+      L('RÉALISATION :', { bold: true, y: 194 }),
+      L('Monter 56 m. et fermer en rond.', { y: 182 }),
+      L('Rang 1 : tricoter à l’endroit.', { y: 170 }),
+      L('Rang 2 : tricoter à l’endroit.', { y: 158 }),
+    ],
+  ]
+  it('ne laisse ni « R0398 » ni les fragments du titre en sections, et préserve la phrase d’intro', () => {
+    const { reader, pattern } = buildReaderFromPages(coverPages(), { fileName: 'r0398.pdf' })
+    const titles = reader.sections.map((s) => s.title)
+    expect(titles).not.toContain('R0398')
+    expect(titles).not.toContain('Chaussettes')
+    expect(titles).not.toContain('Chaussettes à')
+    expect(titles).not.toContain('motifs de losanges')
+    expect(titles).not.toContain('à motifs de losanges')
+    expect(pattern.name).toBe('Chaussettes à motifs de losanges')
+    // la phrase d'intro réelle est préservée (Présentation), pas perdue avec la section
+    const tout = JSON.stringify(reader.sections)
+    expect(tout).toContain('Les explications pour les tailles')
+    // et le vrai travail reste
+    expect(titles).toContain('RÉALISATION')
+  })
+  it('garde-fou : une vraie rubrique d’un seul mot qui est un fragment du titre reste une section', () => {
+    const pages = [[
+      L('Chaussettes à motifs de losanges', { size: 35, y: 800 }),
+      L('Motifs', { bold: true, y: 700 }),
+      L('Tricoter le motif en jersey endroit.', { y: 688 }),
+      L('Rang 1 : tricoter.', { y: 676 }),
+      L('Rang 2 : tricoter.', { y: 664 }),
+    ]]
+    const { reader } = buildReaderFromPages(pages, { fileName: 'x.pdf' })
+    expect(reader.sections.map((s) => s.title)).toContain('Motifs')
+  })
+})

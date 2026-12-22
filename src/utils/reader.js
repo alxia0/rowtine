@@ -1,8 +1,8 @@
 // Lecteur de patron interactif — fonctions pures (rendu des chiffres multi-tailles,
 // tokenisation des lignes pour les abréviations, validation des données `reader`).
 // Aucune dépendance Vue/DOM ici : tout est testable unitairement.
-import { sectionKind } from './section-kinds'
-import { copiesOf, copyModeOf, copyView, activeCopyOf, laggingCopy, copiesSummary, sockPairSections } from './section-copies'
+import { sectionKind, copyRunGroup } from './section-kinds'
+import { copiesOf, copyModeOf, copyView, activeCopyOf, laggingCopy, copiesSummary, sockPairSections, copyRunSections } from './section-copies'
 
 // Notation multi-taille brute : [104,108,108,112,116,120] → "104 (108) 108 (112) 116 (120)".
 export function formatSizes(vals) {
@@ -537,12 +537,9 @@ export function workCopies(sections, state, size = null) {
   return works
 }
 
-// Sections qui changent d'exemplaire ensemble (ids, ordre du patron) : pour une partie de
-// chaussette à 2 exemplaires, toutes celles du patron, même non voisines (une chaussette entière,
-// puis l'autre) ; sinon `sec` seule.
+// Sections qui changent d'exemplaire ensemble (ordre du patron) : voir `copyRunSections`.
 function copyRun(sections, sec) {
-  const socks = sockPairSections(sections)
-  return socks.some((s) => s.id === sec.id) ? socks : [sec]
+  return copyRunSections(sections, sec)
 }
 
 // Séquentiel : l'exemplaire `copy` vient d'être fini sur `sec` (dernier rang coché, dernier compteur
@@ -619,15 +616,21 @@ export function resetSockProgress(sections, state) {
 // passée à x2, pendant la chaussette 2) suit les autres parties, qui avancent ensemble (copyRun).
 // Rend la map `activeCopy` complétée ; inchangée si aucune partie n'a d'exemplaire actif au-delà
 // du 1, si elles ne sont pas d'accord, ou en « les deux en même temps ».
+// Généralisé par groupe : parties de chaussette (inchangé, dont le retour en « en même temps »),
+// puis, pour chaque nombre d'exemplaires, parties de main (toujours séquentielles : le mode du
+// projet ne les bloque pas).
 export function alignSockActiveCopy(sections, state) {
   const active = { ...(state?.activeCopy || {}) }
-  if (state?.copyMode === 'simultaneous') return active
-  const socks = sockPairSections(sections)
-  const copies = new Set(socks.filter((s) => active[s.id] != null).map((s) => Number(active[s.id])))
-  if (copies.size !== 1) return active
-  const [c] = copies
-  if (!(c > 1)) return active
-  for (const s of socks) if (active[s.id] == null) active[s.id] = c
+  const align = (group) => {
+    const copies = new Set(group.filter((s) => active[s.id] != null).map((s) => Number(active[s.id])))
+    if (copies.size !== 1) return
+    const [c] = copies
+    if (!(c > 1)) return
+    for (const s of group) if (active[s.id] == null) active[s.id] = c
+  }
+  if (state?.copyMode !== 'simultaneous') align(sockPairSections(sections))
+  const hands = (sections || []).filter((s) => copyRunGroup(sectionKind(s)) === 'main' && copiesOf(s) >= 2)
+  for (const n of new Set(hands.map((s) => copiesOf(s)))) align(hands.filter((s) => copiesOf(s) === n))
   return active
 }
 
@@ -717,11 +720,13 @@ export function scrollTargetId(query, currentStepId) {
   return currentStepId != null ? 'rstep-' + currentStepId : null
 }
 
-// Progression du lecteur à partir d'un `readerState` de projet ({ size, done, counters }).
+// Progression du lecteur à partir d'un `readerState` de projet ({ size, done, counters }) et du
+// libellé `activeSize` du projet (cf. effectiveSizeIndex).
 // Renvoie { sections:[{id,icon,title,done,total,complete,copies}], done, total, pct } — pour l'aperçu
-// de l'onglet Sections d'un projet, sans monter le lecteur.
-export function readerProgress(reader, state = {}) {
-  const size = typeof state?.size === 'number' ? state.size : null
+// de l'onglet Sections d'un projet, sans monter le lecteur. Une section hors portée porte
+// `outOfScope: true` et ne compte dans aucun total.
+export function readerProgress(reader, state = {}, activeSize = '') {
+  const size = effectiveSizeIndex(reader, { readerState: state, activeSize })
   const sections = (reader?.sections || []).map((sec) => {
     const countable = checkableStepsOf(sec)
     const n = copiesOf(sec)
@@ -740,10 +745,12 @@ export function readerProgress(reader, state = {}) {
       pct: totalN ? Math.round((doneN / totalN) * 100) : 0,
       complete: totalN > 0 && doneN === totalN,
       copies: copiesSummary(sec, state?.copyMode),
+      ...(sectionAppliesToSize(sec, reader?.sizeLabels, size) ? {} : { outOfScope: true, sizes: sec.sizes }),
     }
   })
-  const total = sections.reduce((a, s) => a + s.total, 0)
-  const doneTotal = sections.reduce((a, s) => a + s.done, 0)
+  const counted = sections.filter((s) => !s.outOfScope)
+  const total = counted.reduce((a, s) => a + s.total, 0)
+  const doneTotal = counted.reduce((a, s) => a + s.done, 0)
   return { sections, done: doneTotal, total, pct: total ? Math.round((doneTotal / total) * 100) : 0 }
 }
 
@@ -761,10 +768,50 @@ export function withReaderProgress(sectionMap, projects, patternOf) {
     const pat = patternOf(p)
     const reader = pat ? patternToReader(pat) : null
     if (!reader) continue
-    const prog = readerProgress(reader, p.readerState)
+    const prog = readerProgress(reader, p.readerState, p.activeSize)
     if (prog.total > 0) map[p.id] = { done: prog.done, total: prog.total }
   }
   return map
+}
+
+// Portée par taille d'une section (spec 2026-12-18) : `sec.sizes` = libellés des tailles
+// concernées, absent = toutes les tailles. Libellés ramenés dans l'ordre des tailles du patron.
+// Au moindre doute, pas de portée (`undefined`), pour ne jamais cacher à tort : liste vide, un
+// seul libellé inconnu (taille renommée), toutes les tailles, ou un libellé à virgule (il ne
+// se relirait pas dans la ligne `> {tailles …}`).
+export function normalizeSectionSizes(sizes, sizeLabels) {
+  if (!Array.isArray(sizes) || !sizes.length) return undefined
+  const labels = sizeLabels || []
+  if (sizes.some((s) => !labels.includes(s) || s.includes(','))) return undefined
+  const scoped = labels.filter((l) => sizes.includes(l))
+  return scoped.length < labels.length ? scoped : undefined
+}
+
+// La section concerne-t-elle la taille d'index `sizeIndex` ? Vraie sans portée, sans taille
+// choisie (ou hors bornes), et si un libellé de la portée est inconnu (on montre plutôt que
+// de cacher).
+export function sectionAppliesToSize(sec, sizeLabels, sizeIndex) {
+  const sizes = sec?.sizes
+  if (!Array.isArray(sizes) || !sizes.length) return true
+  const label = sizeIndex == null ? undefined : sizeLabels?.[sizeIndex]
+  if (label === undefined || sizes.some((s) => !sizeLabels.includes(s))) return true
+  return sizes.includes(label)
+}
+
+// Les sections qui comptent pour cette taille : avancement et navigation passent par elles,
+// l'affichage garde la liste complète.
+export function scopedSections(sections, sizeLabels, sizeIndex) {
+  return (sections || []).filter((sec) => sectionAppliesToSize(sec, sizeLabels, sizeIndex))
+}
+
+// Index de taille effectif d'un projet, règle commune au lecteur et aux cartes d'avancement :
+// l'index enregistré s'il existe dans le patron, sinon celui du libellé `activeSize`, sinon aucun.
+export function effectiveSizeIndex(reader, project) {
+  const labels = reader?.sizeLabels || []
+  const saved = project?.readerState?.size
+  if (Number.isInteger(saved) && saved >= 0 && saved < labels.length) return saved
+  const byLabel = project?.activeSize ? labels.indexOf(project.activeSize) : -1
+  return byLabel >= 0 ? byLabel : null
 }
 
 // Validation légère d'un objet `reader` (test de non-régression sur les patrons seed).
@@ -792,6 +839,9 @@ export function validateReader(reader) {
   const n = reader.sizeLabels?.length || 0
   if (!n) errors.push('sizeLabels vide')
   reader.sections?.forEach((sec) => {
+    for (const label of sec.sizes || []) {
+      if (!reader.sizeLabels?.includes(label)) errors.push(`${sec.id}: portée « ${label} » absente des tailles`)
+    }
     sec.steps?.forEach((st, i) => {
       const where = `${sec.id}#${i}`
       if (st.chart) return

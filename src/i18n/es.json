@@ -545,6 +545,10 @@
     "sortBrand": "Marca",
     "sortWeight": "Grosor",
     "sortPurchased": "Fecha de compra",
+    "sortFavorites": "Favoritas primero",
+    "sortRating": "Mejor valoradas primero",
+    "favoriteToggle": "Lana favorita", "ratingLabel": "Valoración de la lana", "ratingStar": "Valorar con {n} de 5 estrellas",
+    "ratingValue": "Valoración: {n} de 5",
     "add": "Añadir una lana",
     "importRavelry": "Importar de Ravelry",
     "edit": "Editar la lana",
@@ -708,6 +712,8 @@
     "filterLabel": "Filtrar", "filterAll": "Todas las lanas", "brandFilterAll": "Todas las marcas", "brandNone": "Sin marca",
     "filterCritLabel": "Etiqueta", "filterCritWeight": "Grosor", "filterCritGrams": "Peso del ovillo", "filterCritColor": "Color", "filterCritUsage": "Estado",
     "filterWeightAll": "Todos los grosores", "filterGramsAll": "Todos los pesos", "filterColorAll": "Todos los colores", "filterUsageAll": "Todos los estados",
+    "filterCritFavorite": "Favoritas", "filterFavoriteAll": "Todas las lanas", "filterFavoriteOnly": "Solo favoritas",
+    "filterCritRating": "Valoración", "filterRatingAll": "Todas las valoraciones", "filterRatingMin": "{n} estrella o más | {n} estrellas o más", "filterRatingMax": "5 estrellas",
     "filterCompositionAll": "Todas las composiciones", "colorCustomFamily": "Fuera de paleta",
     "filterReset": "Restablecer", "filterActiveCount": "Filtros activos: {n}",
     "unit": {
@@ -1019,6 +1025,7 @@
       "markupTitle": "Lo que ves en el modo «{editCode}»",
       "markupTag": "las llaves llevan el marcador de categoría, siempre en inglés. No lo traduzcas: la app dejaría de reconocerlo, y el bloque desaparecería de la ficha de tu patrón.",
       "markupTitlePlaceholder": "Título",
+      "markupSizes": "como primera línea de una sección: solo vale para esas tallas. La palabra «tailles» se queda en francés.",
       "markupSubtitle": "un subtítulo, dentro de un bloque de Técnicas.",
       "markupSyntaxIntro": "Al principio de una línea:",
       "markupStep": "un paso",
@@ -1074,6 +1081,7 @@
     "exportCsv": "Exportar a CSV",
     "exportProjects": "Proyectos",
     "exportDone": "Archivo CSV exportado.",
+    "exportFailed": "La exportación ha fallado. Inténtalo de nuevo.",
     "trash": "Papelera",
     "restoreItem": "Restaurar",
     "restoreShortfall": "Proyecto restaurado, pero algunos ovillos reservados habían sido asignados a otro proyecto mientras tanto: la asignación se ha reducido en consecuencia.",
@@ -1114,7 +1122,11 @@
         "purchaseDate": "Fecha de compra",
         "composition": "Composición",
         "labels": "Características",
-        "swatches": "Muestras"
+        "swatches": "Muestras",
+        "favorite": "Favorita",
+        "rating": "Valoración",
+        "favoriteYes": "sí",
+        "favoriteNo": "no"
       },
       "project": {
         "name": "Nombre",
@@ -1288,6 +1300,14 @@
       "intro": "Presentación"
     },
     "noSize": "Ninguna talla elegida: se muestran todos los números.",
+    "scope": {
+      "badge": "Talla {sizes} | Tallas {sizes}",
+      "out": "Solo para la talla {sizes}. No es para tu talla ({size}). | Solo para las tallas {sizes}. No es para tu talla ({size}).",
+      "showFor": "Desplegar la parte {title}",
+      "chip": "{title}, otra talla",
+      "hideFor": "Plegar la parte {title}",
+      "invite": "Algunas secciones son solo para ciertas tallas: elige la tuya para ver solo las tuyas."
+    },
     "sizeChosen": "Talla {size}",
     "resume": "Volver a mi paso",
     "resumeBadgeStep": "Última fila trabajada",
@@ -1335,6 +1355,7 @@
       "setRows": "Indica el número de filas para seguir este diagrama",
       "setRowsPrompt": "¿Cuántas filas tiene este diagrama?",
       "editRows": "Corregir el número de filas",
+      "editReps": "Corregir el número de repeticiones",
       "rowsUnknownFull": "Filas sin indicar: indícalas en la tarjeta del diagrama para hacer seguimiento.",
       "pane": "Diagrama fijado",
       "pinned": "Mostrado a la derecha",
@@ -1431,6 +1452,7 @@
       "vetement": "Prendas",
       "accessoire": "Accesorios",
       "chaussette": "Calcetines",
+      "gant": "Guantes y manoplas",
       "amigurumi": "Amigurumis",
       "technique": "Puntos y técnica",
       "transversal": "General"
@@ -1453,6 +1475,10 @@
       "talon": "Talón",
       "jambe": "Caña",
       "gousset": "Cuña",
+      "main": "Mano (guante, manopla)",
+      "pouce": "Pulgar",
+      "doigts": "Dedos",
+      "poignet": "Puño / muñeca",
       "motif": "Punto",
       "dentelle": "Calado",
       "echantillon": "Muestra",
@@ -1485,10 +1511,12 @@
       "removeConfirm": "Quitar {n} ejemplar(es) borra su progreso. ¿Continuar?",
       "next": {
         "chaussette": "Siguiente calcetín",
+        "main": "Mano siguiente",
         "generic": "Siguiente ejemplar"
       },
       "title": {
         "chaussette": "Calcetín {n} / {total}",
+        "main": "Mano {n} / {total}",
         "generic": "Ejemplar {n} / {total}"
       },
       "gap": "Calcetín {n}: {rows} fila de retraso | Calcetín {n}: {rows} filas de retraso",
@@ -1605,7 +1633,10 @@
       "notATable": "Bloque «{block}»: contenido no reconocido (se esperaba una tabla), conservado en las notas",
       "unrecognizedLine": "Bloque «{block}»: «{line}» no se reconoce aquí, conservado en las notas"
     },
-    "import": { "workInReference": "El bloque {block} contiene {count} línea(s) de instrucciones que no están en los pasos: revísalas en el patrón original." },
+    "import": { "scopeUnresolved": "Sección «{section}»: su título habla de tallas que Rowtine no encuentra en este patrón. Sigue visible para todas las tallas.",
+      "scopeOverflow": "Sección «{section}»: su título la reserva a las tallas {sizes}, pero contiene cifras para todas las tallas. Sigue visible para todas: comprueba dónde termina.",
+      "scopeCheck": "Sección «{section}»: reservada a las tallas {sizes}, pero también contiene cifras para otras tallas. Comprueba dónde termina.",
+      "workInReference": "El bloque {block} contiene {count} línea(s) de instrucciones que no están en los pasos: revísalas en el patrón original." },
     "blockName": {
       "abbr": "Abreviaturas",
       "sizeTable": "Tallas",
@@ -1635,6 +1666,7 @@
     },
     "section": {
       "unknownSizes": "Sección «{section}»: talla(s) desconocida(s) «{sizes}» en el diagrama",
+      "unknownScopeSizes": "Sección «{section}»: las tallas «{sizes}» no existen en este patrón. La sección sigue visible para todas las tallas.",
       "unknownKind": "Sección «{section}»: tipo desconocido «{kind}» (repliegue al tipo por defecto)",
       "orphanImage": "Sección «{section}»: imagen con sangría sin un paso al que adjuntarla, ignorada",
       "extraChart": "Sección «{section}»: solo un diagrama por sección; diagrama adicional ignorado",

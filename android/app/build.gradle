@@ -45,9 +45,9 @@ android {
         // langues de l'app (−0,45 Mo mesurés) — les autres locales embarquées
         // par les bibliothèques AndroidX quittent l'APK sans toucher aux
         // traductions de l'app, qui vivent dans src/i18n/*.json (pas de
-        // ressources Android). ⛔ R8/minify reste interdit (tranché le 17/08) ;
-        // shrinkResources est impossible sans R8 (échec à la configuration,
-        // vérifié le 17/08).
+        // ressources Android). R8 est ACTIVÉ sur le build release depuis le
+        // 18/12/2026 (voir buildTypes) : la décision du 17/08 de l'interdire est
+        // levée par Julien (avertissement Play Console « optimisation du code DEX »).
         resourceConfigurations += ['fr', 'en', 'de', 'es']
     }
     signingConfigs {
@@ -62,7 +62,17 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled false
+            // R8 activé le 18/12/2026 (décision de Julien, qui lève son refus du
+            // 17/08) : la Play Console avertissait que l'optimisation du code DEX
+            // était sous son seuil (obscurcissement à 1 %). Réduction du code,
+            // obscurcissement et réduction des ressources (shrinkResources exige
+            // minifyEnabled). Les règles de conservation vivent dans
+            // proguard-rules.pro ; le fichier mapping.txt (android/app/build/outputs/
+            // mapping/release/, dossier ignoré par git) sert à lire les traces d'erreur
+            // de la version publiée : le conserver pour chaque version diffusée.
+            // Le build debug reste non minifié.
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
             // Clé de release dédiée depuis la 1.0 (17/09/2026, décision assumée) :
             // rupture de continuité avec les APK debug diffusés jusqu'ici (Android
@@ -98,6 +108,19 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
+
+    // CameraX imposé à 1.5.1 minimum (18/12/2026) : @capacitor/camera tire
+    // ioncamera-android, qui épingle camera-core 1.4.2. Les bibliothèques natives de
+    // cette version (libimage_processing_util_jni.so, libsurface_util_jni.so) sont
+    // compilées avec clang 14, d'où l'avertissement « 16 ko » de la Play Console ;
+    // camera-core 1.5.1 les livre compilées avec clang 18, alignées sur 16 ko.
+    // Une contrainte (et non une dépendance directe) : elle relève la version choisie
+    // sans ajouter de bibliothèque. À retirer quand ioncamera-android la relèvera.
+    constraints {
+        implementation('androidx.camera:camera-core:1.5.1') {
+            because 'bibliothèques natives alignées sur 16 ko (clang 18) ; ioncamera-android épingle 1.4.2'
+        }
+    }
 }
 
 apply from: 'capacitor.build.gradle'

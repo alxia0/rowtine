@@ -8,6 +8,7 @@ import { formatLength, formatWeight, formatSkeins } from '@/utils/units'
 import { parseDecimal } from '@/utils/decimal'
 import { coverPhotoOf } from '@/utils/yarn-photos'
 import { ENGAGEMENTS, LABEL_ICONS, orderedLabels } from '@/constants/yarn-labels'
+import { isFavorite, ratingOf } from '@/utils/yarn-rating'
 
 const props = defineProps({
   yarn: { type: Object, required: true },
@@ -43,6 +44,10 @@ const engagements = computed(() => {
   const l = orderedLabels(props.yarn?.labels)
   return l.filter((k) => ENGAGEMENTS.includes(k))
 })
+// Favori et note : lecture seule sur la carte (on les change depuis la fiche). Toujours lus par
+// `isFavorite` / `ratingOf` : une fiche d'avant, sans ces champs, n'affiche rien de plus.
+const favorite = computed(() => isFavorite(props.yarn))
+const rating = computed(() => ratingOf(props.yarn))
 // Même calcul que `usageLabel` dans YarnDetailView.vue (fiche détaillée) : le
 // détail « X/Y » ne s'affiche que pour un usage partiel, jamais pour un stock libre
 // ou entièrement consommé.
@@ -65,11 +70,13 @@ const usageDetail = computed(() =>
         <div v-if="engagements.length" class="ycard__labels">
           <AppIcon v-for="k in engagements" :key="k" :name="LABEL_ICONS[k]" :size="16" :label="t(`yarn.labels.${k}`)" />
         </div>
+        <span v-if="favorite" class="ycard__fav"><AppIcon name="heartFilled" :size="16" :label="t('yarn.favoriteToggle')" /></span>
       </div>
       <div class="ycard__meta">
         <span v-if="yarn.weight" class="tag">{{ weightLabel(yarn.weight) }}</span>
         <span v-if="yarn.colorType && yarn.colorType !== 'uni'" class="tag">{{ t(`yarn.colorTypes.${yarn.colorType}`) }}</span>
         <span>×{{ formatSkeins(yarn.quantity, { locale }) }}<template v-if="lengthText"> · {{ lengthText.text }} {{ t(lengthText.unitKey) }}</template><template v-if="weightText"> · {{ weightText.text }} {{ t(weightText.unitKey) }}</template></span>
+        <span v-if="rating" class="ycard__rating" role="img" :aria-label="t('yarn.ratingValue', { n: rating })"><AppIcon name="starFilled" :size="14" />{{ rating }}</span>
         <span class="tag" :class="`tag--${usage.state}`">{{ t(`yarn.usage.${usage.state}`) }}{{ usageDetail }}</span>
       </div>
     </button>
@@ -92,6 +99,8 @@ const usageDetail = computed(() =>
    sur .ycard__labels, inchangé). */
 .ycard__name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink); }
 .ycard__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); color: var(--ink-55); font-size: 13px; }
+.ycard__fav { display: flex; flex-shrink: 0; color: var(--brand-deep); }
+.ycard__rating { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; color: var(--ink); }
 .ycard__labels { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); flex-shrink: 0; color: var(--ink-55); }
 .tag { font-size: 11px; font-weight: 700; border-radius: var(--r-pill); padding: 2px 9px; border: 1px solid var(--line); color: var(--ink-55); }
 /* --mustard en texte sur --tile = 1,83:1, illisible ; --mustard-deep (5,60:1 en clair,

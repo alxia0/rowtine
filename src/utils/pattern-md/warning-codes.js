@@ -65,6 +65,7 @@ export const WARNING_CODES = Object.freeze({
   META_UNREADABLE_LINE: 'meta.unreadableLine',
   META_UNKNOWN_KEY: 'meta.unknownKey',
   SECTION_UNKNOWN_SIZES: 'section.unknownSizes',
+  SECTION_UNKNOWN_SCOPE_SIZES: 'section.unknownScopeSizes',
   SECTION_UNKNOWN_KIND: 'section.unknownKind',
   SECTION_ORPHAN_IMAGE: 'section.orphanImage',
   SECTION_EXTRA_CHART: 'section.extraChart',
@@ -90,6 +91,9 @@ export const WARNING_CODES = Object.freeze({
   // a avalé de vrais rangs, rendus dans la fiche Matériel sans être cochables. Émis par
   // l'import PDF (assemble.js) ; params { blockKey, count }.
   IMPORT_WORK_IN_REFERENCE: 'import.workInReference',
+  IMPORT_SCOPE_UNRESOLVED: 'import.scopeUnresolved',
+  IMPORT_SCOPE_OVERFLOW: 'import.scopeOverflow',
+  IMPORT_SCOPE_CHECK: 'import.scopeCheck',
 })
 
 // Fabrique. `params` est toujours un objet (jamais `undefined`) : les sites d'affichage
@@ -188,6 +192,7 @@ const FR = {
   'meta.unreadableLine': (p) => `en-tête du patron : ligne illisible « ${p.line} »`,
   'meta.unknownKey': (p) => `en-tête du patron : clé inconnue « ${p.key} »`,
   'section.unknownSizes': (p) => `Section « ${p.section} » : taille(s) inconnue(s) « ${p.sizes} » dans la grille`,
+  'section.unknownScopeSizes': (p) => `Section « ${p.section} » : tailles « ${p.sizes} » inconnues de ce patron. La section reste visible pour toutes les tailles.`,
   'section.unknownKind': (p) => `Section « ${p.section} » : type inconnu « ${p.kind} » (repli pelote)`,
   'section.orphanImage': (p) => `Section « ${p.section} » : image indentée sans étape porteuse, ignorée`,
   // ⚠️ Ce `{chart}` est un LITTÉRAL (nom de balise Rowtine-MD), jamais une interpolation :
@@ -201,6 +206,9 @@ const FR = {
   // Erreurs SAF (codes saf.* ci-dessus) : miroir des phrases FR de l'app (warnings.saf.* de
   // src/i18n/fr.json), posées avec elles le 09/09/2026 — le banc mdlab doit pouvoir formater
   // ces codes s'il en rencontre. Copies tenues à la main, mêmes réserves que sync.*/meta.*.
+  'import.scopeUnresolved': (p) => `Section « ${p.section} » : le titre parle de tailles que Rowtine ne retrouve pas dans ce patron. Elle reste visible pour toutes les tailles.`,
+  'import.scopeOverflow': (p) => `Section « ${p.section} » : son titre la réserve aux tailles ${p.sizes}, mais elle contient des chiffres pour toutes les tailles. Elle reste visible pour toutes : vérifie où elle s'arrête.`,
+  'import.scopeCheck': (p) => `Section « ${p.section} » : réservée aux tailles ${p.sizes}, mais elle contient aussi des chiffres pour d'autres tailles. Vérifie où elle s'arrête.`,
   'import.workInReference': (p) => `Le bloc ${p.block} contient ${p.count} ligne(s) d'instructions qui ne sont pas dans les étapes : vérifie-les dans le patron d'origine.`,
   'saf.chunkSize': (p) => `taille de tranche invalide (${p.bytes} — multiple de 3 positif attendu)`,
   'saf.desync': (p) => `pont natif désynchronisé pour ${p.path} : lecture par tranches non supportée`,

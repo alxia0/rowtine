@@ -274,6 +274,9 @@ function applyDuplicate(y) {
     color: '', colorName: '', price: '', priceCurrency: '', purchasedAt: '', bain: '',
     colorType: 'uni', colorNotes: '',
     quantity: 1, reservations: {}, consumed: {},
+    // Une copie est une fiche neuve (autre coloris, autre lot) : elle ne reprend ni le favori ni
+    // la note de la source, qui jugent CETTE laine-là.
+    favorite: false, rating: 0,
   })
   form.composition = normalizeComposition(y.composition)
   form.labels = normalizeLabels(y.labels) // même garde qu'en édition, cf. applyExisting

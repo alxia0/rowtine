@@ -25,6 +25,12 @@ export const SECTION_KINDS = [
   { key: 'talon', families: ['chaussette'] },
   { key: 'jambe', families: ['chaussette'] },
   { key: 'gousset', families: ['chaussette'] },
+  // Gants, moufles et mitaines (clés françaises figées, comme les types chaussette) : les parties
+  // d'une main se font deux fois. Ni simultané ni type chaussette (voir HAND_KINDS plus bas).
+  { key: 'main', families: ['gant'] },
+  { key: 'pouce', families: ['gant'] },
+  { key: 'doigts', families: ['gant'] },
+  { key: 'poignet', families: ['gant'] },
   // Motifs & technique
   { key: 'motif', families: ['technique'] },
   { key: 'dentelle', families: ['technique'] },
@@ -53,14 +59,32 @@ export const SECTION_KINDS = [
   { key: 'repetable', families: ['transversal'] },
 ]
 
-export const SECTION_FAMILIES = ['vetement', 'accessoire', 'chaussette', 'amigurumi', 'technique', 'transversal']
+export const SECTION_FAMILIES = ['vetement', 'accessoire', 'chaussette', 'gant', 'amigurumi', 'technique', 'transversal']
 
 // Types faits plusieurs fois (chaque exemplaire a sa propre progression). Les types
-// appariés démarrent à 2 exemplaires ; le simultané n'existe que pour les chaussettes.
+// appariés démarrent à 2 exemplaires ; le simultané n'existe que pour les chaussettes
+// (les mains sont appariées mais jamais simultanées : ils ne sont pas dans SIMULTANEOUS_KINDS).
 // `repetable` est répétable sans être apparié : l'import ne le pose jamais.
-export const PAIRED_KINDS = ['manche', 'membre', 'oreille', 'cotes', 'pointe', 'pied', 'talon', 'jambe', 'gousset']
+export const HAND_KINDS = ['main', 'pouce', 'doigts', 'poignet']
+export const PAIRED_KINDS = [
+  'manche', 'membre', 'oreille', 'cotes', 'pointe', 'pied', 'talon', 'jambe', 'gousset', ...HAND_KINDS,
+]
 export const REPEATABLE_KINDS = [...PAIRED_KINDS, 'repetable']
 export const SIMULTANEOUS_KINDS = ['cotes', 'pointe', 'pied', 'talon', 'jambe', 'gousset']
+
+// Groupe d'enchaînement « tout l'exemplaire 1, puis tout l'exemplaire 2 » : les parties de
+// chaussette entre elles, les parties de main entre elles, jamais l'un avec l'autre.
+export function copyRunGroup(kind) {
+  if (SIMULTANEOUS_KINDS.includes(kind)) return 'chaussette'
+  if (HAND_KINDS.includes(kind)) return 'main'
+  return null
+}
+
+// Clé du libellé d'exemplaire (reader.copies.title|next.<clé>) : « Chaussette n », « Main n »,
+// sinon « Exemplaire n ».
+export function copyLabelKey(kind) {
+  return copyRunGroup(kind) ?? 'generic'
+}
 
 // Types chaussette : libellés « Chaussette n » plutôt qu'« Exemplaire n ».
 export function isSockKind(kind) {
