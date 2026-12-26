@@ -12,20 +12,78 @@
 // d'origine (qui portent déjà `step.imgs` etc. : un re-passage de normalizeReaderForSave
 // risquerait de les altérer).
 import { buildTitleEvents, activeSectionIndex } from './associate'
+import { matchHeadings } from './chart-headings'
 import { slug } from '../reader'
+import { W, WARNING_CODES } from '../pattern-md/warning-codes'
 
 // Forme d'une section-diagramme, identique à ce que produit le parseur MD pour une image
 // nue en section {chart} (cf. pattern-md/parse.js) : `rows:0` = rangs inconnus (une vraie
 // grille a toujours ≥1 rang → 0 est un sentinel non ambigu « à renseigner », géré au rendu).
-function gridSection(id, title, img) {
+function gridSection(id, title, img, { sizes, readDir = '' } = {}) {
   return {
     id,
     kind: 'diagramme',
     title,
+    ...(sizes ? { sizes } : {}),
     steps: [{ chart: true }],
-    chart: { rows: 0, cols: 0, img, repeat: '', readDir: '', builtinLegend: false },
+    chart: { rows: 0, cols: 0, img, repeat: '', readDir, builtinLegend: false, ...(sizes ? { sizes } : {}) },
   }
 }
+
+// Diagrammes réservés à des tailles (chart-headings.js) : chaque image de diagramme rejoint la
+// section de son titre (`headings` : [{ page, y, title, sizes, id? }]), avec ses tailles et, si la
+// page le montre (`rtlPages`, 1..n), son sens de lecture. Faite AVANT le rangement des images.
+// Renvoie { reader, used, promote, warnings, shared } : `used` = images rangées ; `promote` = images à
+// promouvoir par promoteGridSections (titre sans section, ou deuxième image du même titre) ;
+// une image qui porte plusieurs diagrammes de tailles différentes reste visible pour toutes, avec un
+// avertissement (`shared` : sa page et ses titres).
+export function placeScopedCharts(reader, images, headings, { rtlPages = [] } = {}) {
+  const { matches, ambiguous } = matchHeadings(images, headings || [])
+  const used = new Set()
+  const promote = []
+  const warnings = []
+  const shared = ambiguous.map(({ image, titles }) => ({ page: image.page, titles }))
+  if (!matches.length && !ambiguous.length) return { reader, used, promote, warnings, shared }
+  const sections = [...reader.sections]
+  for (const { image, heading } of matches) {
+    const readDir = rtlPages.includes(image.page) ? 'rtl' : ''
+    const at = heading.id ? sections.findIndex((s) => s.id === heading.id) : -1
+    const sec = sections[at]
+    // Une région dessinée ne prend jamais la place d'une grille déjà rangée : elle suit le fil.
+    if (sec?.chart && image.kind !== 'grid') continue
+    used.add(image)
+    if (!sec || sec.chart) {
+      promote.push({ ...image, kind: 'grid', heading, readDir })
+      continue
+    }
+    sections[at] = {
+      ...sec,
+      steps: [{ chart: true }, ...(sec.steps || [])],
+      chart: { rows: 0, cols: 0, img: image.src, repeat: '', readDir, builtinLegend: false, sizes: heading.sizes },
+    }
+  }
+  for (const { image, titles } of ambiguous) {
+    used.add(image)
+    promote.push({ ...image, kind: 'grid' })
+    warnings.push(W(WARNING_CODES.IMPORT_CHART_SEVERAL_SIZES, { page: image.page, titles: titles.join(' · ') }))
+  }
+  return { reader: { ...reader, sections }, used, promote, warnings, shared }
+}
+
+// Diagrammes par taille (`chartSections` : [{ page (1..n), title, id }]) restés sans image à la fin
+// du rangement : l'image est ailleurs, visible sans ses tailles, ou n'a pas été trouvée. On le dit.
+// `shared` ([{ page, titles }]) : titres déjà signalés, leur dessin porte plusieurs diagrammes.
+export function missingChartWarnings(reader, chartSections, shared = []) {
+  return (chartSections || []).flatMap(({ page, title, id }) => {
+    const sec = reader.sections.find((s) => s.id === id)
+    if (!sec || sec.chart || shared.some((s) => s.page === page && s.titles.includes(title)) || sec.steps.some((st) => st.imgs?.length)) return []
+    return [W(WARNING_CODES.IMPORT_CHART_NO_IMAGE, { page, titles: title })]
+  })
+}
+
+// Hauteur qui situe une grille dans le texte : celle de l'image qu'elle remplace (`anchorY`,
+// reconcileFramedCharts), sinon son bord haut.
+const anchorOf = (r) => r?.anchorY ?? r?.y ?? 0
 
 // Sépare les grilles qu'une section active situe (« ancrées ») de celles qui PRÉCÈDENT le premier
 // titre de section (« sans ancre »). Une photo à carreaux peut passer le classifieur de grille
@@ -42,7 +100,7 @@ export function splitUnanchoredGrids(reader, gridRegions, pages, { symbolZoneSec
   const anchored = []
   const unanchored = []
   for (const r of grids) {
-    const located = titleEvents.length === 0 || activeSectionIndex(titleEvents, (r?.page || 1) - 1, r?.y ?? 0) != null
+    const located = titleEvents.length === 0 || activeSectionIndex(titleEvents, (r?.page || 1) - 1, anchorOf(r)) != null
     ;(located ? anchored : unanchored).push(r)
   }
   return { anchored, unanchored }
@@ -70,7 +128,7 @@ export function appendChartSection(reader, img, { reps } = {}) {
 // si indéterminable). Ids uniques dédupliqués. `symbolZoneSections` (cf. associate.js) : les titres
 // d'une section de zone de police de symboles la situent sur sa page. Renvoie un NOUVEAU reader (sections d'origine
 // intactes, référence conservée s'il n'y a aucune grille).
-export function promoteGridSections(reader, gridRegions, pages, { symbolZoneSections = [] } = {}) {
+export function promoteGridSections(reader, gridRegions, pages, { symbolZoneSections = [], sectionStarts = [] } = {}) {
   const secs = Array.isArray(reader?.sections) ? reader.sections : []
   const grids = (Array.isArray(gridRegions) ? gridRegions : []).filter(
     (r) => r && r.kind === 'grid' && r.src,
@@ -78,19 +136,24 @@ export function promoteGridSections(reader, gridRegions, pages, { symbolZoneSect
   if (!grids.length) return reader
 
   // Ordre de lecture des grilles : page croissante, puis haut→bas (y décroissant).
-  const ordered = [...grids].sort((a, b) => (a.page || 0) - (b.page || 0) || (b.y ?? 0) - (a.y ?? 0))
+  const ordered = [...grids].sort((a, b) => (a.page || 0) - (b.page || 0) || anchorOf(b) - anchorOf(a))
 
   const used = new Set(secs.map((s) => s && s.id).filter(Boolean))
-  const titleEvents = buildTitleEvents(secs, Array.isArray(pages) ? pages : [], symbolZoneSections)
+  const titles = new Set(secs.map((s) => s?.title))
+  const titleEvents = buildTitleEvents(secs, Array.isArray(pages) ? pages : [], symbolZoneSections, sectionStarts)
 
   const inserts = ordered.map((r, i) => {
-    const title = `Diagramme ${i + 1}`
+    // Titre et tailles lus au-dessus de la grille (« Size 3 – back panel ») ; à défaut, un numéro.
+    const base = r.heading?.title || `Diagramme ${i + 1}`
+    let title = base
+    for (let k = 2; r.heading && titles.has(title); k++) title = `${base} (${k})`
+    titles.add(title)
     let id = slug(title) || `diagramme-${i + 1}`
     while (used.has(id)) id = `${id}-${i + 1}` // seconde ceinture : jamais deux ids identiques
     used.add(id)
     return {
-      afterIdx: activeSectionIndex(titleEvents, (r.page || 1) - 1, r.y ?? 0),
-      section: gridSection(id, title, r.src),
+      afterIdx: activeSectionIndex(titleEvents, (r.page || 1) - 1, anchorOf(r)),
+      section: gridSection(id, title, r.src, { sizes: r.heading?.sizes, readDir: r.readDir }),
     }
   })
 

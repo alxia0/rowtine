@@ -7,6 +7,16 @@
 // même réserve que les traductions d'interface des 29/07 et 31/07.
 export const RELEASE_NOTES_EN = [
   {
+    version: '1.6.0',
+    notes: [
+      "New \"Suppliers\" tab under Expenses: your shops with address, phone, website, email and notes. The yarn and tool forms offer them in a list.",
+      "You can mark events on the Statistics calendar (holidays, a move, illness, a yarn show), for one day or a period. They also show in the stats of the projects concerned.",
+      "The yarn stash remembers the sort order you choose.",
+      "Cables: you can tick a cable from an interchangeable set without taking a needle size, and record the connector size (Mini, S, L) of a cable added on its own.",
+      "PDF import is much better: two-column layouts, charts found and better placed, parts specific to some sizes, and cover images that stayed blank.",
+    ],
+  },
+  {
     version: '1.5.3',
     notes: [
       'Gloves and mittens are recognised on import: cuff, hand, thumb and fingers start as two copies, and the reader goes through all of hand 1, then all of hand 2. You can also pick these part types yourself in the editor.',

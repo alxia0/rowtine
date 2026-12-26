@@ -276,6 +276,8 @@ describe('rendu réel vue-i18n (toutes les phrases du catalogue, pas juste leurs
   // échec sur l'assertion de contenu ci-dessous (aucun rapport avec une régression réelle) :
   // c'est la contrepartie de vérifier le CONTENU plutôt que la simple non-vacuité.
   const sampleParams = {
+    page: 13,
+    titles: 'Diagramme tailles S · Diagramme taille L',
     ref: 'photo.png',
     block: 'Tailles',
     blockTitle: 'Materiel',
@@ -370,5 +372,16 @@ describe('banc mdedit : renderStatusStrip rend import.workInReference en phrase'
     const html = renderStatusStrip({ warnings: [W('import.workInReference', { blockKey: 'needles', count: 2 })] })
     expect(html).not.toContain('[object Object]')
     expect(html).toContain("Le bloc Aiguilles contient 2 ligne(s) d'instructions")
+  })
+})
+
+describe('import.rowsInTechnique : phrase réelle dans les 4 langues', () => {
+  it.each([['fr', fr], ['en', en], ['es', es], ['de', de]])('%s', (locale, dict) => {
+    const i18n = createI18n({ legacy: false, locale, messages: { [locale]: dict } })
+    const txt = warningText(W('import.rowsInTechnique', { section: 'Double knitting', count: 2 }), i18n.global.t)
+    expect(txt).toContain('Double knitting')
+    expect(txt).toContain('2')
+    expect(txt).not.toContain('import.rowsInTechnique')
+    expect(txt).toMatch({ fr: /montage/, en: /cast-on/, es: /montaje/, de: /Anschlag/ }[locale]) // le compte n'est pas que des rangs
   })
 })

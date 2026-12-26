@@ -5,7 +5,7 @@
 // réconciliation des suppressions calée sur la corbeille (`snapshot.keepIds`), et
 // écriture de `corbeille.json` (`snapshot.trashIds`) — index que S3 consulte pour ne
 // PAS restaurer comme actif un dossier dont le contenu a été supprimé (cf. restore.js).
-import { serializeProject, serializePattern, serializeYarns, serializeTools, serializePurchases, serializeActiveDays, serializeIndependentCounters, serializeSettings, serializeTrashIndex, YARN_PHOTOS_DIR, TOOL_PHOTOS_DIR } from './serialize'
+import { serializeProject, serializePattern, serializeYarns, serializeTools, serializePurchases, serializeSuppliers, serializeEvents, serializeActiveDays, serializeIndependentCounters, serializeSettings, serializeTrashIndex, YARN_PHOTOS_DIR, TOOL_PHOTOS_DIR } from './serialize'
 import { parseEntryId, hash8 } from './naming'
 import { hideBackupPhotosFromGallery, ensureNomedia } from './gallery-visibility'
 
@@ -307,6 +307,8 @@ export async function backupAll(storage, snapshot, { onProgress } = {}) {
     ...yarnFiles,
     ...toolFiles,
     serializePurchases(snapshot.purchases || []),
+    serializeSuppliers(snapshot.suppliers || []),
+    serializeEvents(snapshot.events || []),
     serializeActiveDays(snapshot.activeDays || []),
     serializeIndependentCounters(snapshot.independentCounters || []),
     serializeSettings(snapshot.settings || {}),

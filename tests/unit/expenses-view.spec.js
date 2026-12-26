@@ -40,6 +40,7 @@ const i18n = createTestI18n()
 const router = { push: vi.fn(), replace: vi.fn(), back: vi.fn() }
 vi.mock('vue-router', () => ({
   useRouter: () => router,
+  useRoute: () => ({ query: {} }), // onglet Dépenses par défaut (sous-onglet Fournisseurs, lot Fournisseurs)
 }))
 
 // ─── groupByPeriod (pur) ────────────────────────────────────────────────────

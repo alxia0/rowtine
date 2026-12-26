@@ -8,6 +8,8 @@ import { createLoadGuard } from '@/stores/load-guard'
 export function emptyYarn() {
   return {
     brand: '',
+    supplierId: null, // fournisseur (table suppliers) ; null = aucun
+    supplierName: '', // nom mémorisé : affiché si la fiche fournisseur a disparu
     model: '', // modèle/qualité de la laine (ex. « Baby Merino ») — distinct de la marque (« Drops »)
     colorName: '',
     color: '', // couleur choisie sur la palette (chaîne hsl) — pour la vignette

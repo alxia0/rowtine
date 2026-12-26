@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { findSizeVectors, applySizeVectors, detectSizeLabels, sizeLineTokens, DIMENSIONAL_SIZE_TITLE_RE } from '@/utils/pdf-import/sizes'
+import { buildReaderFromPages } from '@/utils/pdf-import/assemble'
+import { readSizeGrids } from '@/utils/pdf-import/size-grid'
+import { patternToMd } from '@/utils/pattern-md/serialize'
+import { mdToPattern } from '@/utils/pattern-md/parse'
 
 describe('findSizeVectors', () => {
   it('notation alternée PetiteKnit', () => {
@@ -778,5 +782,316 @@ describe('DIMENSIONAL_SIZE_TITLE_RE', () => {
     expect(DIMENSIONAL_SIZE_TITLE_RE.test('Panier avec fond rigide et trous')).toBe(false)
     // Grammage APRÈS l'unité (étiquette de pelote granny-shawl-jacket) — l'unité doit être finale.
     expect(DIMENSIONAL_SIZE_TITLE_RE.test('Cosy 108 x 108 cm 600 g')).toBe(false)
+  })
+})
+
+// Tableau de mesures coupé en deux par la lecture en colonnes (cas réel), fixture
+// inventée de même structure : libellé et premières tailles à gauche, cellules dans le désordre, suite
+// du tableau plus loin dans les lignes, à la même hauteur.
+describe('tableau de mesures lu par géométrie (size-grid.js)', () => {
+  const X = [150, 200, 250, 300, 350]
+  // cellules [x, texte] → ligne au format d'itemsToLines (séparateur `x: null` entre cellules)
+  const row = (y, cells, size = 8) => ({
+    text: cells.map(([, t]) => t).join(' '), size, bold: false, y,
+    parts: cells.flatMap(([x, t], i) => (i ? [{ x: null, text: ' ' }, { x, text: t }] : [{ x, text: t }])),
+  })
+  const line = (text, y, size = 9, x = 60) => row(y, [[x, text]], size)
+  // Une rangée : gauche (libellé + tailles 1 à 3, mélangées), droite (4 et 5).
+  const split = (y, label, v) => ({
+    left: [line(label[0], y + 6, 8), row(y, [[60, label[1]], [X[1], v[1]], [X[2], v[2]], [X[0], v[0]]])],
+    right: [row(y - 1, [[X[4], v[4]], [X[3], v[3]]])],
+  })
+  const table = (top, caption, rows) => {
+    const parts = rows.map(([label, v], i) => split(top - 20 - i * 26, label, v))
+    return [
+      line(caption, top + 20),
+      row(top, [[X[0], '1'], [X[1], '(2)'], [X[2], '3']]), ...parts.flatMap((p) => p.left),
+      row(top, [[X[3], '(4)'], [X[4], '5']]), ...parts.flatMap((p) => p.right),
+    ]
+  }
+  const CM = [
+    [['Chest width', 'of garment (A)'], ['100 cm', '110 cm', '120 cm', '130 cm', '140 cm']],
+    [['Full length', 'from the back'], ['58 cm', '60 cm', '62 cm', '64 cm', '64 cm']],
+    [['Sleeve length', 'from armhole'], ['50 cm', '50 cm', '51 cm', '51 cm', '52 cm']],
+  ]
+  const INCH = CM.map(([l], i) => [l, [['39½”', '43¼”', '47¼”', '51¼”', '55”'], ['22¾”', '23½”', '24½”', '25¼”', '25¼”'], ['19¾”', '19¾”', '20”', '20”', '20½”']][i]])
+  const body = [
+    line('Back panel', 520, 20),
+    ...Array.from({ length: 6 }, (_, i) => line(`Row ${i + 1}: Cast on 26 (28) 32 (36) 40 stitches and knit to the end of the row.`, 480 - i * 14)),
+  ]
+  const read = (tablePage, cover = []) => buildReaderFromPages(
+    [[line('Example Sweater', 500, 24), ...cover], [line('Sizes and measurements', 560, 20), ...tablePage], body], { fileName: 'x.pdf' })
+  const sizeRows = (r) => r.reader.reference.tabs.find((t) => t.id === 'tailles')?.blocks[0].sizeTable.rows ?? []
+  const codes = (r) => r.warnings.map((w) => w.code)
+
+  it.each([
+    ['Measurements in centimetres:', 'Measurements in inches:'],
+    ['Mesures en centimètres :', 'Mesures en pouces :'],
+    ['Medidas en centímetros:', 'Medidas en pulgadas:'],
+    ['Maße in Zentimetern:', 'Maße in Zoll:'],
+  ])('%s : une valeur par taille, le tableau en pouces gardé après le métrique', (cm, inch) => {
+    const r = read([...table(500, cm, CM), ...table(340, inch, INCH)])
+    expect(r.reader.sizeLabels).toEqual(['1', '2', '3', '4', '5'])
+    expect(sizeRows(r)).toEqual([
+      { label: 'Chest width of garment (A), cm', values: ['100', '110', '120', '130', '140'] },
+      { label: 'Full length from the back, cm', values: ['58', '60', '62', '64', '64'] },
+      { label: 'Sleeve length from armhole, cm', values: ['50', '50', '51', '51', '52'] },
+      { label: 'Chest width of garment (A), in', values: ['39½”', '43¼”', '47¼”', '51¼”', '55”'] },
+      { label: 'Full length from the back, in', values: ['22¾”', '23½”', '24½”', '25¼”', '25¼”'] },
+      { label: 'Sleeve length from armhole, in', values: ['19¾”', '19¾”', '20”', '20”', '20½”'] },
+    ])
+    const steps = JSON.stringify(r.reader.sections)
+    for (const t of ['100 cm', '39½', '64 cm', cm, inch]) expect(steps).not.toContain(t)
+    expect(codes(r)).not.toContain('import.sizeTableUnread')
+  })
+  it('tableau en pouces déjà dans l’ordre sous un tableau métrique mélangé : lu avec lui', () => {
+    const at = (top, inch) => [
+      row(top, [[X[0], 'S'], [X[1], 'M'], [X[2], 'L']]),
+      row(top - 20, inch
+        ? [[60, 'Bust'], [X[0], '39½”'], [X[1], '43¼”'], [X[2], '47¼”']]
+        : [[60, 'Bust'], [X[2], '120 cm'], [X[0], '100 cm'], [X[1], '110 cm']]),
+    ]
+    expect(readSizeGrids([[...at(300), ...at(200, true)]]).tables.map((t) => t.rows)).toEqual([
+      [{ label: 'Bust, cm', values: ['100', '110', '120'] }],
+      [{ label: 'Bust, in', values: ['39½”', '43¼”', '47¼”'] }],
+    ])
+  })
+  it('les pouces du tableau restent dans le fichier écrit et relu', () => {
+    const r = read([...table(500, 'Measurements in centimetres:', CM), ...table(340, 'Measurements in inches:', INCH)])
+    const md = patternToMd({ name: 'x', reader: r.reader }).md
+    for (const v of INCH.flatMap(([, x]) => x)) expect(md).toContain(v)
+    const back = mdToPattern(md)
+    expect(JSON.stringify(back)).toContain('Chest width of garment (A), in')
+    expect(JSON.stringify(back)).toContain('51¼”')
+  })
+  it('tableau en pouces sans jumeau métrique : gardé', () => {
+    const r = read(table(500, 'Measurements in inches:', INCH))
+    expect(sizeRows(r)[0]).toEqual({ label: 'Chest width of garment (A), in', values: ['39½”', '43¼”', '47¼”', '51¼”', '55”'] })
+  })
+  it('« approx. » répété au-dessus des valeurs : dans le libellé, une fois', () => {
+    const { tables } = readSizeGrids([[
+      row(300, [[X[0], '1'], [X[1], '2'], [X[2], '3']]),
+      row(282, [[X[1], 'approx.'], [X[0], 'approx.'], [X[2], 'approx.']]),
+      row(274, [[60, 'Bust'], [X[2], '80–100 cm'], [X[0], '60–80 cm'], [X[1], '70–90 cm']]),
+    ]])
+    expect(tables[0].rows).toEqual([{ label: 'Bust, approx., cm', values: ['60-80', '70-90', '80-100'] }])
+  })
+  it('séparateur de cellules manquant (un blanc le remplace) : les valeurs ne se collent pas', () => {
+    const l = row(280, [[60, 'Bust'], [X[1], '110 cm']])
+    l.parts.push({ x: X[1] + 26, text: ' ' }, { x: X[2], text: '120 cm' }, { x: null, text: ' ' }, { x: X[0], text: '100 cm' })
+    const { tables } = readSizeGrids([[row(300, [[X[0], 'S'], [X[1], 'M'], [X[2], 'L']]), l]])
+    expect(tables[0].rows).toEqual([{ label: 'Bust, cm', values: ['100', '110', '120'] }])
+  })
+  it('cellule fusionnée : commune à un nombre pair de tailles, jamais devinée pour un nombre impair', () => {
+    const grid = (n) => {
+      const xs = X.slice(0, n)
+      return [[
+        row(300, xs.map((x, i) => [x, ['S', 'M', 'L', 'XL'][i]])),
+        row(280, [[60, 'Width'], ...xs.map((x, i) => [x, `${40 + i} cm`]).reverse()]),
+        row(260, [[60, 'Ribbing'], [(xs[0] + xs[n - 1]) / 2, '3.5 cm']]),
+      ]]
+    }
+    expect(readSizeGrids(grid(4)).tables[0].rows[1]).toEqual({ label: 'Ribbing, cm', values: ['3.5', '3.5', '3.5', '3.5'] })
+    expect(readSizeGrids(grid(3))).toMatchObject({ tables: [], unreadPages: [1] })
+  })
+  it.each([
+    ['unités mélangées', ['100 cm', '43¼”', '120 cm', '130 cm', '140 cm']],
+    ['valeur illisible', ['100 cm', '110 cm', '?', '130 cm', '140 cm']],
+  ])('%s : aucune rangée inventée, un avertissement, tout le texte gardé', (_, v) => {
+    const r = read(table(500, 'Measurements in centimetres:', [[CM[0][0], v], ...CM.slice(1)]))
+    expect(sizeRows(r)).toEqual([])
+    expect(r.warnings.filter((w) => w.code === 'import.sizeTableUnread').map((w) => w.params)).toEqual([{ page: 2 }])
+    const all = JSON.stringify(r.reader)
+    for (const t of [...v, '58 cm', '64 cm', '52 cm']) expect(all).toContain(t)
+  })
+  it('valeurs déjà dans l’ordre sur une seule ligne : laissées au lecteur par lignes', () => {
+    const page = [
+      row(300, [[X[0], 'S'], [X[1], 'M'], [X[2], 'L']]),
+      row(280, [[60, 'Width'], [X[0], '40 cm'], [X[1], '42 cm'], [X[2], '44 cm']]),
+    ]
+    expect(readSizeGrids([page])).toMatchObject({ tables: [], unreadPages: [] })
+  })
+  it('taille unique, ou nombres sans unité (axe d’une grille) : pas un tableau', () => {
+    const single = [row(300, [[X[0], '1']]), row(280, [[60, 'Width'], [X[0], '40 cm']])]
+    const axis = [row(300, [[X[0], '1'], [X[1], '2'], [X[2], '3']]), row(280, [[60, 'Row'], [X[2], '6'], [X[0], '4'], [X[1], '5']])]
+    expect(readSizeGrids([single, axis])).toMatchObject({ tables: [], unreadPages: [] })
+  })
+  it('« SIZE 1-5 » sur la couverture reste une fois, en note', () => {
+    const r = read([], [line('SIZE 1-5', 470, 18)])
+    expect(r.reader.sizeLabels).toEqual(['1', '2', '3', '4', '5'])
+    expect(r.reader.sections.map((s) => s.title)).not.toContain('SIZE 1-5')
+    expect(JSON.stringify(r.reader.sections).split('SIZE 1-5')).toHaveLength(2)
+  })
+})
+
+describe('detectSizeLabels : tailles nommées par un numéro', () => {
+  const vectors = Array.from({ length: 4 }, (_, i) => ({ text: `Row ${i + 1}: cast on 26 (28) 32 (36) sts`, y: 400 - i * 14 }))
+  const labels = (...texts) => detectSizeLabels([[...texts.map((text, i) => ({ text, y: 700 - i * 14 })), ...vectors]])
+  const T = ['T1', 'T2', 'T3', 'T4']
+  it.each([
+    ['SIZE 1-4'], ['Sizes: 1 to 4'], ['Tailles 1 à 4'], ['Tallas 1 a 4'], ['Größen 1 bis 4'], ['1 (2) 3 (4)'],
+  ])('%s : libellés 1 à 4', (t) => {
+    expect(labels(t)).toEqual({ labels: ['1', '2', '3', '4'], from: 'number' })
+  })
+  it('un titre par taille : libellés 1 à 4', () => {
+    expect(labels('Size 1 – back', 'Size 2 – back', 'Size 3 – back', 'Size 4 – back').labels).toEqual(['1', '2', '3', '4'])
+  })
+  it.each([
+    [['No size named here']], [['Size 1-6']], [['Size 4 mm needles']],
+    [['Size 1 – back', 'Size 2 – back']],
+    [['Size 1 needles', 'Size 2 needles', 'Size 3 needles', 'Size 4 needles']],
+  ])('%j : garde T1 à T4', (texts) => {
+    expect(labels(...texts).labels).toEqual(T)
+  })
+})
+
+// Un titre « Sizes 1-4 » au milieu du patron referme une partie réservée à une taille : le retirer
+// cacherait les rangs suivants aux autres tailles, sans rien dire.
+describe('ligne « Sizes 1-n » : une note sur la couverture, un titre ailleurs', () => {
+  const l = (text, y, size = 9) => ({ text, y, size, bold: false, parts: [{ x: 60, text }] })
+  const rows = (from, to, top, text) => Array.from({ length: to - from + 1 }, (_, i) => l(`Row ${from + i}: ${text}`, top - i * 14))
+  const work = [
+    l('Back panel', 560, 20), ...rows(1, 5, 530, 'Cast on 26 (28) 32 (36) stitches and knit to the end of the row.'),
+    l('Size 4 only', 440, 14), ...rows(6, 7, 416, 'Knit to the marker, increase one stitch and purl to the end.'),
+    l('Sizes 1-4', 370, 14), ...rows(8, 10, 346, 'Knit every stitch and turn the work at the end.'),
+  ]
+  const cover = [l('Example Sweater', 760, 24), l('SIZE 1-4', 730, 18)]
+  const scopes = (pages) => {
+    const { reader } = buildReaderFromPages(pages, { fileName: 'x.pdf' })
+    expect(reader.sizeLabels).toEqual(['1', '2', '3', '4'])
+    expect(reader.sections.map((s) => s.title)).not.toContain('SIZE 1-4')
+    return reader.sections.filter((s) => /^Sizes? /.test(s.title)).map((s) => [s.title, s.sizes, s.steps.flatMap((st) => /^Row \d+/.exec(st.t) ?? [])])
+  }
+  it.each([
+    ['patron sur une autre page que la couverture', [cover, work]],
+    ['patron entier sur la première page', [[...cover, ...work]]],
+  ])('%s : les rangs 8 à 10 restent visibles pour toutes les tailles', (_, pages) => {
+    expect(scopes(pages)).toEqual([
+      ['Size 4 only', ['4'], ['Row 6', 'Row 7']],
+      ['Sizes 1-4', undefined, ['Row 8', 'Row 9', 'Row 10']],
+    ])
+  })
+})
+
+describe('tableau numéroté « 1 2 3 » : des tailles seulement avec une autre preuve', () => {
+  const X = [150, 200, 250]
+  const row = (y, cells, size = 8) => ({
+    text: cells.map(([, t]) => t).join(' '), size, bold: false, y,
+    parts: cells.flatMap(([x, t], i) => (i ? [{ x: null, text: ' ' }, { x, text: t }] : [{ x, text: t }])),
+  })
+  const line = (text, y, size = 9) => row(y, [[60, text]], size)
+  // Cellules dans le désordre : la lecture par lignes ne peut pas les attribuer.
+  const grid = (corner = []) => [
+    row(400, [...corner, [X[0], '1'], [X[1], '2'], [X[2], '3']]),
+    row(380, [[60, 'Strip length'], [X[2], '90 cm'], [X[0], '70 cm'], [X[1], '80 cm']]),
+  ]
+  const read = (page, step) => {
+    const { reader, warnings } = buildReaderFromPages([
+      [line('Example Blanket', 500, 24)], [line('Strips', 560, 20), ...page],
+      [line('Border', 560, 20), line(step, 530), line('Row 2: Purl to the end of the row.', 516)],
+    ], { fileName: 'x.pdf' })
+    return { labels: reader.sizeLabels, warnings: warnings.map((w) => [w.code, w.params]), text: JSON.stringify(reader) }
+  }
+  const plain = 'Row 1: Cast on 40 stitches and knit to the end of the row.'
+
+  it('couverture en trois bandes : pas de tailles inventées, texte gardé, un avertissement', () => {
+    const r = read(grid(), plain)
+    expect(r.labels).toEqual(read([], plain).labels)
+    expect(r.warnings).toEqual([['import.sizeTableUnread', { page: 2 }]])
+    for (const t of ['Strip length', '70 cm', '80 cm', '90 cm']) expect(r.text).toContain(t)
+  })
+  it.each([
+    ['mot de taille dans le coin', grid([[60, 'Size']]), plain],
+    ['légende au-dessus', [line('Measurements in centimetres:', 420), ...grid()], plain],
+    ['vecteurs de tailles dans le corps', grid(), 'Row 1: Cast on 40 (44, 48) stitches and knit to the end of the row.'],
+  ])('%s : tailles 1 à 3', (_, page, step) => {
+    const r = read(page, step)
+    expect(r.labels).toEqual(['1', '2', '3'])
+    expect(r.warnings).toEqual([])
+  })
+})
+
+describe('plusieurs tableaux de mesures : un seul jeu de tailles', () => {
+  const X = [150, 200, 250, 300, 350]
+  const row = (y, cells, size = 8) => ({
+    text: cells.map(([, t]) => t).join(' '), size, bold: false, y,
+    parts: cells.flatMap(([x, t], i) => (i ? [{ x: null, text: ' ' }, { x, text: t }] : [{ x, text: t }])),
+  })
+  const line = (text, y, size = 9) => row(y, [[60, text]], size)
+  // Dernière valeur lue en premier : la lecture par lignes ne peut pas les attribuer.
+  const table = (y, label, labels, values) => {
+    const cells = values.map((v, i) => [X[i], `${v} cm`])
+    return [
+      line('Measurements in centimetres:', y + 20),
+      ...labels.map((t, i) => row(y, [[X[i], t]])), // une cellule par ligne : aucune taille lue dans le texte
+      row(y - 20, [[60, label], cells[cells.length - 1], ...cells.slice(0, -1)]),
+    ]
+  }
+  const PLAIN = ['Row 1: Knit to the end of the row.']
+  const readWith = ({ cover = [], rows = PLAIN }, ...tables) => {
+    const { reader, warnings } = buildReaderFromPages(
+      [[line('Example Sweater', 500, 24), ...cover.map((t) => line(t, 470, 14))], ...tables.map((t) => [line('Sizes and measurements', 560, 20), ...t]),
+        [line('Back panel', 560, 20), ...rows.map((t, k) => line(t, 530 - k * 14))]], { fileName: 'x.pdf' })
+    return {
+      labels: reader.sizeLabels, text: JSON.stringify(reader),
+      rows: reader.reference.tabs.find((t) => t.id === 'tailles')?.blocks[0].sizeTable.rows ?? [],
+      warnings: warnings.map((w) => [w.code, w.params]),
+      resolved: reader.sections.flatMap((s) => s.steps).filter((st) => st.c?.length).map((st) => st.c[0]),
+    }
+  }
+  const read = (...tables) => readWith({}, ...tables)
+  it.each([
+    ['5 tailles puis 3', ['1', '2', '3', '4', '5'], ['1', '2', '3']],
+    ['lettres différentes', ['XS', 'S', 'M', 'L'], ['S', 'M', 'L', 'XL']],
+  ])('%s : le second tableau reste en texte, avec un avertissement', (_, first, second) => {
+    const values = first.map((_v, i) => String(100 + i * 10))
+    const r = read(table(400, 'Chest', first, values), table(400, 'Hat', second, second.map((_v, i) => String(51 + i))))
+    expect(r.labels).toEqual(first)
+    expect(r.rows).toEqual([{ label: 'Chest, cm', values }])
+    expect(r.warnings).toEqual([['import.sizeTableUnread', { page: 3 }]])
+    for (const t of ['Hat', '51 cm', '52 cm', '53 cm']) expect(r.text).toContain(t)
+  })
+  it('mêmes tailles : les deux tableaux sont lus', () => {
+    const r = read(table(400, 'Chest', ['S', 'M', 'L'], ['90', '100', '110']), table(400, 'Sleeve', ['S', 'M', 'L'], ['48', '49', '50']))
+    expect(r.rows).toEqual([{ label: 'Chest, cm', values: ['90', '100', '110'] }, { label: 'Sleeve, cm', values: ['48', '49', '50'] }])
+    expect(r.warnings).toEqual([])
+  })
+  // Tableau standard plus large que le patron : les tailles que le corps chiffre l'emportent.
+  const ofLabels = (label, labels, from = 100) => table(400, label, labels, labels.map((_v, k) => String(from + k * 10)))
+  const NUMBERS = {
+    cover: ['SIZE 1-4'], sizes: ['1', '2', '3', '4'], larger: ['1', '2', '3', '4', '5'], vector: [26, 28, 32, 36],
+    rows: Array.from({ length: 5 }, (_, k) => `Row ${k + 1}: Cast on 26 (28) 32 (36) stitches and knit to the end.`),
+  }
+  const LETTERS = {
+    cover: ['Sizes: S (M) L'], sizes: ['S', 'M', 'L'], larger: ['XS', 'S', 'M', 'L', 'XL'], vector: [26, 28, 32],
+    rows: Array.from({ length: 5 }, (_, k) => `Row ${k + 1}: Cast on 26 (28) 32 stitches and knit to the end.`),
+  }
+  describe.each([['numéros', NUMBERS], ['lettres', LETTERS]])('tableau plus large que les tailles du patron, en %s', (_, c) => {
+    const exactRows = [{ label: 'Chest, cm', values: c.sizes.map((_v, k) => String(100 + k * 10)) }]
+    it('seul : gardé en texte, les nombres du corps restent lus par taille', () => {
+      const r = readWith(c, ofLabels('Bust', c.larger, 60))
+      expect(r.labels).toEqual(c.sizes)
+      expect(r.resolved).toEqual(Array(5).fill(c.vector))
+      expect(r.rows).toEqual([])
+      expect(r.warnings).toEqual([['import.sizeTableUnread', { page: 2 }]])
+      for (const t of ['Bust', '60 cm', '100 cm']) expect(r.text).toContain(t)
+    })
+    it.each([['avant', 2], ['après', 3]])('placé %s le tableau exact : seul le tableau exact est lu', (_w, page) => {
+      const larger = ofLabels('Bust', c.larger, 60)
+      const exact = ofLabels('Chest', c.sizes)
+      const r = readWith(c, ...(page === 2 ? [larger, exact] : [exact, larger]))
+      expect(r.labels).toEqual(c.sizes)
+      expect(r.rows).toEqual(exactRows)
+      expect(r.warnings).toEqual([['import.sizeTableUnread', { page }]])
+    })
+  })
+  it('en-tête coupé en deux (« XS S M » puis « L XL ») : le tableau complet donne les cinq tailles', () => {
+    const labels = ['XS', 'S', 'M', 'L', 'XL']
+    const rows = Array.from({ length: 5 }, (_, k) => `Row ${k + 1}: Cast on 26 (28) 32 (36) 40 stitches and knit to the end.`)
+    const r = readWith({ cover: ['Sizes: XS S M'], rows }, ofLabels('Chest', labels))
+    expect(r.labels).toEqual(labels)
+    expect(r.resolved).toEqual(Array(5).fill([26, 28, 32, 36, 40]))
+    expect(r.rows).toEqual([{ label: 'Chest, cm', values: ['100', '110', '120', '130', '140'] }])
+    expect(r.warnings).toEqual([])
   })
 })

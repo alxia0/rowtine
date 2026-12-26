@@ -83,6 +83,7 @@
     "onPeriod": "Im Zeitraum",
     "empty": "Bisher keine Aktivität aufgezeichnet.",
     "emptyHint": "Hake eine Reihe ab, bewege einen Projektzähler weiter oder starte die Stoppuhr, während du einer Anleitung folgst: Dein Fortschritt wird hier angezeigt.",
+    "addEvent": "Ereignis hinzufügen",
     "weekOf": "Woche vom {date}",
     "heatmap": {
       "less": "weniger",
@@ -100,7 +101,12 @@
       "projectsLabel": "Projekte an diesem Tag",
       "projectLine": "{name} — {duration}",
       "projectLineNoTime": "{name} — keine Zeit erfasst",
-      "projectDeleted": "Gelöschtes Projekt"
+      "projectDeleted": "Gelöschtes Projekt",
+      "eventsCount": "{n} Ereignisse | {n} Ereignis | {n} Ereignisse",
+      "cellWithEvents": "{phrase}, {events}",
+      "eventsLabel": "Ereignisse an diesem Tag",
+      "eventPeriod": "vom {start} bis {end}",
+      "eventAdd": "Ereignis an diesem Tag hinzufügen"
     },
     "tiles": {
       "total": "Gesamtzeit",
@@ -1126,7 +1132,8 @@
         "favorite": "Favorit",
         "rating": "Bewertung",
         "favoriteYes": "ja",
-        "favoriteNo": "nein"
+        "favoriteNo": "nein",
+        "supplier": "Lieferant"
       },
       "project": {
         "name": "Name",
@@ -1636,6 +1643,10 @@
     "import": { "scopeUnresolved": "Abschnitt „{section}“: Der Titel nennt Größen, die Rowtine in diesem Muster nicht findet. Der Abschnitt bleibt für alle Größen sichtbar.",
       "scopeOverflow": "Abschnitt „{section}“: Laut Titel gilt er nur für die Größen {sizes}, enthält aber Zahlen für alle Größen. Er bleibt für alle sichtbar: Prüfe, wo er endet.",
       "scopeCheck": "Abschnitt „{section}“: nur für die Größen {sizes}, enthält aber auch Zahlen für andere Größen. Prüfe, wo er endet.",
+      "chartSeveralSizes": "Seite {page}: Eine Zeichnung enthält mehrere Diagramme nach Größe („{titles}“) und konnte nicht getrennt werden. Sie bleibt für alle Größen sichtbar: Folge dem für deine Größe.",
+      "chartNoImage": "Seite {page}: Dem Diagramm „{titles}“ konnte kein Bild zugeordnet werden. Suche es unter den anderen Diagrammen und Bildern der Anleitung oder in der Originalanleitung.",
+      "sizeTableUnread": "Seite {page}: Eine Maßtabelle nach Größen konnte nicht sicher gelesen werden (gemischte Einheiten, fehlender Wert oder andere Größen als in der Anleitung). Ihr Text bleibt unverändert: Prüfe ihn in der Originalanleitung.",
+      "rowsInTechnique": "Die Technik „{section}“ enthält {count} Zeile(n) zum Stricken oder Häkeln (Reihen oder Anschlag), die nicht in den Schritten stehen: Prüfe in der Originalanleitung, ob sie dazugehören.",
       "workInReference": "Der Block {block} enthält {count} Zeile(n) mit Anleitung, die nicht in den Schritten stehen: Prüfe sie in der Originalanleitung." },
     "blockName": {
       "abbr": "Abkürzungen",
@@ -1733,6 +1744,9 @@
   },
   "expenses": {
     "title": "Ausgaben",
+    "tabExpenses": "Ausgaben",
+    "tabSuppliers": "Lieferanten",
+    "tabsLabel": "Ausgaben oder Lieferanten",
     "empty": "Noch kein Kauf erfasst.",
     "emptyHint": "Füge einen Kauf über die Seite eines Garns hinzu: er erscheint hier, nach Jahr sortiert.",
     "unknownDate": "Unbekanntes Datum",
@@ -1905,6 +1919,7 @@
       "others": "Weitere Nadeln",
       "takenBy": "belegt: {name}",
       "cable": "Kabel",
+      "cables": "Kabel",
       "noCable": "kein Kabel",
       "cableFor": "Kabel für {size}",
       "wholeKit": "Ganzes Set (frühere Verknüpfung)"
@@ -1986,5 +2001,61 @@
     "selectNone": "Auswahl aufheben",
     "cancelSelection": "Abbrechen",
     "selectPhoto": "Foto {n} auswählen"
+  },
+  "supplierSelect": {
+    "label": "Lieferant",
+    "none": "Kein Lieferant",
+    "other": "Andere…",
+    "custom": "Gib den Namen des Lieferanten ein"
+  },
+  "suppliers": {
+    "emptyText": "Noch keine Lieferanten.",
+    "emptyHint": "Füge hier ein Geschäft hinzu, oder wähle im Feld Lieferant einer Wolle oder eines Werkzeugs „Andere…“: Die Karte wird von selbst angelegt.",
+    "add": "Lieferanten hinzufügen",
+    "usageYarns": "{n} Wolle | {n} Wollen",
+    "usageTools": "{n} Werkzeug | {n} Werkzeuge",
+    "usageNone": "Keine verknüpften Einträge",
+    "newTitle": "Neuer Lieferant",
+    "editTitle": "Lieferant",
+    "name": "Name",
+    "address": "Adresse",
+    "phone": "Telefon",
+    "website": "Webseite",
+    "email": "E-Mail",
+    "notes": "Notizen",
+    "nameRequired": "Der Name ist erforderlich.",
+    "taken": "Ein Lieferant trägt schon diesen Namen.",
+    "openWebsite": "Webseite öffnen",
+    "openAddress": "Adresse auf der Karte ansehen",
+    "call": "Anrufen",
+    "writeTo": "Schreiben",
+    "saved": "Lieferant gespeichert.",
+    "deleted": "Lieferant gelöscht.",
+    "deleteTitle": "Diesen Lieferanten löschen?",
+    "deleteMessage": "Die Karte wird gelöscht. Der Name bleibt bei {items} stehen, der nicht mehr mit einer Karte verknüpft ist. | Die Karte wird gelöscht. Der Name bleibt bei {items} stehen, die nicht mehr mit einer Karte verknüpft sind.",
+    "usageTrashed": "{n} Eintrag im Papierkorb | {n} Einträge im Papierkorb",
+    "deleteMessageNone": "Die Karte wird gelöscht. Keine Wolle und kein Werkzeug ist damit verknüpft."
+  },
+  "events": {
+    "addTitle": "Ereignis hinzufügen",
+    "editTitle": "Ereignis bearbeiten",
+    "titleLabel": "Titel",
+    "noteLabel": "Notiz (optional)",
+    "period": "Ein Zeitraum",
+    "dateLabel": "Datum",
+    "startLabel": "Startdatum",
+    "endLabel": "Enddatum",
+    "delete": "Ereignis löschen",
+    "errors": {
+      "title": "Gib dem Ereignis einen Titel.",
+      "order": "Das Enddatum darf nicht vor dem Startdatum liegen.",
+      "day": "Dieses Datum ist ungültig. Wähle einen Tag zwischen 1900 und {year}."
+    },
+    "confirmTitle": "Dieses Ereignis löschen?",
+    "confirmMessage": "„{title}“ wird aus dem Kalender entfernt. Deine Sitzungen bleiben unverändert.",
+    "confirmOk": "Löschen",
+    "listLabel": "Deine Ereignisse",
+    "saveFailed": "Das Ereignis konnte nicht gespeichert werden.",
+    "goneEvent": "Dieses Ereignis gibt es nicht mehr. Schließe das Fenster: Es wurde nichts gespeichert."
   }
 }

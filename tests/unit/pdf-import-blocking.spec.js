@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { countMultiColPages, computeBlocking, detectMultiPattern, analyzeMultiPattern, MULTI_PATTERN_REJECTS } from '@/utils/pdf-import/blocking'
+import { pageToLines } from '@/utils/pdf-import/blocks'
+import { readSizeGrids } from '@/utils/pdf-import/size-grid'
 
 describe('blocking — colonnes', () => {
   it('countMultiColPages compte les pages portant une ligne multiCol', () => {
@@ -18,6 +20,65 @@ describe('blocking — colonnes', () => {
   })
   it('ne bloque pas une page normale', () => {
     expect(computeBlocking([[{ text: 'x' }]]).blocked).toBe(false)
+  })
+})
+
+// Pages lues par le moteur à partir de morceaux placés : `multiCol` est posé par lui, jamais à la main.
+describe('blocking — tableau de mesures par taille', () => {
+  const at = (str, x, y) => ({ str, transform: [10, 0, 0, 10, x, y], width: str.length * 5, height: 10, fontName: 'f1' })
+  const X = [250, 325, 400, 475]
+  const rowAt = (y, label, values) => [at(label, 92, y), ...values.map((v, i) => at(v, X[i], y))]
+  const table = (chest = ['46 cm', '50 cm', '56 cm', '61 cm']) => [
+    ...['S', 'M', 'L', 'XL'].map((s, i) => at(s, X[i], 560)),
+    ...rowAt(535, 'Tour de buste', chest),
+    ...rowAt(497, 'Hauteur dos', ['43 cm', '45 cm', '48 cm', '51 cm']),
+    ...rowAt(458, 'Encolure', ['20 cm', '20 cm', '22 cm', '22 cm']),
+    ...rowAt(420, 'Manche', ['47 cm', '48 cm', '51 cm', '52 cm']),
+  ]
+  const furniture = [at('MESURES', 74, 744), at('Bordure comprise', 146, 380), at('Pull Bruyère, page 5', 170, 31)]
+  // La ligne pleine largeur collée sous les colonnes empêche le découpage en blocs de les séparer.
+  const prose = (top) => [
+    ...[0, 1, 2, 3, 4, 5].flatMap((i) => [
+      at('Tricoter les mailles', 40, top - i * 14),
+      at('Glisser une maille ici', 230, top - i * 14),
+      at('Rabattre souplement', 420, top - i * 14),
+    ]),
+    at('Conseils pour toutes les tailles, à lire avant de commencer le dos et le devant', 60, top - 84),
+  ]
+  const read = (items) => pageToLines(items, {}, { pageWidth: 595 })
+  const isMulti = (page) => page.some((l) => l.multiCol)
+
+  it('un tableau lu par taille ne bloque pas, même lu en colonnes par le moteur', () => {
+    const page = read([...furniture, ...table()])
+    expect(isMulti(page)).toBe(true)
+    expect(countMultiColPages([page])).toBe(0)
+    expect(computeBlocking([page])).toEqual({ blocked: false, reasons: [] })
+  })
+  it('une page de prose à trois colonnes bloque toujours', () => {
+    const page = read(prose(600))
+    expect(isMulti(page)).toBe(true)
+    expect(computeBlocking([page])).toEqual({ blocked: true, reasons: ['columns'] })
+  })
+  it('un tableau lu ne couvre pas la prose en trois colonnes de la même page', () => {
+    const page = read([...table(), ...prose(330)])
+    expect(readSizeGrids([page]).tables).toHaveLength(1)
+    expect(isMulti(page)).toBe(true)
+    expect(countMultiColPages([page])).toBe(1)
+  })
+  it('un tableau reconnu mais pas sûr (cm et pouces) garde la pause', () => {
+    const page = read([...furniture, ...table(['46 cm', '20 in', '56 cm', '61 cm'])])
+    expect(readSizeGrids([page]).unreadPages).toEqual([1])
+    expect(isMulti(page)).toBe(true)
+    expect(countMultiColPages([page])).toBe(1)
+  })
+  // Deux tableaux sur la page, un seul lu : les valeurs de l'autre restent mélangées.
+  it('un tableau lu à côté d’un tableau pas sûr ne lève pas la pause', () => {
+    const low = table(['46 cm', '20 in', '56 cm', '61 cm']).map((it) => at(it.str, it.transform[4], it.transform[5] - 250))
+    const page = read([...table(), ...low])
+    const grids = readSizeGrids([page])
+    expect([grids.tables.length, grids.unreadPages]).toEqual([1, [1]])
+    expect(isMulti(page)).toBe(true)
+    expect(countMultiColPages([page])).toBe(1)
   })
 })
 

@@ -14,6 +14,16 @@
 // privacy-policy.fr.js.
 export const RELEASE_NOTES_FR = [
   {
+    version: '1.6.0',
+    notes: [
+      "Nouveau sous-onglet « Fournisseurs » dans Dépenses : tes boutiques avec adresse, téléphone, site, e-mail et notes. Les formulaires de laine et d'outil les proposent dans une liste.",
+      "Tu peux marquer des événements sur le calendrier des Statistiques (vacances, déménagement, maladie, salon), sur un jour ou une période. Ils apparaissent aussi dans les stats des projets concernés.",
+      "Le stock de laines retient l'ordre de tri choisi.",
+      "Câbles : tu peux cocher le câble d'un kit sans prendre de taille d'aiguille, et noter le diamètre de fixation (Mini, S, L) d'un câble saisi seul.",
+      "L'import des PDF a été beaucoup amélioré : mise en page à deux colonnes, diagrammes retrouvés et mieux placés, parties propres à certaines tailles, images de couverture qui restaient blanches.",
+    ],
+  },
+  {
     version: '1.5.3',
     notes: [
       "Les gants, moufles et mitaines sont reconnus à l'import : poignet, main, pouce et doigts démarrent à deux exemplaires, et le lecteur enchaîne toute la main 1, puis toute la main 2. Ces types se choisissent aussi à la main dans l'éditeur.",

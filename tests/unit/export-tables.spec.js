@@ -18,6 +18,7 @@
 // précisément le défaut visé. On résout donc contre les fichiers JSON BRUTS, sans aucun repli.
 import { describe, it, expect } from 'vitest'
 import { projectExportTable, patternExportTable, toolExportTable } from '@/utils/export-tables'
+import { yarnExportTable } from '@/utils/yarn-filter'
 import fr from '@/i18n/fr.json'
 import en from '@/i18n/en.json'
 import de from '@/i18n/de.json'
@@ -176,6 +177,17 @@ describe('toolExportTable', () => {
     for (const cell of [...head, ...rows.flat()]) expect(String(cell)).not.toMatch(/tools\.|settings\.export/)
   })
 
+  it('câble seul : la longueur sort avec son diamètre, sans diamètre elle reste le nombre seul', () => {
+    const lengthCol = (tool) => {
+      const { head, rows } = toolExportTable([tool], { t: tFr, locale: 'fr' })
+      return rows[0][head.indexOf(tFr('settings.export.tool.length'))]
+    }
+    expect(lengthCol({ ...outilCable, cableJoin: 'l' })).toBe('80 cm L')
+    expect(lengthCol({ ...outilCable, cableJoin: 'mini' })).toBe('80 cm Mini')
+    expect(lengthCol(outilCable)).toBe('80')
+    expect(lengthCol({ ...outilCirculaire, cableJoin: 's' })).toBe('80')
+  })
+
   it('kit : tailles et câbles en une cellule', () => {
     const { head, rows } = toolExportTable([outilKit], { t: tFr, locale: 'fr' })
     expect(rows[0][head.length - 3]).toBe('3,5 / 5')
@@ -239,5 +251,58 @@ describe('toolExportTable', () => {
   // Protège l'en-tête de longueur : la colonne peut contenir une longueur nommée, il ne promet pas des cm.
   it.each(LANGUES)('en-tête de longueur sans unité en %s', (locale, messages) => {
     expect(resoudre(messages, 'settings.export.tool.length')).not.toMatch(/cm/)
+  })
+})
+
+// --- D. Fournisseur ------------------------------------------------------------------------
+// Un élément lié (supplierId) sort le nom COURANT de la table fournisseurs, même si le texte
+// mémorisé est périmé. Détaché (fiche supprimée) ou saisi sans fiche : le texte mémorisé.
+// Sans fournisseur : cellule vide.
+
+describe('export : colonne Fournisseur', () => {
+  const fournisseurs = [{ id: 7, name: 'La Maison du Fil' }]
+  const laine = { brand: 'Drops', colorName: 'Sauge', supplierId: 7, supplierName: 'Ancien nom' }
+  const optsLaine = { t, system: 'metric', currency: 'EUR', locale: 'fr', suppliers: fournisseurs }
+  const colLaine = () => yarnExportTable([], optsLaine).head.indexOf(t('settings.export.yarn.supplier'))
+
+  it('laines : une colonne « Fournisseur » en fin de table, sans déplacer les autres', () => {
+    const { head } = yarnExportTable([], optsLaine)
+    expect(colLaine()).toBe(head.length - 1)
+    expect(head[head.length - 2]).toBe(t('settings.export.yarn.rating'))
+    expect(head[12]).toBe(t('settings.export.yarn.purchaseDate'))
+  })
+
+  it('laines : lien vivant = nom courant de la table, pas le texte mémorisé périmé', () => {
+    const { rows } = yarnExportTable([laine], optsLaine)
+    expect(rows[0][colLaine()]).toBe('La Maison du Fil')
+  })
+
+  it('laines : détachée ou saisie libre = texte mémorisé ; sans fournisseur = vide', () => {
+    const detachee = { ...laine, supplierId: null, supplierName: 'Boutique fermée' }
+    const orpheline = { ...laine, supplierId: 99, supplierName: 'Fiche disparue' }
+    const aucune = { brand: 'Drops', colorName: 'Sauge' }
+    const { rows, head } = yarnExportTable([detachee, orpheline, aucune], optsLaine)
+    expect(rows.map((r) => r[colLaine()])).toEqual(['Boutique fermée', 'Fiche disparue', ''])
+    for (const r of rows) expect(r).toHaveLength(head.length)
+  })
+
+  it('laines : sans liste de fournisseurs passée, le texte mémorisé sort', () => {
+    const { rows } = yarnExportTable([laine], { t, system: 'metric', currency: 'EUR', locale: 'fr' })
+    expect(rows[0][colLaine()]).toBe('Ancien nom')
+  })
+
+  it('outils : la colonne « shop » sort le nom courant du fournisseur lié', () => {
+    const outil = { type: 'circular', category: 'needle', sizeMm: 4, quantity: 1, status: 'available', supplierId: 7, shop: 'Ancien nom' }
+    const { head, rows } = toolExportTable([outil], { t: tFr, locale: 'fr', suppliers: fournisseurs })
+    expect(rows[0][head.indexOf(tFr('settings.export.tool.shop'))]).toBe('La Maison du Fil')
+  })
+
+  it('outils : détaché, orphelin ou sans lien = texte `shop` ; rien = vide', () => {
+    const base = { type: 'circular', category: 'needle', sizeMm: 4, quantity: 1, status: 'available' }
+    const { head, rows } = toolExportTable([
+      { ...base, shop: 'Boutique fermée' }, { ...base, supplierId: 99, shop: 'Fiche disparue' }, base,
+    ], { t: tFr, locale: 'fr', suppliers: fournisseurs })
+    const c = head.indexOf(tFr('settings.export.tool.shop'))
+    expect(rows.map((r) => r[c])).toEqual(['Boutique fermée', 'Fiche disparue', ''])
   })
 })

@@ -10,6 +10,8 @@
 // diagramme ne crée pas de section : son image suit les règles habituelles (associate.js). Une
 // page sans zone n'est pas touchée.
 
+import { resolveChartScope } from './size-scope'
+
 export const ZONE_TITLE_SEP = ' · '
 // Dessous de la boîte admis, en multiple du corps de la ligne : Creamohne place ses titres 7 à
 // 8 pt sous la boîte (corps 10) ; le pied de page « Copyright … », 70 pt plus bas, reste dehors.
@@ -49,8 +51,9 @@ export function aboveZone(line, zone) {
 // (index de page, 0..n-1, posé par l'appelant). `zones` : [{ page (0..n-1), x0, y0, x1, y1 }],
 // une par page. Renvoie une NOUVELLE liste de sections ; chaque section de zone porte
 // `symbolZone: { page (0..n-1), titles }` et `keepTitle` (elle reste même sans ligne : l'image
-// de la zone y sera rangée).
-export function groupSymbolZoneSections(sections, zones) {
+// de la zone y sera rangée). Titres réservés à des tailles DIFFÉRENTES (`sizeLabels`) : pas de
+// regroupement, chaque diagramme garde sa section et ses tailles (chart-headings.js).
+export function groupSymbolZoneSections(sections, zones, { sizeLabels = [] } = {}) {
   const byPage = new Map()
   for (const z of zones || []) if (z && Number.isInteger(z.page) && !byPage.has(z.page)) byPage.set(z.page, z)
   if (!byPage.size) return sections
@@ -63,6 +66,8 @@ export function groupSymbolZoneSections(sections, zones) {
     const onPage = sections.filter((sec) => isChartTitle(sec) && sec.page === page)
     let picked = onPage.filter((sec) => inZoneBand(sec.titleLine, z))
     if (!picked.length) picked = onPage.filter((sec) => aboveZone(sec.titleLine, z))
+    const scopes = picked.map((sec) => resolveChartScope(sec.title, sizeLabels)).map((s) => s.sizes?.join('|') ?? '')
+    if (new Set(scopes).size > 1) continue
     for (const sec of picked) absorbedBy.set(sec, page)
   }
 

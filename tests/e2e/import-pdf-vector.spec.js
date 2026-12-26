@@ -150,3 +150,28 @@ test('import offline d’un PDF multi-grilles pontées avec titre inter-grilles 
 
   expect(charts + gallery).toBeGreaterThanOrEqual(2)
 })
+
+// Fixture `size-charts.pdf` (fixtures/make-size-charts-pdf.mjs) : diagrammes réservés à des tailles.
+// Page 2 : deux diagrammes qui ne forment qu'une région, à couper entre les deux titres (vrai rendu
+// canvas) ; pages 3 et 4 en paysage : dos et devant de la taille S.
+const SIZE_CHARTS_FIXTURE = fileURLToPath(new URL('./fixtures/size-charts.pdf', import.meta.url))
+test('import offline de diagrammes par taille : chaque taille ne voit que les siens', async ({ page }) => {
+  await completeOnboarding(page, { firstName: 'Alex', technique: 'knitting' })
+  await page.goto('/library')
+  await openAddPatternSheet(page)
+  await page.locator('.lib-import__input[accept*="pdf"]').setInputFiles(SIZE_CHARTS_FIXTURE)
+  await page.getByRole('button', { name: 'Prévisualiser le patron' }).click()
+  await expect(page.locator('.rsec__scope')).toHaveText(['Tailles S, M', 'Taille L', 'Taille S', 'Taille S'])
+  await expect(page.locator('.rstep__chart .chart__canvas img')).toHaveCount(4)
+
+  await page.goBack()
+  await page.getByRole('button', { name: /Créer un projet/ }).click()
+  await page.locator('#name').fill('Essai diagrammes')
+  await page.getByRole('button', { name: 'Enregistrer' }).click()
+  await page.getByRole('button', { name: /Suivre le patron/ }).click()
+  const shown = page.locator('.rsec').filter({ has: page.locator('.rstep__chart .chart__canvas img') }).locator('.rsec__title')
+  await page.locator('.szpill', { hasText: /^M$/ }).click()
+  await expect(shown).toHaveText(['CABLE CHART FOR SIZES S AND M'])
+  await page.locator('.szpill', { hasText: /^L$/ }).click()
+  await expect(shown).toHaveText(['CABLE CHART FOR SIZE L'])
+})

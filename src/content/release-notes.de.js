@@ -11,6 +11,16 @@
 // allemande, même réserve que les traductions d'interface des 29/07 et 31/07.
 export const RELEASE_NOTES_DE = [
   {
+    version: '1.6.0',
+    notes: [
+      "Neuer Reiter „Lieferanten“ unter Ausgaben: deine Läden mit Adresse, Telefon, Website, E-Mail und Notizen. Die Formulare für Garn und Werkzeug bieten sie in einer Liste an.",
+      "Du kannst im Kalender der Statistik Ereignisse eintragen (Urlaub, Umzug, Krankheit, Messe), für einen Tag oder einen Zeitraum. Sie erscheinen auch in der Statistik der betroffenen Projekte.",
+      "Der Garnvorrat merkt sich die gewählte Sortierung.",
+      "Kabel: Du kannst ein Kabel aus einem Set abhaken, ohne eine Nadelgröße zu nehmen, und bei einem einzeln erfassten Kabel den Anschlussdurchmesser (Mini, S, L) notieren.",
+      "Der PDF-Import ist deutlich besser: zweispaltige Seiten, gefundene und besser eingeordnete Diagramme, Teile nur für bestimmte Größen und Titelbilder, die weiß blieben.",
+    ],
+  },
+  {
     version: '1.5.3',
     notes: [
       'Handschuhe und Fäustlinge werden beim Import erkannt: Bündchen, Hand, Daumen und Finger starten doppelt, und im Lesemodus kommt erst die ganze Hand 1, dann die ganze Hand 2. Diese Teiltypen kannst du auch selbst im Editor wählen.',

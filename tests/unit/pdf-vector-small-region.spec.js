@@ -118,4 +118,16 @@ describe('extractVectorRegions : voie petite région (mini-tableau)', () => {
     expect(spies.split).toHaveBeenCalledTimes(1)
     expect(spies.classify).toHaveBeenCalledTimes(1)
   })
+
+  it('une région qui encadre une image de grille sort avec la boîte de cette image', async () => {
+    page1.view = [0, 0, 200, 250]
+    setOperatorList(bigBoxes())
+    globalThis.__renderPageStub = () => fakeRender(200, 250, { x0: 0, y0: 0, x1: 160, y1: 222 })
+    globalThis.__cropCanvasStub = () => 'data:image/jpeg;base64,X'
+    const box = { page: 1, kind: 'grid', x0: 0, y0: 0, x1: 110, y1: 222 }
+
+    const out = await extractVectorRegions(FILE, undefined, { rasterBoxes: [box] })
+
+    expect(out.map((r) => r.frames)).toEqual([box])
+  })
 })

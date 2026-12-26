@@ -34,6 +34,7 @@ import { folderGateHandlesBack } from '@/utils/folder-gate-back'
 import { versionGuardHandlesBack } from '@/utils/version-guard-back'
 import { ensureReprise } from '@/db/purchases-reprise'
 import { runPriceCurrencyReprise } from '@/db/price-currency-reprise'
+import { runSuppliersReprise } from '@/db/suppliers-reprise'
 import { useYarnsStore } from '@/stores/yarns'
 import { useToolsStore } from '@/stores/tools'
 import { getSetting, setSetting } from '@/db/db'
@@ -330,6 +331,14 @@ onMounted(async () => {
     tools: toolsStore,
     patterns: patternsStore,
   })
+
+  // Fournisseurs : les boutiques d'outils saisies en texte deviennent des fiches liées.
+  try {
+    await runSuppliersReprise()
+  } catch (e) {
+    console.warn('suppliers reprise failed', e)
+    // Rejouée au prochain lancement (idempotente, sans drapeau).
+  }
 
   // Préchauffe au repos : une fois l'accueil peint, on pré-charge le code des écrans
   // chauds + les stores partagés, hors du chemin du tap (cure du « lent la 1re fois »).

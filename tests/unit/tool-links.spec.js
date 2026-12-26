@@ -1,6 +1,7 @@
 // Unitaire — liens outil <-> projet : fonctions pures (orphelins ignorés, « en cours », tri de la feuille).
 import { describe, it, expect } from 'vitest'
 import { linkedTools, projectsUsingTool, inUseProjectName, pickerOrder, pruneToolIds, kitPicksOf, kitTakenSizes, kitCableUse, pruneKitPicks, kitTakenLive, kitPickerSizes, kitPickerCables, linkedKitPicks, parkedOf, parkEntries, parkedEntries, relinkPatch, toolState } from '@/utils/tool-links'
+import { cablesOf, cableSort } from '@/utils/tool-list'
 import { TOOL_STATUSES, TOOL_STATE_ICONS } from '@/constants/tools'
 import { hasIcon } from '@/utils/icons'
 
@@ -244,6 +245,87 @@ describe('prises de kit', () => {
     const stale = [{ id: 7, status: 'wip', name: 'Vieux', kitPicks: [{ toolId: 3, sizeMm: 4, cableCm: 60 }] }]
     expect(kitTakenLive(zing, stale)).toEqual([{ sizeMm: 4, projectName: 'Vieux' }])
     expect(kitPickerSizes(zing, [], stale, 1)).toEqual([{ sizeMm: 4, takenBy: ['Vieux'] }, { sizeMm: 5, takenBy: [] }])
+  })
+})
+
+// Prises de câble seul (sizeMm null) : un câble pris sans occuper de taille.
+describe('prises de câble seul', () => {
+  // Jeu validé d'abord : deux câbles 80 S, un 80 L, un 100 sans diamètre.
+  const kit = { id: 7, type: 'interchangeable', kitSizes: [4, 5], kitCables: [{ cm: 80, join: 's' }, { cm: 80, join: 's' }, { cm: 80, join: 'l' }, 100] }
+  const cableOnly = (cm, join) => ({ toolId: 7, sizeMm: null, cableCm: cm, cableJoin: join })
+  it('jeu de données : 80 S x2, 80 L, 100 sans diamètre', () => {
+    expect(cablesOf(kit)).toEqual([{ cm: 80, join: 'l' }, { cm: 80, join: 's' }, { cm: 80, join: 's' }, { cm: 100, join: null }].sort(cableSort))
+    expect(cablesOf(kit)).toHaveLength(4)
+  })
+  it('pruneKitPicks garde une prise sans taille avec câble valable, sizeMm reste null (pas 0)', () => {
+    const out = pruneKitPicks([cableOnly(80, 's')], [kit])
+    expect(out).toEqual([cableOnly(80, 's')])
+    expect(out[0].sizeMm).toBeNull()
+    expect(pruneKitPicks([{ toolId: 7, cableCm: 80, cableJoin: 'l' }], [kit])).toEqual([cableOnly(80, 'l')])
+  })
+  it('pruneKitPicks refuse une prise sans taille et sans câble, ou avec câble absent du kit', () => {
+    expect(pruneKitPicks([cableOnly(null, null)], [kit])).toEqual([])
+    expect(pruneKitPicks([cableOnly(120, 's')], [kit])).toEqual([])
+    expect(pruneKitPicks([cableOnly(100, 'l')], [kit])).toEqual([])
+    expect(pruneKitPicks([{ toolId: 7, sizeMm: undefined, cableCm: undefined }], [kit])).toEqual([])
+  })
+  it('pruneKitPicks rattache un ancien diamètre absent comme pour une prise avec taille', () => {
+    // 100 n'existe qu'avec join null : une prise ancienne sans diamètre se rattache, un 100 'l' est refusé.
+    expect(pruneKitPicks([cableOnly(100, null)], [kit])).toEqual([cableOnly(100, null)])
+    // 80 existe en s et l : sans diamètre, ambigu, donc refusée (aucune taille à garder).
+    expect(pruneKitPicks([cableOnly(80, null)], [kit])).toEqual([])
+    const onlyS = { ...kit, kitCables: [{ cm: 80, join: 's' }] }
+    expect(pruneKitPicks([cableOnly(80, null)], [onlyS])).toEqual([cableOnly(80, 's')])
+  })
+  it('pruneKitPicks : une prise câble seul par couple, mais taille+câble et câble seul coexistent', () => {
+    const out = pruneKitPicks([cableOnly(80, 's'), cableOnly(80, 's'), cableOnly(80, 'l'), { toolId: 7, sizeMm: 4, cableCm: 80, cableJoin: 's' }], [kit])
+    expect(out).toHaveLength(3)
+  })
+  it('anciennes prises (sans cableJoin, avec taille) inchangées', () => {
+    expect(pruneKitPicks([{ toolId: 7, sizeMm: 4, cableCm: 100 }, { toolId: 7, sizeMm: 5, cableCm: null }, { toolId: 7, sizeMm: 9, cableCm: null }], [kit])).toEqual([
+      { toolId: 7, sizeMm: 4, cableCm: 100, cableJoin: null },
+      { toolId: 7, sizeMm: 5, cableCm: null, cableJoin: null },
+    ])
+  })
+  it('kitTakenSizes et kitTakenLive ignorent les prises sans taille, et ne produisent ni NaN ni null', () => {
+    const projects = [{ id: 1, status: 'wip', name: 'A', kitPicks: [cableOnly(80, 's'), { toolId: 7, sizeMm: 5, cableCm: null }] }]
+    expect(kitTakenSizes(7, projects)).toEqual([{ sizeMm: 5, projectName: 'A' }])
+    expect(kitTakenLive(kit, projects)).toEqual([{ sizeMm: 5, projectName: 'A' }])
+    const only = [{ id: 1, status: 'wip', name: 'A', kitPicks: [cableOnly(80, 's')] }]
+    expect(kitTakenSizes(7, only)).toEqual([])
+    expect(kitTakenLive(kit, only)).toEqual([])
+    expect(toolState(kit, { kitTaken: kitTakenLive(kit, only) }).kind).toBe('available')
+  })
+  it('kitCableUse compte une prise sans taille, et taille+câble de même câble comme deux exemplaires', () => {
+    const projects = [
+      { id: 1, status: 'wip', name: 'A', kitPicks: [cableOnly(80, 's')] },
+      { id: 2, status: 'wip', name: 'B', kitPicks: [{ toolId: 7, sizeMm: 4, cableCm: 80, cableJoin: 's' }, cableOnly(80, 's')] },
+    ]
+    const row = kitCableUse(kit, projects).find((r) => r.cm === 80 && r.join === 's')
+    expect(row.count).toBe(2)
+    expect(row.taken).toEqual(['A', 'B', 'B'])
+    expect(kitCableUse(kit, projects).find((r) => r.cm === 80 && r.join === 'l').taken).toEqual([])
+  })
+  it('linkedKitPicks rend la prise avec sizeMm null', () => {
+    const out = linkedKitPicks({ kitPicks: [cableOnly(80, 'l')] }, [kit])
+    expect(out).toEqual([{ tool: kit, sizeMm: null, cableCm: 80, cableJoin: 'l' }])
+  })
+  it('parkEntries : clé distincte par diamètre, taille nulle conservée', () => {
+    const out = parkEntries({ id: 1, kitPicks: [cableOnly(80, 's'), cableOnly(80, 'l')] }, [kit])
+    expect(out.map((e) => e.key)).toEqual(['kit:7|null|80|s', 'kit:7|null|80|l'])
+    expect(out[0]).toMatchObject({ sizeMm: null, cableCm: 80, cableJoin: 's' })
+  })
+  it('parkedEntries : câble seul libre ou pris selon les exemplaires, sans confondre avec une taille', () => {
+    const me = { id: 10, status: 'pause', parkedTools: { toolIds: [], kitPicks: [cableOnly(80, 'l')] } }
+    const taker = { id: 11, status: 'wip', name: 'Autre', kitPicks: [{ toolId: 7, sizeMm: 4, cableCm: null }] }
+    expect(parkedEntries(me, [kit], [me, taker])[0]).toMatchObject({ free: true, takenBy: [] })
+    const holder = { id: 12, status: 'wip', name: 'Tient', kitPicks: [cableOnly(80, 'l')] }
+    expect(parkedEntries(me, [kit], [me, holder])[0]).toMatchObject({ free: false, takenBy: ['Tient'] })
+  })
+  it('relinkPatch : deux câbles seuls différents ne s’écrasent pas, la taille 4 reste distincte', () => {
+    const me = { id: 10, toolIds: [], kitPicks: [{ toolId: 7, sizeMm: 4, cableCm: null, cableJoin: null }], parkedTools: { toolIds: [], kitPicks: [cableOnly(80, 's'), cableOnly(80, 'l')] } }
+    const out = relinkPatch(me, [kit], ['kit:7|null|80|s', 'kit:7|null|80|l'])
+    expect(out.kitPicks).toEqual([{ toolId: 7, sizeMm: 4, cableCm: null, cableJoin: null }, cableOnly(80, 's'), cableOnly(80, 'l')])
   })
 })
 

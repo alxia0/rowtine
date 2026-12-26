@@ -46,7 +46,7 @@ export function pruneToolIds(toolIds, tools) {
 }
 
 // --- Prises de kit : `project.kitPicks` = [{ toolId, sizeMm, cableCm, cableJoin }], taille (et câble)
-// prises dans un kit pour ce projet. Champ absent sur un projet d'avant : se lit comme vide ;
+// prises dans un kit pour ce projet ; `sizeMm: null` = câble pris seul, sans taille. Champ absent sur un projet d'avant : se lit comme vide ;
 // `cableJoin` absent se lit `null` (câble sans diamètre).
 export const kitPicksOf = (project) => (Array.isArray(project?.kitPicks) ? project.kitPicks : [])
 
@@ -58,7 +58,7 @@ export function kitTakenSizes(toolId, projects) {
   for (const p of projects) {
     if (p.status !== 'wip') continue
     for (const pick of kitPicksOf(p)) {
-      if (pick.toolId === toolId) taken.push({ sizeMm: pick.sizeMm, projectName: nameOf(p) })
+      if (pick.toolId === toolId && pick.sizeMm != null) taken.push({ sizeMm: pick.sizeMm, projectName: nameOf(p) })
     }
   }
   return taken.sort((a, b) => a.sizeMm - b.sizeMm)
@@ -67,7 +67,8 @@ export function kitTakenSizes(toolId, projects) {
 // Une taille au centième près dans les tailles du kit (une prise périmée ne compte plus).
 const kitHasSize = (tool, mm) => (tool?.kitSizes || []).some((k) => cents(Number(k)) === cents(Number(mm)))
 
-// Prises à écrire : kit présent, taille dans `kitSizes`, câble (longueur ET diamètre) dans `kitCables`
+// Prises à écrire : kit présent, taille dans `kitSizes` (ou `null` pour un câble pris seul, alors
+// obligatoirement valable), câble (longueur ET diamètre) dans `kitCables`
 // ou `null`, nombres, sans doublon exact. Une prise ancienne sans diamètre se rattache à l'unique
 // diamètre du kit pour sa longueur ; s'il y en a plusieurs, la taille reste prise sans câble.
 export function pruneKitPicks(picks, tools) {
@@ -76,11 +77,13 @@ export function pruneKitPicks(picks, tools) {
   const out = []
   for (const raw of Array.isArray(picks) ? picks : []) {
     const toolId = Number(raw?.toolId)
-    const sizeMm = Number(raw?.sizeMm)
+    // `Number(null)` vaut 0 : le test de l'absence de taille passe AVANT la conversion.
+    const sizeMm = raw?.sizeMm == null ? null : Number(raw.sizeMm)
     const rawCable = raw?.cableCm == null ? null : Number(raw.cableCm)
     const tool = byId.get(toolId)
-    if (!tool || !Number.isFinite(sizeMm) || (rawCable !== null && !Number.isFinite(rawCable))) continue
-    if (!(tool.kitSizes || []).some((mm) => cents(mm) === cents(sizeMm))) continue
+    if (!tool || (sizeMm !== null && !Number.isFinite(sizeMm)) || (rawCable !== null && !Number.isFinite(rawCable))) continue
+    if (sizeMm !== null && !(tool.kitSizes || []).some((mm) => cents(mm) === cents(sizeMm))) continue
+    if (sizeMm === null && rawCable === null) continue
     // Le câble est facultatif : retiré du kit, il s'efface, la taille reste prise.
     let cableCm = null
     let cableJoin = null
@@ -95,6 +98,8 @@ export function pruneKitPicks(picks, tools) {
         cableJoin = sameLength[0].join
       }
     }
+    // Prise sans taille : le câble est sa seule raison d'être, un câble devenu invalide l'efface.
+    if (sizeMm === null && cableCm === null) continue
     const key = `${toolId}|${sizeMm}|${cableCm}|${cableJoin}`
     if (seen.has(key)) continue
     seen.add(key)
@@ -129,7 +134,7 @@ export function kitTakenLive(tool, projects) {
   for (const p of projects) {
     if (p.status !== 'wip') continue
     const own = kitPicksOf(p).filter((pick) => Number(pick.toolId) === tool.id)
-    for (const pick of pruneKitPicks(own, [tool])) taken.push({ sizeMm: pick.sizeMm, projectName: nameOf(p) })
+    for (const pick of pruneKitPicks(own, [tool])) if (pick.sizeMm !== null) taken.push({ sizeMm: pick.sizeMm, projectName: nameOf(p) })
   }
   return taken.sort((a, b) => a.sizeMm - b.sizeMm)
 }
@@ -193,8 +198,10 @@ export function parkedOf(project) {
 }
 
 const toolEntry = (tool) => ({ key: `tool:${tool.id}`, kind: 'tool', tool, free: true, takenBy: [] })
+// Clé d'une prise : taille+câble ou taille seule `kit:id|taille|câble` ; câble seul (sans taille),
+// le diamètre en plus, car 80 S et 80 L y sont deux prises distinctes.
 const kitEntry = (tool, pick) => ({
-  key: `kit:${tool.id}|${pick.sizeMm}|${pick.cableCm}`,
+  key: pick.sizeMm == null ? `kit:${tool.id}|null|${pick.cableCm}|${pick.cableJoin ?? ''}` : `kit:${tool.id}|${pick.sizeMm}|${pick.cableCm}`,
   kind: 'kit',
   tool,
   sizeMm: pick.sizeMm,
@@ -230,9 +237,11 @@ export function parkedEntries(project, tools, projects) {
     if (entry.kind === 'tool') {
       takenBy = projectsUsingTool(entry.tool.id, others).filter((p) => p.status === 'wip').map(nameOf)
     } else {
-      const names = kitTakenLive(entry.tool, others)
-        .filter((s) => cents(s.sizeMm) === cents(entry.sizeMm))
-        .map((s) => s.projectName)
+      const names = entry.sizeMm == null
+        ? []
+        : kitTakenLive(entry.tool, others)
+            .filter((s) => cents(s.sizeMm) === cents(entry.sizeMm))
+            .map((s) => s.projectName)
       if (entry.cableCm !== null) {
         const row = kitCableUse(entry.tool, others).find((r) => r.cm === entry.cableCm && r.join === entry.cableJoin)
         if (row && row.taken.length >= row.count) names.push(...row.taken)
@@ -256,7 +265,8 @@ export function relinkPatch(project, tools, selectedKeys) {
   for (const pick of [...kitPicksOf(project), ...pickedKits]) {
     // Une prise par taille de kit (comme la feuille de sélection) : la prise ACTUELLE passe
     // en premier et garde la place.
-    const key = `${pick.toolId}|${cents(Number(pick.sizeMm))}`
+    // Un câble seul n'a pas de taille : sa clé est son couple (longueur, diamètre).
+    const key = pick.sizeMm == null ? `${pick.toolId}|null|${pick.cableCm}|${pick.cableJoin ?? ''}` : `${pick.toolId}|${cents(Number(pick.sizeMm))}`
     if (seen.has(key)) continue
     seen.add(key)
     kitPicks.push(pick)

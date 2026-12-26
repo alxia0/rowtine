@@ -93,6 +93,38 @@ function policesEmbarquees() {
   })
 }
 
+// ── Les décodeurs d'images de pdf.js, embarqués en WebAssembly ─────────────────────────────
+// Ils partent dans `dist/pdfjs-wasm/` (vite-pdfjs-wasm.js) mais sont du code tiers compilé à
+// l'intérieur de pdfjs-dist : `license-checker` ne voit que pdf.js. Texte lu dans le paquet
+// installé, et version reprise de pdfjs-dist, qui les livre.
+const PDFJS_DIR = path.dirname(require.resolve('pdfjs-dist/package.json'))
+const DECODEURS = [
+  {
+    name: 'OpenJPEG (décodeur JPEG 2000)',
+    license: 'BSD-2-Clause',
+    repository: 'https://github.com/uclouvain/openjpeg',
+    publisher: 'Université catholique de Louvain et contributeurs',
+    licenseFile: 'LICENSE_OPENJPEG',
+  },
+  {
+    name: 'PDFium JBIG2 (décodeur JBIG2)',
+    license: 'Apache-2.0 AND BSD-3-Clause',
+    repository: 'https://pdfium.googlesource.com/pdfium/',
+    publisher: 'The PDFium Authors',
+    licenseFile: 'LICENSE_JBIG2',
+  },
+]
+
+function decodeursEmbarques() {
+  const { version } = require('pdfjs-dist/package.json')
+  return DECODEURS.map(({ licenseFile, ...reste }) => ({
+    ...reste,
+    version: `pdfjs-dist ${version}`,
+    // Fichier absent : la lecture jette, le build s'arrête.
+    licenseText: fs.readFileSync(path.join(PDFJS_DIR, 'wasm', licenseFile), 'utf-8').trim(),
+  }))
+}
+
 checker.init(
   {
     start: ROOT,
@@ -137,7 +169,7 @@ checker.init(
               (info.repository ? ` Voir ${info.repository}.` : ''),
         }
       })
-      .concat(policesEmbarquees())
+      .concat(policesEmbarquees(), decodeursEmbarques())
       .sort((a, b) => a.name.localeCompare(b.name))
 
     const content = JSON.stringify(list, null, 2) + '\n'
@@ -147,7 +179,7 @@ checker.init(
       const current = fs.existsSync(OUT_PATH) ? fs.readFileSync(OUT_PATH, 'utf-8') : null
       if (current === content) {
         console.log(
-          `licences tierces à jour (${list.length} entrées : paquets npm + polices embarquées) ` +
+          `licences tierces à jour (${list.length} entrées : paquets npm + polices et décodeurs embarqués) ` +
             `— ${relOut} inchangé.`,
         )
         return

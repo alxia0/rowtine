@@ -21,7 +21,8 @@ import { patternToReader } from '@/utils/reader'
 import { formatDecimalText } from '@/utils/decimal'
 import { hasPrice } from '@/utils/price-currency'
 import { TOOL_TYPES } from '@/constants/tools'
-import { toolSizes, cableCounts, cableCountLabel, toolSizeParts } from '@/utils/tool-list'
+import { supplierLabelFor } from '@/utils/supplier-name'
+import { toolSizes, cableCounts, cableCountLabel, cableLabel, toolSizeParts } from '@/utils/tool-list'
 
 // Projets → 12 colonnes. `head` et `rows` sont écrits l'un sous l'autre, dans le même ordre :
 // tout ajout de colonne d'un seul côté décale la ligne et doit faire rougir le test de
@@ -63,7 +64,7 @@ export function patternExportTable(patterns, { t } = {}) {
 // n'est omis. Les valeurs à clé (catégorie, type, matière, manche, état, longueur nommée,
 // crochet tunisien) sortent traduites, jamais la clé brute ; l'équivalent US ou lettre est
 // calculé comme sur la fiche, jamais stocké. Prix sans symbole, devise en code dans sa colonne.
-export function toolExportTable(tools, { t, locale } = {}) {
+export function toolExportTable(tools, { t, locale, suppliers } = {}) {
   const cols = [
     'category', 'type', 'sizeMm', 'equivalent', 'length', 'dpnCount', 'tunisianKind', 'material', 'handle',
     'brand', 'line', 'quantity', 'status', 'price', 'currency', 'purchasedAt', 'shop', 'storedIn',
@@ -77,7 +78,8 @@ export function toolExportTable(tools, { t, locale } = {}) {
     const isKit = TOOL_TYPES[x.type]?.size === 'kit'
     const size = isKit ? null : toolSizes(x)[0] ?? null
     const us = size == null ? null : toolSizeParts(x, size).us
-    const length = has(x.lengthCm) ? num(x.lengthCm) : x.lengthKind ? t(`tools.lengthKinds.${x.lengthKind}`) : ''
+    // Câble seul avec diamètre : « 80 cm S » (sans diamètre, le nombre seul comme avant).
+    const length = has(x.lengthCm) ? (x.type === 'cable' && x.cableJoin ? cableLabel({ cm: x.lengthCm, join: x.cableJoin }, t, num) : num(x.lengthCm)) : x.lengthKind ? t(`tools.lengthKinds.${x.lengthKind}`) : ''
     const priced = hasPrice(x.price)
     return [
       x.category ? t(`tools.categories.${x.category}`) : '',
@@ -96,7 +98,7 @@ export function toolExportTable(tools, { t, locale } = {}) {
       priced ? num(x.price) : '',
       priced ? x.priceCurrency || '' : '',
       x.purchasedAt || '',
-      x.shop || '',
+      supplierLabelFor(x, suppliers, 'shop'),
       x.storedIn || '',
       joined(isKit ? toolSizes(x) : []),
       cableCounts(x).map(({ cm, join, count }) => cableCountLabel({ cm, join }, count, t, num)).join(' ; '),

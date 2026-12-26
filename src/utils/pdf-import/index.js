@@ -5,9 +5,12 @@
 import { extractPages, extractDocMetaTitle, renderPdfPageToDataUrl, extractImagesWithPos, extractVectorRegions, readFileAsDataUrl } from '@/utils/pdf'
 import { buildReaderFromPages } from './assemble'
 import { associateImages, placesZoneImage } from './associate'
+import { reconcileFramedCharts } from './vector-regions'
 import { coverCropBox } from './cover-crop'
 import { normalizePageSelection, toSubsetPages, toRealPages } from './page-subset'
-import { promoteGridSections, splitUnanchoredGrids, appendChartSection } from './promote-grids'
+import { promoteGridSections, placeScopedCharts, missingChartWarnings, splitUnanchoredGrids, appendChartSection } from './promote-grids'
+import { joinSplitChartTitles, chartHeadings } from './chart-headings'
+import { attachRowCounts } from './row-counts'
 import { detectRejection } from './reject'
 
 const CHART_HINT_RE = /diagramme|chart|grille|legend|légende/i
@@ -88,9 +91,10 @@ export async function parsePdfLocally(file, { onProgress, pages: wanted } = {}) 
   // leurs glyphes des lignes ; elles repartent plus bas comme régions à rasteriser. Numéros de page
   // RÉELS du PDF, comme les filtres de extractVectorRegions (la réduction 1..k se fait sur le résultat).
   const symbolZones = []
+  const textStats = {}
   let pages
   try {
-    pages = await extractPages(file, (page, total) => onProgress?.({ phase: 'extract', page, total }), { ...(subset || {}), symbolZones })
+    pages = await extractPages(file, (page, total) => onProgress?.({ phase: 'extract', page, total }), { ...(subset || {}), symbolZones, textStats })
   } catch {
     // Repli : extraction impossible (worker indispo…) → patron au nom du
     // fichier, reader vide mais valide, confiance basse. Le PDF est quand même
@@ -104,6 +108,9 @@ export async function parsePdfLocally(file, { onProgress, pages: wanted } = {}) 
     }
     return fb
   }
+
+  // Même recollage que dans l'assemblage : les titres des sections se retrouvent dans ces lignes.
+  pages = attachRowCounts(joinSplitChartTitles(pages))
 
   const rejected = detectRejection(pages)
   if (rejected) return rejectedResult(rejected)
@@ -128,9 +135,10 @@ export async function parsePdfLocally(file, { onProgress, pages: wanted } = {}) 
     fileName: file?.name || '',
     docMetaTitle,
     symbolZones: zones,
+    hiddenTextItems: textStats.hiddenTextItems || 0,
   })
   const subsetZones = toSubsetPages(symbolZones, pageNumbers)
-  let { symbolZoneSections, ...out } = build(subsetZones)
+  let { symbolZoneSections, chartSections, chapterStarts, chapterEnds, sectionStarts, ...out } = build(subsetZones)
 
   onProgress?.({ phase: 'images', page: 0, total: 0 })
   // Rétention du PDF (best-effort, comme les images de page).
@@ -151,11 +159,14 @@ export async function parsePdfLocally(file, { onProgress, pages: wanted } = {}) 
   try {
     // Boîtes raster en points PDF pour la dédup (x,y déjà en points ; w,h px CSS → points).
     const rasterBoxes = imagesWithPos.map((im) => ({
-      page: im.page, x0: im.x, y0: im.y - im.h * 72 / 96, x1: im.x + im.w * 72 / 96, y1: im.y,
+      page: im.page, kind: im.kind, image: im, x0: im.x, y0: im.y - im.h * 72 / 96, x1: im.x + im.w * 72 / 96, y1: im.y,
     }))
+    // Titres des diagrammes par taille, en numéros de page réels : une région qui en couvre deux est
+    // coupée entre les diagrammes.
+    const headings = toRealPages(chartHeadings(pages, out.reader.sizeLabels, chartSections), pageNumbers)
     const res = await extractVectorRegions(file, (page, total) =>
-      onProgress?.({ phase: 'images', page, total }), { rasterBoxes, extraRegions: symbolZones, ...(subset || {}) })
-    vecRegions = Array.isArray(res) ? res : []
+      onProgress?.({ phase: 'images', page, total }), { rasterBoxes, extraRegions: symbolZones, ...(headings.length ? { headings } : {}), ...(subset || {}) })
+    ;({ images: imagesWithPos, regions: vecRegions } = reconcileFramedCharts(imagesWithPos, Array.isArray(res) ? res : []))
   } catch { vecRegions = [] }
 
   // Texte et images doivent s'accorder (Knits-to-Wear p63 à p66) : mergeExtraRegions écarte une zone
@@ -168,9 +179,15 @@ export async function parsePdfLocally(file, { onProgress, pages: wanted } = {}) 
   const imagedZones = subsetZones.filter((z) => imagedPages.has(z.page))
   if (imagedZones.length !== subsetZones.length) {
     const pdf = out.pattern.pdf
-    ;({ symbolZoneSections, ...out } = build(imagedZones))
+    ;({ symbolZoneSections, chartSections, chapterStarts, chapterEnds, sectionStarts, ...out } = build(imagedZones))
     out.pattern.pdf = pdf
   }
+
+  // Avertissements qui citent une page : numéro du PDF complet. Ceux des diagrammes, ajoutés plus bas,
+  // passent par la même conversion, une seule fois chacun.
+  const onRealPages = (list) => list.map((w) =>
+    w?.params?.page ? { ...w, params: { ...w.params, page: pageNumbers[w.params.page - 1] || w.params.page } } : w)
+  out.warnings = onRealPages(out.warnings)
 
   // Le cœur pur indexe les pages par position : on lui présente le document réduit 1..k.
   imagesWithPos = toSubsetPages(imagesWithPos, pageNumbers)
@@ -191,6 +208,14 @@ export async function parsePdfLocally(file, { onProgress, pages: wanted } = {}) 
   }
 
   onProgress?.({ phase: 'assemble' })
+  // Diagrammes par taille d'abord : leur image va dans la section de leur titre, avec ses tailles.
+  const charts = placeScopedCharts(out.reader, [...vecRegions, ...imagesWithPos], chartHeadings(pages, out.reader.sizeLabels, chartSections), {
+    rtlPages: toSubsetPages((textStats.rtlPages || []).map((page) => ({ page })), pageNumbers).map((p) => p.page),
+  })
+  out.reader = charts.reader
+  out.warnings = [...out.warnings, ...onRealPages(charts.warnings)]
+  vecRegions = vecRegions.filter((r) => !charts.used.has(r))
+  imagesWithPos = imagesWithPos.filter((im) => !charts.used.has(im))
   // Grilles dessinées (kind:'grid') : promues en diagrammes INTERACTIFS suivables rang-par-rang
   // (lot #2-B), chacune sa section — donc PAS ancrées comme simples images. Le reste (raster +
   // régions 'reference' : schémas de mesures, légendes) suit l'ancrage habituel (step.imgs/galerie).
@@ -198,18 +223,24 @@ export async function parsePdfLocally(file, { onProgress, pages: wanted } = {}) 
   // Une grille qu'aucune section active ne situe (avant le premier titre : photo à carreaux) n'est
   // pas promue : image ordinaire (cf. splitUnanchoredGrids).
   const vecSplit = splitUnanchoredGrids(out.reader, vecRegions.filter((r) => r && r.kind === 'grid'), pages, { symbolZoneSections })
+  // Une grille qui encadrait une image et reste sans section rend la place à cette image, avec les
+  // autres blocs de son cadre : sinon une image de schéma, ou rien (écartée par envelopesPhotos).
+  const lost = new Set(vecSplit.unanchored.filter((r) => r.anchorY != null).map((r) => r.framedBy).filter(Boolean))
+  const inPlace = (r) => !lost.has(r.framedBy)
+  imagesWithPos = [...imagesWithPos, ...toSubsetPages([...lost], pageNumbers)]
+  vecRegions = vecRegions.filter(inPlace)
   const imgSplit = splitUnanchoredGrids(out.reader, imagesWithPos.filter((im) => im && im.kind === 'grid'), pages, { symbolZoneSections })
-  const vecGrids = vecSplit.anchored
+  const vecGrids = vecSplit.anchored.filter(inPlace)
   const imageGrids = imgSplit.anchored
   // Rétrogradées : région vectorielle → 'reference' (image de schéma), raster → image simple.
-  const demotedRegions = vecSplit.unanchored.map((r) => ({ ...r, kind: 'reference' }))
+  const demotedRegions = vecSplit.unanchored.filter(inPlace).map((r) => ({ ...r, kind: 'reference' }))
   const demotedImages = imgSplit.unanchored.map((im) => {
     const { kind: _kind, ...plain } = im
     return plain
   })
   const nonGridRegions = [...vecRegions.filter((r) => !(r && r.kind === 'grid')), ...demotedRegions]
   const imageNonGrids = [...imagesWithPos.filter((im) => !(im && im.kind === 'grid')), ...demotedImages]
-  const gridRegions = [...vecGrids, ...imageGrids]
+  const gridRegions = [...vecGrids, ...imageGrids, ...charts.promote]
   // #5 : images (raster + régions 'reference') ancrées sous leur ligne d'instruction ; le reste → galerie.
   // Couverture rendue : les images de la page 1 y sont déjà visibles, elles restent en galerie.
   // Un PDF d'une seule page EST le patron (pas une couverture séparée) : ses images restent dans le fil.
@@ -224,15 +255,20 @@ export async function parsePdfLocally(file, { onProgress, pages: wanted } = {}) 
     coverShown: !coverBox && out.pattern.photos.length > 0 && pages.length > 1,
     coverBox,
     symbolZoneSections,
+    chartSections,
+    chapterStarts,
+    chapterEnds,
+    sectionStarts,
   })
   out.reader.sections = sections
   out.pattern.gallery = toRealPages(gallery, pageNumbers)
-  out.reader = promoteGridSections(out.reader, gridRegions, pages, { symbolZoneSections })
+  out.reader = promoteGridSections(out.reader, gridRegions, pages, { symbolZoneSections, sectionStarts })
+  out.warnings = [...out.warnings, ...onRealPages(missingChartWarnings(out.reader, chartSections, charts.shared))]
 
   // Option B : diagramme page-entière SEULEMENT en repli (aucune région vectorielle ni image-grille
   // détectée). Section dédiée « Diagramme » avec son étape {chart} (visible au Lecteur, écrite par
   // patternToMd) : un `reader.chart` global sans étape n'était ni affiché ni sauvegardé.
-  if (vecRegions.length === 0 && imageGrids.length === 0) {
+  if (vecRegions.length === 0 && imageGrids.length === 0 && charts.used.size === 0) {
     const chartPage = detectChartPage(pages)
     if (chartPage) {
       const realChartPage = pageNumbers[chartPage - 1] || chartPage

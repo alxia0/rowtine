@@ -1,7 +1,7 @@
 {
   "name": "rowtine",
-  "version": "1.5.3",
-  "buildNumber": 19,
+  "version": "1.6.0",
+  "buildNumber": 20,
   "private": true,
   "type": "module",
   "scripts": {

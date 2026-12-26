@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { extractReference } from '@/utils/pdf-import/reference'
+import { extractReference, execAbbrLine } from '@/utils/pdf-import/reference'
 import { segmentSections, isBareSizeVectorLine } from '@/utils/pdf-import/segment'
 import { buildReaderFromPages } from '@/utils/pdf-import/assemble'
 
@@ -12,9 +12,86 @@ describe('extractReference', () => {
     expect(reference.abbr['m.']).toBe('maille(s)')
     expect(reference.abbrFull).toHaveLength(3)
   })
+  // Forme réelle validée sur le moteur : `reference.abbrFull` est une liste de paires [clé, définition]
+  // (pas d'objets {k}/{abbr}) ; les assertions lisent donc les paires telles quelles.
+  // Textes inventés, même structure que le glossaire d'un patron réel : définition à plusieurs phrases.
+  // Seuil de 28 caractères, mesuré le 25/12/2026 sur 3122 PDF du banc : à 12, 6 vraies entrées de 4 PDF
+  // (clés de 13 à 27 caractères) étaient perdues ; la plus longue clé légitime gagnée en fait 27.
+  describe('définition à plusieurs phrases derrière une clé courte et « = »', () => {
+    const glossaryOf = (lines) => Object.fromEntries(
+      extractReference([sec('ABBREVIATIONS', 'abbr', lines)], { n: 1 }).reference.abbrFull,
+    )
+    it('garde 2/3 LC, 2/3 RC, CDD, Ssk et tbl avec leur définition entière', () => {
+      const g = glossaryOf([
+        'BO = bind off',
+        '2/3 LC = Left cable over five stitches. Move two stitches to a spare needle in front, k3, then k2 from the spare needle.',
+        '2/3 RC = Right cable over five stitches. Move three stitches to a spare needle behind, k2, then k3 from the spare needle.',
+        'CDD = Centered double decrease. Worked over three stitches. Slip two together, k1, pass the slipped stitches over.',
+        'Ssk = Slip, slip, knit. Slip two stitches one at a time, then knit them together through the back loops.',
+        'tbl= through back loop. Knit or purl the stitch with a twist.',
+      ])
+      expect(Object.keys(g)).toEqual(['BO', '2/3 LC', '2/3 RC', 'CDD', 'Ssk', 'tbl'])
+      expect(g.CDD).toBe('Centered double decrease. Worked over three stitches. Slip two together, k1, pass the slipped stitches over.')
+      expect(g.tbl).toBe('through back loop. Knit or purl the stitch with a twist.')
+    })
+    it('la consigne « Taille S/M: Répéter 5 fois. Crocheter les mailles. » reste rejetée (cas poncho)', () => {
+      const g = glossaryOf(['m = maille', 'Taille S/M: Répéter 5 fois. Crocheter les mailles.'])
+      expect(Object.keys(g)).toEqual(['m'])
+    })
+    it('une clé à « : » (pas « = ») garde le rejet des définitions à plusieurs phrases', () => {
+      const g = glossaryOf(['m = maille', 'CDD: Centered double decrease. Worked over three stitches.'])
+      expect(Object.keys(g)).toEqual(['m'])
+    })
+    // Seuil relevé à 28 caractères (décision du 25/12/2026) : la plus longue clé légitime gagnée au banc en fait 27.
+    it('garde une clé de 27 caractères à définition de plusieurs phrases, et celle de 28 (limite)', () => {
+      const key27 = 'Left leaning increase marks'
+      const key28 = 'Left leaning increase marker'
+      expect([key27.length, key28.length]).toEqual([27, 28])
+      const g = glossaryOf([
+        'm = maille',
+        `${key27} = Worked over one stitch. Knit into the stitch below, then knit the next stitch.`,
+        `${key28} = Worked over one stitch. Purl into the stitch below, then purl the next stitch.`,
+      ])
+      expect(Object.keys(g)).toEqual(['m', key27, key28])
+      expect(g[key27]).toBe('Worked over one stitch. Knit into the stitch below, then knit the next stitch.')
+    })
+    it('une clé de 29 caractères ou plus garde le rejet des définitions à plusieurs phrases', () => {
+      const key29 = 'Left leaning increase markers'
+      expect(key29.length).toBe(29)
+      const g = glossaryOf(['m = maille', `${key29} = Worked over one stitch. Knit into the stitch below.`])
+      expect(Object.keys(g)).toEqual(['m'])
+    })
+    it('une définition à plusieurs phrases qui finit par « : » reste rejetée', () => {
+      const g = glossaryOf(['m = maille', 'CDD = Centered double decrease. Worked over three stitches as follows:'])
+      expect(Object.keys(g)).toEqual(['m'])
+    })
+    // Test durci le 25/12/2026 : la version précédente (« cm = 4 inches. … ») restait verte même quand la
+    // condition `explicitSection` était retirée, parce que la garde « définition qui commence par un chiffre » du
+    // balayage global la rejetait de toute façon. Ici la ligne n'a que la forme « clé courte = phrase. Phrase. ».
+    it('hors section Abréviations, une ligne « clé courte = phrase. Phrase. » n\'entre pas au glossaire', () => {
+      const { reference } = extractReference([
+        sec('ABBREVIATIONS', 'abbr', ['BO = bind off']),
+        sec('Sleeve', null, ['CDD = Centered double decrease. Worked over three stitches. Slip two together, k1.'], 'work'),
+      ], { n: 1 })
+      expect(reference.abbrFull.map(([k]) => k)).toEqual(['BO'])
+    })
+    it('execAbbrLine ne relâche le rejet des phrases multiples que sur demande explicite (section Abréviations)', () => {
+      const line = 'CDD = Centered double decrease. Worked over three stitches. Slip two together, k1.'
+      expect(execAbbrLine(line)).toBeNull()
+      expect(execAbbrLine(line, false)).toBeNull()
+      expect(execAbbrLine(line, true)?.[1]).toBe('CDD')
+    })
+    it('« Note = » suivi de prose de présentation n\'entre pas au glossaire (revue ciblée 1)', () => {
+      const g = glossaryOf([
+        'BO = bind off',
+        'Note = This sweater is worked from the top down in one piece. Try it on often. Adjust the length before the hem.',
+      ])
+      expect(Object.keys(g)).toEqual(['BO'])
+    })
+  })
   // ups-and-downs-blanket-en-258ffe33 (corpus réel, crochet, palier 7) : ABBR_LINE_RE
   // plafonnait la CLÉ à 24 caractères — « Spike double crochet stitches » (29 car.) dépassait
-  // ce plafond, execAbbrLine/formRejectedAbbrLine échouaient tous deux (même regex clé),
+  // ce plafond, execAbbrLine échouait,
   // l'entrée disparaissait du tableau Abréviations (texte survivant mais sans étiquette,
   // noyé dans l'intro). Plafond élargi 24→40 (même geste que le plafond auteur 40→70,
   // palier 6).
@@ -249,8 +326,8 @@ describe('extractReference', () => {
   // R0398 (2026-12-20) : rangées du tableau de pointures égarées dans la section abbr —
   // aucun filet ne les reconnaissait et elles disparaissaient silencieusement (avant le
   // garde anti-fabrication de readColumnGlossary, elles survivait en fausse entrée de
-  // glossaire, pire). La voie isGridDataRowLine les préserve en notes.
-  it('rangées de tableau de données en section abbr : préservées en notes (voie isGridDataRowLine)', () => {
+  // glossaire, pire). Elles survivent en notes.
+  it('rangées de tableau de données en section abbr : préservées en notes', () => {
     const abbr = sec('ABRÉVIATIONS', 'abbr', [
       'm. = maille(s)',
       'Mailles pour le talon 28 28 30 30 32 32 34',
@@ -263,14 +340,39 @@ describe('extractReference', () => {
     expect(notes).toContain('au 4e tour 0x 0x 1x 1x 1x 1x 1x')
     expect(notes).toContain('Montage/m. par aiguille 56/14 56/14 60/15 60/15 64/16 64/16 68/17')
   })
-  it('non-régression voie isGridDataRowLine : fragments, rangs nus et totaux isolés ne deviennent PAS des notes', () => {
-    // Cas documentés « bug 2 resserré » : ces lignes ont d'autres destinations légitimes
-    // (ou doivent rester silencieusement absentes) — la voie ne doit pas les capturer.
-    const abbr = sec('ABRÉVIATIONS', 'abbr', ['m. = maille(s)', 'env. 33 cm', '12. Tricoter 6 mailles endroit', 'Total : 56'])
-    const { notes } = extractReference([abbr], { n: 1 })
-    expect(notes).not.toContain('env. 33 cm')
-    expect(notes).not.toContain('12. Tricoter 6 mailles endroit')
-    expect(notes).not.toContain('Total : 56')
+  it('toute ligne non reconnue du glossaire survit en note, sans fausse abréviation', () => {
+    const lost = ['env. 33 cm', '12. Tricoter 6 mailles endroit', 'm end maille endroit']
+    const { reference, notes } = extractReference([sec('ABRÉVIATIONS', 'abbr', ['m. = maille(s)', ...lost])], { n: 1 })
+    expect(notes).toEqual(lost)
+    expect(reference.abbr).toEqual({ 'm.': 'maille(s)' })
+  })
+  const mat = (reference, h3) => (reference.tabs.flatMap((t) => t.blocks).find((b) => b.h3 === h3)?.p || []).join('\n')
+  it('aiguilles, échantillon et fil imprimés sous le glossaire : dans leur bloc, pas en note', () => {
+    const lines = ['m. = maille(s)', '1 paire aiguilles 3,5 mm', '22 mailles et 30 rangs pour 10 cm', 'Laine mérinos (100 g / 210 m)']
+    const { reference, notes } = extractReference([sec('ABRÉVIATIONS', 'abbr', lines)], { n: 1 })
+    expect(mat(reference, 'Aiguilles/Crochet')).toContain('1 paire aiguilles 3,5 mm')
+    expect(mat(reference, 'Échantillon')).toContain('22 mailles et 30 rangs pour 10 cm')
+    expect(mat(reference, 'Fil')).toContain('Laine mérinos (100 g / 210 m)')
+    expect(notes).toEqual([])
+  })
+  it('sous le glossaire, une phrase, un fil sans quantité et une rangée de tableau restent en note', () => {
+    const lines = ['m. = maille(s)', 'Prendre les aiguilles 3,5 mm pour les côtes.', 'Avec les aiguilles 6 mm, tricoter comme ceci :', 'Laine et mohair, environ 210 m', 'Aiguilles 3,5 mm 28 30 32']
+    const { reference, notes } = extractReference([sec('ABRÉVIATIONS', 'abbr', lines)], { n: 1 })
+    expect(notes).toEqual(lines.slice(1))
+    expect(mat(reference, 'Aiguilles/Crochet')).toBe('')
+    expect(mat(reference, 'Fil')).toBe('')
+  })
+  it('un bloc Aiguilles existe déjà : la ligne du glossaire le complète ; plein (6 lignes), elle reste en note', () => {
+    const run = (k) => extractReference([sec('AIGUILLES', 'aiguilles', Array.from({ length: k }, (_, i) => `Aiguilles ${i + 4} mm`)), sec('ABRÉVIATIONS', 'abbr', ['m. = maille(s)', 'Aiguilles 3,5 mm'])], { n: 1 })
+    expect(mat(run(1).reference, 'Aiguilles/Crochet')).toBe('Aiguilles 4 mm\nAiguilles 3,5 mm')
+    expect(run(1).notes).toEqual([])
+    expect(run(6).notes).toEqual(['Aiguilles 3,5 mm'])
+  })
+  it('un échantillon déjà lu dans l’introduction n’est pas remplacé par celui du glossaire', () => {
+    const intro = { title: '', ref: null, intro: true, kind: 'pelote', lines: [{ text: '20 mailles sur 10 cm' }] }
+    const { reference, notes } = extractReference([intro, sec('ABRÉVIATIONS', 'abbr', ['m. = maille(s)', '18 mailles sur 10 cm'])], { n: 1 })
+    expect(mat(reference, 'Échantillon')).toBe('20 mailles sur 10 cm')
+    expect(notes).toEqual(['18 mailles sur 10 cm'])
   })
   // Protège le libellé nu « Verbrauch » : il suit sa quantité de pelotes dans le bloc Fil (railway-pillow-de).
   it('« Verbrauch » nu reste en tête de sa quantité de pelotes, dans le bloc Fil', () => {
@@ -3080,8 +3182,7 @@ describe('extractReference — Bug 2 : filet de sécurité, aucune ligne ne disp
   })
   // Trou structurel documenté (commit 475250bd n'a corrigé que le cas ciblé
   // « [ ] indique que… ») : une ligne SANS séparateur clé/valeur ET SANS ponctuation
-  // finale traverse execAbbrLine, execNotationLegendLine, formRejectedAbbrLine ET
-  // looksLikeSetupProseLine sans être captée par aucun des quatre.
+  // finale traverse execAbbrLine et execNotationLegendLine sans être captée.
   it('ref==="abbr" : une ligne sans séparateur clé/valeur ni ponctuation finale (trou structurel) n’est pas jetée — recueillie en note', () => {
     const abbrSec = sec('ABRÉVIATIONS', 'abbr', ['[ ] voir le diagramme page 3'])
     const { reference, notes } = extractReference([abbrSec], { n: 1 })
@@ -3130,7 +3231,7 @@ describe('mesures finies en double unité (Croissant Sweater)', () => {
     reader.reference.tabs.flatMap((t) => t.blocks).find((b) => b.sizeTable)?.sizeTable
   const rowOf = (tab, label) => tab.rows.find((r) => r.label === label)
 
-  it('9 colonnes de tailles ; la moitié métrique est lue, la moitié en pouces ignorée', () => {
+  it('9 colonnes de tailles ; la moitié métrique et la moitié en pouces sont lues, deux rangées par mesure', () => {
     const { reader } = buildReaderFromPages(pagesCroissant())
     expect(reader.sizeLabels).toEqual(['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'])
     const tab = tableOf(reader)
@@ -3143,6 +3244,13 @@ describe('mesures finies en double unité (Croissant Sweater)', () => {
       ['38', '38.5', '39', '39', '53.5', '54', '54', '54', '54.5'])
     expect(rowOf(tab, 'Sleeve cuff circumference').values).toEqual(
       ['19', '19', '19', '19', '26', '26', '26', '26', '26'])
+    expect(rowOf(tab, 'Bust circumference, in').values).toEqual(
+      ['36”', '39.75”', '43.5”', '48.5”', '53.25”', '57.5”', '60.75”', '64.25”', '68”'])
+    expect(rowOf(tab, 'Sleeve length underarm to cuff, in').values).toEqual(Array(9).fill('19.75”'))
+    // Le texte après les valeurs reste lisible.
+    const all = JSON.stringify(reader)
+    expect(all).toContain('(or desired length)')
+    expect(all).toContain('all sizes (or desired length)')
     // Aucune ligne fantôme issue de la moitié en pouces (« cm / ») ni d'une phrase.
     expect(tab.rows.every((r) => r.values.length === 9)).toBe(true)
     expect(tab.rows.some((r) => /^cm\s*\//.test(r.label) || /^There are/i.test(r.label))).toBe(false)
@@ -3189,9 +3297,56 @@ describe('mesures finies en double unité (Croissant Sweater)', () => {
   const rowsOf = (ref) =>
     ref.tabs.find((t) => t.id === 'tailles')?.blocks.flatMap((b) => b.sizeTable?.rows || []) || []
 
+  const mesures = (...lines) => {
+    const { reference, notes } = extractReference(
+      [{ ref: 'mesures', title: 'Mesures', kind: 'autre', lines: lines.map((text) => ({ text, consumed: false })) }], { n: 3 })
+    const table = reference.tabs.flatMap((t) => t.blocks).find((b) => b.sizeTable)?.sizeTable
+    return { rows: (table?.rows || []).map((r) => [r.label, ...r.values]), notes }
+  }
+  it.each([
+    ['Largeur : 50 (53, 56) cm, se détend un peu', [['Largeur', '50', '53', '56']], 1],
+    ['Largo: 66 cm o longitud preferida', [['Largo', '66', '66', '66']], 1],
+    ['Width: 52 (56) 59 cm / 20.4” (22”) 23.2”', [['Width', '52', '56', '59']], 1],
+    ['Largeur: 48 (52, 56) cm (18.9 (20.5, 22) inches)', [['Largeur', '48', '52', '56'], ['Largeur, in', '18.9”', '20.5”', '22”']], 0],
+    ['Length: 220 cm / 87”', [['Length', '220', '220', '220'], ['Length, in', '87”', '87”', '87”']], 0],
+    ['Bust 80 (90) 100 cm Length 50 (52) 54 cm', [['Bust', '80', '90', '100'], ['Length', '50', '52', '54']], 0],
+    ['50 (53, 56) cm / 20 (21, 22) in', [], 1],
+  ])('« %s » : rien ne se perd, ce qui ne tient pas dans le tableau part en note', (line, rows, noteCount) => {
+    const r = mesures(line)
+    expect(r.rows).toEqual(rows)
+    expect(r.notes.map((t) => t.replace(/ :/, ':'))).toEqual(noteCount ? [line.replace(/ :/, ':')] : [])
+  })
+
+  it('« Taille: 65 (72, 80) cm » (tour de taille) est une rangée, « Tailles: S (M) L » non', () => {
+    const { reference, notes } = extractReference(
+      [{ ref: 'mesures', title: 'Mesures', kind: 'autre', lines: ['Tailles: S (M) L', 'Taille: 65 (72, 80) cm'].map((text) => ({ text, consumed: false })) }],
+      { n: 3, sizeLabels: ['S', 'M', 'L'] })
+    const rows = reference.tabs.flatMap((t) => t.blocks).find((b) => b.sizeTable).sizeTable.rows
+    expect(rows.map((r) => [r.label, ...r.values])).toEqual([['Taille', '65', '72', '80']])
+    expect(notes).toEqual([])
+  })
+
+  it('une ligne de tailles qui dit autre chose que les tailles reste en note', () => {
+    const run = (text, sizeLabels) => extractReference(
+      [{ ref: 'mesures', title: 'Mesures', kind: 'autre', lines: [{ text, consumed: false }] }], { n: sizeLabels.length, sizeLabels }).notes
+    const S3 = ['S', 'M', 'L']
+    expect(run('Tailles: S (M) L selon la coupe', S3)).toEqual(['Tailles: S (M) L selon la coupe'])
+    expect(run('Taille: selon le téléphone', ['Taille unique'])).toEqual(['Taille: selon le téléphone'])
+    expect(run('Tailles: S (M) L', S3)).toEqual([])
+    expect(run('Taille: Taille unique', ['Taille unique'])).toEqual([])
+  })
+
+  it('« Tailles: 65 (72, 80) cm » quand les tailles sont ces mesures : la liste des tailles, pas une rangée', () => {
+    const { reference, notes } = extractReference(
+      [{ ref: 'mesures', title: 'Mesures', kind: 'autre', lines: [{ text: 'Tailles: 65 (72, 80) cm', consumed: false }] }],
+      { n: 3, sizeLabels: ['65', '72', '80'] })
+    expect(reference.tabs.flatMap((t) => t.blocks).filter((b) => b.sizeTable)).toEqual([])
+    expect(notes).toEqual([])
+  })
+
   it('les quantités de fil par taille après Notions/Suggested yarn ne sont pas des rangées du tableau', () => {
     const ref = reference([...lignesMesures, ...lignesSuite])
-    expect(rowsOf(ref).map((r) => r.label)).toEqual(['Bust circumference', 'Sleeve length underarm to cuff'])
+    expect(rowsOf(ref).map((r) => r.label)).toEqual(['Bust circumference', 'Sleeve length underarm to cuff', 'Sleeve length underarm to cuff, in'])
     // Le Matériel existe et contient la ligne des accessoires.
     expect(JSON.stringify(ref.tabs.filter((t) => t.id !== 'tailles'))).toMatch(/16 stitch markers/)
   })
@@ -3299,5 +3454,86 @@ describe('mesures finies en double unité (Croissant Sweater)', () => {
     const autre = sec('STORLEK', 'mesures', ['S (M, XXL)'])
     extractReference([autre], { n: 2, sizeLabels: ['S/M', 'L/XL'] })
     expect(autre.lines[0].consumed).toBeFalsy()
+  })
+})
+
+describe('extractReference : entrées de chapitre', () => {
+  const entry = (title, ref, texts) => ({ ...sec(title, ref, texts), chapterEntry: true })
+  it('une technique = une entrée, ses « Set up: … » et « Step 1: … » restent dans son texte', () => {
+    const { reference } = extractReference([
+      entry('Garter stitch (g st)', 'techniques', ['Knit every row.']),
+      entry('Stretchy bind-off', 'techniques', ['Set up: cut the yarn.', 'Step 1: pull the tail through.', 'Yarn: any leftover will do.']),
+    ], { n: 1 })
+    const blocks = reference.tabs.find((t) => t.id === 'tech').blocks
+    expect(blocks.map((b) => [b.h3, b.p.join('\n')])).toEqual([
+      ['Garter stitch (g st)', 'Knit every row.'],
+      ['Stretchy bind-off', 'Set up: cut the yarn.\nStep 1: pull the tail through.\nYarn: any leftover will do.'],
+    ])
+    expect(reference.tabs.map((t) => t.id)).toEqual(['tech'])
+  })
+  it('un conseil = une puce « titre : texte », même s’il parle de fil ou d’échantillon', () => {
+    const { reference } = extractReference([
+      entry('Pick a yarn you love', 'tips', ['Take a yarn that feels nice.', 'Yarn: 100% wool is warm.']),
+      entry('Stay calm', 'tips', ['There is no hurry.']),
+    ], { n: 1 })
+    expect(JSON.stringify(reference)).toContain('Pick a yarn you love: Take a yarn that feels nice. Yarn: 100% wool is warm.')
+    expect(JSON.stringify(reference)).toContain('Stay calm: There is no hurry.')
+    expect(reference.tabs.map((t) => t.id)).not.toContain('yarn')
+  })
+  it('les fournitures vont telles quelles dans leur rubrique, sans plafond ni report au Matériel', () => {
+    const fil = Array.from({ length: 12 }, (_, i) => `Soft Wool ${i + 1}, 100 m / 50 g`)
+    const { reference } = extractReference([
+      entry('What you need', 'fil', fil),
+      entry('Gauge', 'echantillon', ['14 stitches = 10 cm on 6 mm needles']),
+      entry('Needles', 'aiguilles', ['6 mm circular needle', 'Treat this needle size as a starting point.']),
+      entry('Other necessities', 'materiel', ['Cable needle', 'Wool: a scrap for the markers']),
+    ], { n: 1 })
+    const blocks = Object.fromEntries(reference.tabs[0].blocks.map((b) => [b.h3, b.p.join('\n').split('\n')]))
+    expect(blocks).toEqual({
+      Échantillon: ['14 stitches = 10 cm on 6 mm needles'],
+      'Aiguilles/Crochet': ['6 mm circular needle', 'Treat this needle size as a starting point.'],
+      Fil: fil,
+      Matériel: ['Cable needle', 'Wool: a scrap for the markers'],
+    })
+  })
+  it('un conseil glissé dans les fournitures n’a pas de titre : son texte seul fait la puce', () => {
+    const { reference } = extractReference([entry('', 'tips', ['TIP: take a similar', 'meterage.'])], { n: 1 })
+    expect(reference.tabs[0].blocks[0].p).toEqual(['TIP: take a similar meterage.'])
+  })
+  it('une page d’explication garde tout son texte : aucune étiquette n’en est tirée', () => {
+    const guide = { ...sec('Different yarn alternatives', null, ['Yarn: Lama Light, 100 m / 50 g', 'Needles: 6 mm'], 'infos'), guide: true }
+    const { reference } = extractReference([guide], { n: 1 })
+    expect(reference.tabs).toEqual([])
+    expect(guide.lines.some((l) => l.consumed)).toBe(false)
+  })
+})
+
+describe('extractReference : échantillon imprimé sous le glossaire', () => {
+  it('« Échantillon : valeur » va au bloc Échantillon, pas au glossaire', () => {
+    const { reference } = extractReference([sec('ABRÉVIATIONS', 'abbr', ['xx = point inventé', 'Échantillon : 17 m. au carré témoin'])], { n: 1 })
+    expect(reference.abbrFull.map(([k]) => k)).toEqual(['xx'])
+    expect(JSON.stringify(reference.tabs.find((tab) => tab.id === 'materiel'))).toContain('17 m. au carré témoin')
+  })
+
+  it('ne remplace pas un échantillon déjà ramassé hors rubrique : les deux textes restent', () => {
+    const out = extractReference([
+      sec('Présentation', null, ['22 m. x 30 rangs = 10 x 10 cm au point témoin']),
+      sec('ABRÉVIATIONS', 'abbr', ['xx = point inventé', 'Tension : 17 m. au carré témoin']),
+    ], { n: 1 })
+    const all = JSON.stringify(out)
+    expect(all).toContain('22 m. x 30 rangs')
+    expect(all).toContain('17 m. au carré témoin')
+  })
+})
+
+describe('extractReference : échantillon relevé hors rubrique puis écrit sous une autre', () => {
+  it('« Échantillon : … » sous Matériel n’efface pas celui de la présentation', () => {
+    const out = extractReference([
+      sec('Présentation', null, ['22 m. x 30 rangs = 10 x 10 cm au point témoin']),
+      sec('MATÉRIEL', 'materiel', ['Échantillon : 17 m. au carré témoin']),
+    ], { n: 1 })
+    const all = JSON.stringify(out)
+    expect(all).toContain('22 m. x 30 rangs')
+    expect(all).toContain('17 m. au carré témoin')
   })
 })

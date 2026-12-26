@@ -222,6 +222,67 @@ describe('splitSymbolFont : étiquettes numériques du diagramme', () => {
   })
 })
 
+// Composition du texte : une grille écrite en ponctuation (« ! ! " " & ») dans une police au nom
+// neutre (nom perdu à l'export, ou police jamais résolue). Un cas réel, p48 à p61, a ces mêmes glyphes,
+// dans une police StitchFiddle. Texte inventé.
+describe('splitSymbolFont : grille reconnue à la composition du texte', () => {
+  const neutral = (f) => ({ g: 'ABCDEF+CustomFont1', t: 'Calibri' })[f] || ''
+  const row = '! ! ! ! ! " " " " " " " " " & & & &' // 18 glyphes
+  const grid = (n = 12) => Array.from({ length: n }, (_, i) => mk(row, 'g', 100, 200 + i * 12))
+  const prose = [
+    mk('Work the chart from right to left!', 't', 20, 60),
+    mk('Remember: mark every repeat (12 sts)!', 't', 20, 45),
+  ]
+
+  it('une page de lignes de glyphes donne une zone, la prose reste', () => {
+    const res = splitSymbolFont([...prose, ...grid()], neutral)
+    expect(res).not.toBeNull()
+    expect(res.rest).toEqual(prose)
+    expect(res.box).toEqual({ x0: 97, y0: 197, x1: 100 + row.length * 5 + 3, y1: 200 + 11 * 12 + 10 + 3 })
+  })
+
+  it('même grille, un item par case, et nom de police inconnu (police jamais résolue)', () => {
+    const cells = Array.from({ length: 200 }, (_, i) => mk(i % 5 < 2 ? '!' : '&', 'g', 100 + (i % 20) * 8, 200 + Math.floor(i / 20) * 8))
+    const res = splitSymbolFont([...prose, ...cells], () => '')
+    expect(res?.rest).toEqual(prose)
+  })
+
+  it('un titre écrit dans la police de la grille reste, le glyphe posé devant part', () => {
+    const own = mk('CABLE & LACE CHART FOR SIZE 1', 'g', 100, 400)
+    const title = mk('1/1 RC LEAF CHART FOR SIZE 1', 't', 40, 380)
+    const res = splitSymbolFont([mk('$', 'g', 30, 380), title, own, ...grid()], neutral)
+    expect(res?.rest).toEqual([title, own])
+  })
+
+  it('un signe isolé de la police de texte reste (« = » d\'une légende)', () => {
+    const eq = mk('=', 't', 40, 380)
+    const res = splitSymbolFont([eq, mk('no stitch', 't', 50, 380), ...grid()], neutral)
+    expect(res?.rest).toContain(eq)
+  })
+
+  it('une vraie page de texte avec quelques « ! » reste entière', () => {
+    const page = Array.from({ length: 20 }, (_, i) => mk('Knit to the end of the row, turn! Well done!', 't', 20, 700 - i * 14))
+    expect(splitSymbolFont([...page, mk('!', 't', 20, 40), mk('! ! !', 't', 20, 30)], neutral)).toBeNull()
+  })
+
+  it('points de conduite, filets et séparateurs ne sont pas une grille', () => {
+    const lines = ['. . . . . . . . . . . . . . . .', '- - - - - - - - - - - - - - - -', '* * * * * * * * * * * * * * * *', '_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _']
+    expect(splitSymbolFont(Array.from({ length: 40 }, (_, i) => mk(lines[i % 4], 'g', 20, 700 - i * 14)), neutral)).toBeNull()
+  })
+
+  it('un filet fait d\'un seul signe répété n\'est pas une grille', () => {
+    expect(splitSymbolFont(Array.from({ length: 20 }, (_, i) => mk('= = = = = = = = = = = =', 'g', 20, 700 - i * 14)), neutral)).toBeNull()
+  })
+
+  it('sous les seuils : rien n\'est retiré', () => {
+    // 8 lignes de 18 glyphes = 144, sous MIN_GLYPHS.
+    expect(splitSymbolFont([...prose, ...grid(8)], neutral)).toBeNull()
+    // 216 glyphes noyés dans une page de texte, sous MIN_SHARE.
+    const page = Array.from({ length: 20 }, (_, i) => mk('Knit to the end of the row and turn', 't', 20, 700 - i * 14))
+    expect(splitSymbolFont([...page, ...grid()], neutral)).toBeNull()
+  })
+})
+
 // Fausse page : getTextContent, getOperatorList, commonObjs
 // Les polices n'apparaissent dans commonObjs qu'après un getOperatorList réussi.
 function fakePage(items, { realNames = { f1: 'FAAAAA+kunststricken' }, opError = false, late = false } = {}) {
@@ -268,23 +329,26 @@ describe('readPageText', () => {
     expect(r.styles).toEqual({ f1: {} })
   })
 
-  it('deux pages avec le même cache : getOperatorList appelée une seule fois', async () => {
+  // La liste des opérations sert aussi à écarter le texte jamais peint : elle est lue à chaque page
+  // (pdf.js la garde en mémoire d'un appel à l'autre), mais les polices déjà vues ne le redemandent pas.
+  it('deux pages avec le même cache : la seconde ne relit pas les polices déjà connues', async () => {
     const cache = new Map()
     const p1 = fakePage(pageItems())
     const p2 = fakePage(pageItems())
     await readPageText(p1, cache)
     await readPageText(p2, cache)
-    expect(p1.getOperatorList.mock.calls.length + p2.getOperatorList.mock.calls.length).toBe(1)
-    expect(p2.getOperatorList).not.toHaveBeenCalled()
+    expect(p2.getOperatorList).toHaveBeenCalledTimes(1)
+    expect(p2.commonObjs.has).not.toHaveBeenCalled()
+    expect(p2.commonObjs.get).not.toHaveBeenCalled()
   })
 
-  it('un échec de résolution est mémorisé : pas de nouvel appel', async () => {
+  it('un échec de résolution est mémorisé : pas de nouvelle attente', async () => {
     const cache = new Map()
     const p1 = fakePage(pageItems(), { realNames: {} })
     const p2 = fakePage(pageItems(), { realNames: {} })
     await readPageText(p1, cache)
     await readPageText(p2, cache)
-    expect(p2.getOperatorList).not.toHaveBeenCalled()
+    expect(p2.commonObjs.get).not.toHaveBeenCalled()
     expect(cache.get('f1')).toBe('')
   })
 
@@ -303,6 +367,14 @@ describe('readPageText', () => {
     const r = await readPageText(fakePage(items), new Map())
     expect(r.zone).toBeNull()
     expect(r.items).toBe(items)
+  })
+
+  it('grille reconnue à la composition : zone, et les autres glyphes de police de tricot sortent aussi', async () => {
+    const words = mk('Rang 1', 'f2', 10, 10)
+    const items = [...Array.from({ length: 12 }, (_, i) => mk('! ! ! ! ! " " " " " " " " " & & & &', 'f9', 100, 200 + i * 12)), mk('a', 'f1', 5, 10), words]
+    const r = await readPageText(fakePage(items, { realNames: { f1: 'FAAAAA+kunststricken', f2: 'Calibri', f9: 'CustomFont1' } }), new Map())
+    expect(r.zone).not.toBeNull()
+    expect(r.items).toEqual([words])
   })
 
   it('getOperatorList qui rejette : pas d\'exception, zone nulle, items identiques', async () => {

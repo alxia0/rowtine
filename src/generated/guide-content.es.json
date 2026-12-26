@@ -4318,7 +4318,7 @@
                   "italic": false
                 },
                 {
-                  "text": ". Nada de esto se memoriza: cada vuelta al stock parte sin filtro, ordenado por marca.",
+                  "text": ". El orden elegido se memoriza en el dispositivo; el filtro no: cada vuelta al stock parte sin filtro.",
                   "bold": false,
                   "italic": false
                 }
@@ -5034,6 +5034,66 @@
           "type": "paragraph",
           "spans": [
             {
+              "text": "Un segundo subapartado, ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Proveedores",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ", está arriba en esta pantalla, junto a ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Gastos",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ". Lista tus tiendas y cada ficha se puede modificar: nombre, dirección, teléfono, sitio web, correo y notas. Para añadir una, toca ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Añadir un proveedor",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ". En el formulario de una lana o de una herramienta, el campo ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Proveedor",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " te ofrece tus fichas; ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Otro…",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " te deja escribir un nombre y la ficha se crea sola. Si cambias el nombre de un proveedor, el nuevo nombre se aplica en todas partes. Si eliminas uno, su nombre sigue escrito en sus lanas y herramientas, que simplemente dejan de estar vinculadas a una ficha.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "spans": [
+            {
               "text": "> ",
               "bold": false,
               "italic": false
@@ -5149,7 +5209,17 @@
                   "italic": false
                 },
                 {
-                  "text": ", y solo en los tipos que lo tienen: es opcional en Otra aguja, y un Cable no tiene. Lo eliges en la lista, donde cada número en milímetros lleva su equivalente estadounidense cuando existe. En un ganchillo, la lista va de los números finos (0,6 mm) hasta 25 mm, y es el material el que elige el equivalente: en ",
+                  "text": ", y solo en los tipos que lo tienen: es opcional en Otra aguja, y un Cable no tiene. En cambio, un cable introducido solo recibe un ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Diámetro de la conexión",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " (Mini, S o L), útil cuando tienes cables de la misma longitud con conexiones distintas. Lo eliges en la lista, donde cada número en milímetros lleva su equivalente estadounidense cuando existe. En un ganchillo, la lista va de los números finos (0,6 mm) hasta 25 mm, y es el material el que elige el equivalente: en ",
                   "bold": false,
                   "italic": false
                 },
@@ -5544,7 +5614,27 @@
                   "italic": false
                 },
                 {
-                  "text": ": desmárcala, o marca un número para sustituirlo.",
+                  "text": ": desmárcala, o marca un número para sustituirlo. Bajo los números, la sección ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Cables",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " también te permite tomar un cable del juego ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "sin elegir número de aguja ni de ganchillo",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": una casilla por longitud y por diámetro.",
                   "bold": false,
                   "italic": false
                 }
@@ -6056,6 +6146,106 @@
             },
             {
               "text": ".",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "spans": [
+            {
+              "text": "También puedes ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "marcar eventos",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " en el calendario, para recordar por qué una semana fue tranquila: vacaciones, mudanza, enfermedad, una feria. En la pantalla ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Estadísticas",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ", pulsa ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Añadir un evento",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ", o toca primero una casilla de la cuadrícula y luego ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Añadir un evento este día",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ". Ponle un título, una nota si quieres, y activa ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Un periodo",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " para elegir una fecha de fin; si no, dura un solo día. Los días afectados llevan una banda en la cuadrícula, y el evento aparece también en la pestaña ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Estadísticas",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " de cada proyecto cuyo periodo lo solapa. Toca un evento para modificarlo o eliminarlo (se pide confirmación). Debajo de las estadísticas, la lista ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Tus eventos",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " los mantiene todos a mano, con sus fechas, incluso un viaje futuro o un evento más antiguo que la cuadrícula: tócalo para abrirlo. Un evento ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "nunca",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " cuenta como día de trabajo: no cambia tus días activos ni tu racha. Se guarda con la copia de seguridad de tu carpeta, pero no se incluye en un archivo ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": ".rowtine",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ", y la app no envía recordatorios.",
               "bold": false,
               "italic": false
             }

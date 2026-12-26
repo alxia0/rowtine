@@ -124,7 +124,8 @@ describe('ToolDetailView', () => {
     expect(fieldValue(w, f.quantity)).toBe('2')
     expect(fieldValue(w, f.purchasedAt)).toBe('01/06/2026')
     expect(fieldValue(w, f.price.replace('{symbol}', '€'))).toBe('12,50')
-    expect(fieldValue(w, f.shop)).toBe('La Droguerie')
+    expect(fr.supplierSelect.label).toBe('Fournisseur')
+    expect(fieldValue(w, fr.supplierSelect.label)).toBe('La Droguerie')
     expect(fieldValue(w, f.storedIn)).toBe('Tiroir bleu')
     expect(fieldValue(w, f.status)).toBe(fr.tools.statuses.lent)
     expect(fieldValue(w, f.notes)).toBe('Prêtée à Marie')
@@ -142,6 +143,13 @@ describe('ToolDetailView', () => {
     const { w } = await mountView({ category: 'hook', type: 'tunisian', sizeMm: 5, lengthCm: 30, handle: 'ergonomic', tunisianKind: 'cabled' })
     expect(fieldValue(w, f.handle)).toBe(fr.tools.handles.ergonomic)
     expect(fieldValue(w, f.tunisianKind)).toBe(fr.tools.tunisianKinds.cabled)
+  })
+
+  it('un câble seul montre sa longueur avec son diamètre', async () => {
+    const { w } = await mountView({ category: 'needle', type: 'cable', lengthCm: 80, cableJoin: 'l' })
+    expect(fieldValue(w, f.length)).toBe('80 cm L')
+    const { w: sans } = await mountView({ category: 'needle', type: 'cable', lengthCm: 80, cableJoin: null })
+    expect(fieldValue(sans, f.length)).toBe('80 cm')
   })
 
   it('un kit liste les tailles et les longueurs de câble présentes', async () => {
@@ -355,6 +363,18 @@ describe('ToolDetailView : tailles et câbles pris d’un kit', () => {
     const lines = w.findAll('[data-test="kit-cable"]')
     expect(lines.map((e) => e.text())).toEqual(['80 cm S ×2', tk('tools.kitCableTaken', { cable: '80 cm L', n: 1, names: 'Bonnet' }), '100 cm'])
     expect(w.text()).not.toMatch(/\bs\b|\bmini\b/)
+  })
+  it('un câble pris seul (sans taille) : aucune taille prise, kit libre, câble compté, projet listé, pas de « null »', async () => {
+    const { w } = await mountView(
+      { ...ZING, kitCables: [80, 80, 100], status: 'available' },
+      { projects: (id) => [{ name: 'Bonnet', status: 'wip', kitPicks: [{ toolId: id, sizeMm: null, cableCm: 80, cableJoin: null }] }] },
+    )
+    const tk = i18n.global.t
+    expect(w.findAll('[data-test="kit-size"]').map((e) => e.text())).toEqual(['4 mm · US 6', '5 mm · US 8'])
+    expect(w.findAll('[data-test="kit-cable"]').map((e) => e.text())).toEqual([tk('tools.kitCableTaken', { cable: '80 cm ×2', n: 1, names: 'Bonnet' }), '100 cm'])
+    expect(w.get('[data-test="tool-state"]').text()).toBe(fr.tools.statuses.available)
+    expect(w.findAll('[data-test="tool-project"]').map((l) => l.text())).toEqual(['Bonnet'])
+    expect(w.text()).not.toMatch(/null|NaN|undefined/)
   })
   it('les projets qui prennent une taille du kit figurent dans « Projets »', async () => {
     const { w } = await mountView(ZING, {

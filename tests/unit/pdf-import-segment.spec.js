@@ -760,10 +760,9 @@ describe('segmentSections', () => {
     // paragraphe (fin de bloc de travail) → isSpacedTitle la promouvait à tort en titre de
     // section fantôme. La garde anti-phrase-coupée existante (ligne suivante à espacement
     // normal ET en minuscule) ne s'applique PAS ici puisque la ligne suivante, « FINISHING »,
-    // est en MAJUSCULES — sans garde dédiée, la section fantôme (0 ligne, titre sans
-    // parenthèses donc non rescapable par isRescuableTitle) est jetée en silence par
-    // mergeEmptyTitledSections : la ligne — et son compte de mailles final — disparaît
-    // intégralement du .md produit.
+    // est en MAJUSCULES — sans garde dédiée, la section fantôme (0 ligne) est réduite par
+    // mergeEmptyTitledSections à une remarque de la section suivante : la ligne et son compte
+    // de mailles quittent leur section.
     // 2 pages, comme le fragment de légende photo plus haut : le fragment doit être hors
     // page 0 (sans quoi la rétrogradation générique « mini-section page 0 » masquerait le
     // bug indépendamment du correctif visé), et sa section précédente n'est pas une section
@@ -2444,9 +2443,8 @@ describe('segmentSections — soupape de sûreté des sections de référence', 
   // (taille 14 sur un corps à 8, non gras — promu par la SEULE grande police) est suivi
   // de l'étiquette faible « Le fond: » (gap 29 pour un interligne modal ~9), puis de
   // rangs, puis « Les parois: », etc. Chaque étiquette faible ouvrait sa PROPRE section,
-  // laissant la section « Panier … » VIDE — mergeEmptyTitledSections (assemble.js) la
-  // jetait alors en silence (isRescuableTitle exige une parenthèse) : les 3 titres de
-  // taille disparaissaient du document. Garde SUPPRESS-ONLY au site d'appel
+  // laissant la section « Panier … » VIDE : les 3 titres de taille n'étaient plus des
+  // sections. Garde SUPPRESS-ONLY au site d'appel
   // (subLabelUnderDimensionalTitle, segment.js) : l'étiquette faible retombe en LIGNE
   // de la section dimensionnelle courante — sticky sur le TITRE de cur, pas sur sa
   // vacuité, pour couvrir aussi « Les parois: » une fois la section alimentée.
@@ -2752,5 +2750,429 @@ describe('segmentSections — rétrogradation mini-section : un fragment du titr
     ]]
     const secs = segmentSections(pages, { docTitle: 'Chaussettes à motifs de losanges' })
     expect(secs.map((s) => s.title)).not.toContain('Borduurnaald')
+  })
+})
+
+// Chapitre « Techniques » : un titre très au-dessus du corps (≥ 1,45 fois) chapeaute des noms de
+// technique écrits dans le corps du texte, détachés par un blanc. Page inventée, géométrie d'un vrai
+// patron (corps 9, interligne 12, blanc de paragraphe 24).
+// [texte, écart avec la ligne précédente, taille]
+const chapterPage = (rows) => {
+  let y = 700
+  return rows.map(([text, gap = 12, size = 9]) => L(text, { size, y: (y -= gap) }))
+}
+const TECHNIQUES_ROWS = [
+  ['Techniques', 0, 20],
+  ['Abbreviations used here:', 23, 14],
+  ['BO = bind off', 12, 11],
+  ['CO = cast on', 12, 11],
+  ['Starting the work', 24],
+  ['Looped cast on', 12],
+  ['Make a loop around your thumb and slide it onto the needle, then tighten it'],
+  ['gently before you make the following one.'],
+  ['Garter stitch (g st)', 24],
+  ['Knit every row of the piece. This makes a thick and stretchy fabric that never'],
+  ['curls at the edges.'],
+  ['3x3 ribbing', 24],
+  ['Alternate three knit and three purl stitches along the row, and work them as'],
+  ['they appear on the following rows.'],
+  ['With yarn held in front (yif)', 24],
+  ['Bring the working yarn between the needles before you work the stitch.'],
+  ['(Knit) as established', 24],
+  ['Go on in the same manner as on the rows before, following the texture you see.'],
+  ['Purl 3 together through the back loops (p3tog tbl)', 24],
+  ['Insert the needle into three loops at once from the back and purl them as one.'],
+  ['Set up: Slide the needle into the first loop and leave it there until the end.', 24],
+  ['When the round ends with a purl stitch:', 24],
+  ['Insert the needle into the last loop and pull the tail through both of them.'],
+  ['The model has a bust of 87 cm and is 172 cm', 24], // légende de photo, pas une technique
+  ['tall; she wears the second size with the long sleeves.'],
+]
+const BODY_PAGE = [
+  ['Back panel', 0, 14],
+  ['Cast on 40 stitches with the thick needles and work in garter stitch for a while.'],
+  ['Row 1: knit all the stitches until you reach the end of the row.'],
+  ['Shaping the slope', 24],
+  ['Row 2: knit two stitches together at the start and at the end of the row.'],
+]
+
+describe('segmentSections : chapitre Techniques', () => {
+  const secs = segmentSections([chapterPage(TECHNIQUES_ROWS), chapterPage(BODY_PAGE)])
+  const tech = secs.filter((s) => s.ref === 'techniques' && s.lines.length)
+  it('chaque nom de technique ouvre une entrée techniques, aucune section ordinaire', () => {
+    expect(tech.map((s) => s.title)).toEqual([
+      'Starting the work: Looped cast on',
+      'Garter stitch (g st)',
+      '3x3 ribbing',
+      'With yarn held in front (yif)',
+      '(Knit) as established',
+      'Purl 3 together through the back loops (p3tog tbl)',
+    ])
+    expect(tech.every((s) => s.chapterEntry)).toBe(true)
+    expect(secs.some((s) => s.ref === 'fil')).toBe(false)
+  })
+  it('les abréviations gardent leur rubrique, le chapitre reprend derrière', () => {
+    expect(secs.find((s) => s.ref === 'abbr').lines.map((l) => l.text)).toEqual(['BO = bind off', 'CO = cast on'])
+  })
+  it('« Set up: » et un sous-titre à deux-points restent dans le texte de leur technique', () => {
+    expect(tech[5].lines.map((l) => l.text)).toEqual(TECHNIQUES_ROWS.slice(-6).map((r) => r[0]))
+  })
+  it('le titre fort suivant ferme le chapitre', () => {
+    expect(secs.slice(-2).map((s) => [s.title, s.ref, s.lines.length])).toEqual([
+      ['Back panel', null, 2], ['Shaping the slope', null, 1],
+    ])
+  })
+  it('un titre « Techniques » à peine plus grand que le corps ne chapeaute rien (le tricot suit)', () => {
+    const rows = [
+      ['Techniques', 0, 11.4], ['Magic loop and short rows are used here, see the videos on the site.'],
+      ['First colour block', 24], ['Cast on 40 stitches with the thick needles and work in garter stitch for a while.'],
+    ]
+    const out = segmentSections([[], chapterPage(rows)])
+    expect(out.map((s) => [s.title, s.ref])).toEqual([['Techniques', 'techniques'], ['First colour block', null]])
+  })
+  it('un titre composé (« Techniques et vidéos ») n’ouvre pas de chapitre', () => {
+    const rows = [
+      ['TECHNIQUES ET VIDÉOS UTILES', 0, 20], ['Le montage souple est expliqué en images sur le site de la créatrice.'],
+      ['Bordure souple', 24], ['Monter 40 mailles avec les grosses aiguilles et tricoter au point mousse.'],
+    ]
+    const out = segmentSections([chapterPage(rows)])
+    expect(out.some((s) => s.chapterEntry)).toBe(false)
+  })
+  it('une pièce du vêtement en petit corps ferme le chapitre au lieu d’y entrer', () => {
+    const out = segmentSections([chapterPage([
+      ...TECHNIQUES_ROWS.slice(0, 1), ...TECHNIQUES_ROWS.slice(8, 11),
+      ['Sleeves', 24], ['Cast on 40 stitches with the thick needles and work in garter stitch for a while.'],
+      ['Finishing', 24], ['Weave in the ends and block the piece to the measurements given on the first page.'],
+    ])])
+    expect(out.find((s) => s.title === 'Sleeves').ref).toBe(null)
+    expect(out.find((s) => s.title === 'Finishing').ref).toBe(null)
+  })
+})
+
+const TIPS_ROWS = [
+  ['Tips and tricks', 0, 20],
+  ['Pick a yarn you love', 34],
+  ['Take a yarn that feels nice in your hands and that suits the season in which'],
+  ['the garment will be worn.'],
+  ['Block a gauge swatch', 24],
+  ['Wash it the way you will wash the garment, then measure it when it is dry.'],
+  ['Stay calm', 24],
+  ['A mistake can always be undone, there is no hurry at all.'],
+]
+
+describe('segmentSections : chapitre Conseils', () => {
+  it('chaque conseil est une entrée de la rubrique, aucune section fil ni échantillon', () => {
+    const secs = segmentSections([chapterPage(TIPS_ROWS), chapterPage(BODY_PAGE)])
+    expect(secs.filter((s) => s.ref).map((s) => [s.title, s.ref, s.lines.length])).toEqual([
+      ['Pick a yarn you love', 'tips', 2], ['Block a gauge swatch', 'tips', 1], ['Stay calm', 'tips', 1],
+    ])
+  })
+  it('même chose en français, en espagnol et en allemand', () => {
+    for (const title of ['Conseils et astuces', 'Consejos y trucos', 'Tipps und Tricks']) {
+      const secs = segmentSections([chapterPage([[title, 0, 20], ...TIPS_ROWS.slice(1)])])
+      expect(secs.filter((s) => s.ref === 'tips')).toHaveLength(3)
+    }
+  })
+  it('un rang de tricot rend la main au patron, il ne part jamais dans les conseils', () => {
+    const secs = segmentSections([chapterPage([...TIPS_ROWS, ['Row 1: knit all the stitches to the end.', 24], ['Row 2: purl.']])])
+    const last = secs[secs.length - 1]
+    expect([last.title, last.ref, last.lines.length]).toEqual(['Instructions', null, 2])
+  })
+  it('un « Conseils » nu ou un titre plus long garde son rôle d’encart de service', () => {
+    for (const title of ['Conseils', 'Tips for washing wool']) {
+      const secs = segmentSections([chapterPage([[title, 0, 20], ...TIPS_ROWS.slice(1)])])
+      expect(secs.some((s) => s.ref === 'tips')).toBe(false)
+    }
+  })
+})
+
+const SUPPLIES_ROWS = [
+  ['What you need', 0, 20],
+  ['Many different qualities suit this vest, so take what you like best and enjoy'],
+  ['the choice.'],
+  ['Yarn suggestion for this vest:', 24],
+  ['One strand of Soft Wool (100 meters / 50 grams) held double all the time.'],
+  ['TIP: Would you like another quality than this one? Take one with a similar', 24],
+  ['meterage per skein.'],
+  ['The amounts below are for the short version of the vest, so buy more for the', 24],
+  ['long one.'],
+  ['Estimated yarn amount:', 24],
+  ['300 (350) 400 grams'],
+  ['Red version:', 24],
+  ['Soft Wool, 1234 Berry'],
+  ['Gauge:', 24],
+  ['Stockinette stitch: 14 stitches and 18 rows on 6 mm needles = 10 cm'],
+  ['Ribbing (1x1): 20 stitches and 20 rows on 4 mm needles = 10 cm', 24],
+  ['Take the same needles for this as the ones you hold', 24],
+  ['for the vest.'],
+  ['Knitting needles and crochet hook:', 24],
+  ['6 mm circular needle, 80 cm long'],
+  ['Treat this needle size as a starting point. Change to a bigger one if you have too', 24],
+  ['many stitches.'],
+  ['Other necessities', 24],
+  ['Cable needle'],
+  ['Scissors'],
+  ['Buttons: 5 buttons, 15 mm in diameter', 24],
+]
+
+describe('segmentSections : chapitre des fournitures', () => {
+  const byRef = (secs) => {
+    const out = {}
+    for (const s of secs.filter((x) => x.chapterEntry)) (out[s.ref] ||= []).push(...s.lines.map((l) => l.text))
+    return out
+  }
+  const texts = (from, to) => SUPPLIES_ROWS.slice(from, to).map((r) => r[0])
+  it('chaque étiquette envoie son texte dans sa rubrique, même après l’échantillon', () => {
+    const secs = segmentSections([[], chapterPage(SUPPLIES_ROWS), chapterPage(BODY_PAGE)])
+    expect(byRef(secs)).toEqual({
+      fil: [...texts(1, 5), ...texts(7, 13)],
+      tips: texts(5, 7),
+      echantillon: texts(14, 18),
+      aiguilles: texts(19, 22),
+      materiel: texts(22, 26),
+    })
+    expect(secs.find((s) => s.title === 'Back panel').ref).toBe(null)
+  })
+  it('un titre de même texte mais à peine plus grand que le corps garde le découpage d’avant', () => {
+    const secs = segmentSections([[], chapterPage([['What you need', 0, 11], ...SUPPLIES_ROWS.slice(1)])])
+    expect(secs.some((s) => s.chapterEntry)).toBe(false)
+  })
+  it('un rang sans titre rend la main au patron', () => {
+    const secs = segmentSections([[], chapterPage([...SUPPLIES_ROWS, ['Row 1: knit all the stitches to the end.', 24]])])
+    expect(secs[secs.length - 1].title).toBe('Instructions')
+  })
+})
+
+describe('segmentSections : pages d’explication', () => {
+  const GAUGE_GUIDE = [
+    ['How to find the right gauge', 0, 20],
+    ['Every hand is different, so knit a swatch before you start and count the', 34],
+    ['stitches on ten centimeters.'],
+    ['Stockinette stitch: 14 stitches and 18 rows = 10 cm', 24],
+    ['14 sts per 10 cm', 24, 12], // légende d'un dessin, plus grande que le corps
+    ['Count again on another part of the swatch.'],
+  ]
+  const YARN_GUIDE = [
+    ['Different yarn alternatives', 0, 20],
+    ['Soft Wool can be replaced by any of these qualities:'],
+    ['Lama Light (100 meters/50 grams)', 24],
+    ['Example:', 24],
+    ['If the pattern takes 500 g of a yarn with 100 m per 50 g, you need 1000 m.'],
+  ]
+  it('elles forment une section d’informations entière, ni Échantillon ni Fil', () => {
+    const secs = segmentSections([[], chapterPage(GAUGE_GUIDE), chapterPage(YARN_GUIDE), chapterPage(BODY_PAGE)])
+    expect(secs.slice(0, 2).map((s) => [s.title, s.kind, s.ref, s.lines.length])).toEqual([
+      ['How to find the right gauge', 'infos', null, 5], ['Different yarn alternatives', 'infos', null, 4],
+    ])
+    expect(secs[2].title).toBe('Back panel')
+  })
+  it('un tableau de mesures dans la page rouvre sa rubrique', () => {
+    const secs = segmentSections([[], chapterPage([
+      ['How to find your size', 0, 12], ['The vest has 10 cm of ease, so pick the size that is nearest to your bust.'],
+      ['Finished garment measurements:', 24], ['Bust circumference: 90 (100) 110 cm'],
+    ])])
+    expect(secs.map((s) => s.ref)).toEqual([null, 'mesures'])
+  })
+  it('un titre à peine plus grand que le corps (« Comment trouver votre taille ») garde son classement', () => {
+    for (const size of [9, 10.8]) {
+      const secs = segmentSections([[], chapterPage([
+        ['Comment trouver votre taille', 0, size], ['Mesurer le tour de poitrine et choisir la taille la plus proche dans le tableau.'],
+        ['Entre deux tailles, prendre la plus grande.'],
+      ])])
+      expect(secs.some((s) => s.kind === 'infos')).toBe(false)
+    }
+  })
+})
+
+// Le patron reprend sous des titres en petit corps, sans aucun « Row 1 » : un chapitre qui les avale
+// ferait disparaître le glossaire, les mesures et le tricot dans une rubrique.
+describe('segmentSections : un chapitre s’arrête aux titres en petit corps du patron', () => {
+  const TAIL = [
+    ['Abbreviations', 24], ['BO = bind off'], ['CO = cast on'],
+    ['Finished measurements:', 24], ['Bust circumference: 90 (100) 110 cm'],
+    ['Sleeves', 24], ['Cast on 40 stitches with the thick needles and work in garter stitch for a while.'],
+  ]
+  const GAUGE_END = SUPPLIES_ROWS.slice(0, SUPPLIES_ROWS.findIndex((r) => r[0].startsWith('Take the same')))
+  const heads = {
+    fournitures: SUPPLIES_ROWS,
+    'fournitures finissant sur l’échantillon': GAUGE_END,
+    explication: [['How to find the right gauge', 0, 20], ['Every hand is different, so knit a swatch before you start.']],
+    conseils: TIPS_ROWS,
+    techniques: [TECHNIQUES_ROWS[0], ...TECHNIQUES_ROWS.slice(7, 10)],
+  }
+  for (const [name, rows] of Object.entries(heads)) {
+    it(name, () => {
+      const secs = segmentSections([[], chapterPage([...rows, ...TAIL])])
+      expect(secs.slice(-3).map((s) => [s.title, s.ref, !!s.chapterEntry, s.lines.length])).toEqual([
+        ['Abbreviations', 'abbr', false, 2], ['Finished measurements', 'mesures', false, 1], ['Sleeves', null, false, 1],
+      ])
+    })
+  }
+  it('un tableau de mesures juste après les fournitures garde sa rubrique', () => {
+    const secs = segmentSections([[], chapterPage([...GAUGE_END, ...TAIL.slice(3, 5)])])
+    expect(secs[secs.length - 1].ref).toBe('mesures')
+  })
+  it('en tête de page, après une liste sans ponctuation', () => {
+    const secs = segmentSections([[], chapterPage(SUPPLIES_ROWS), chapterPage([['Sleeves', 0], TAIL[6]])])
+    expect(secs[secs.length - 1].title).toBe('Sleeves')
+  })
+  it('le chapitre Techniques reprend derrière un glossaire en petit corps', () => {
+    const secs = segmentSections([[], chapterPage([...heads.techniques, ...TAIL.slice(0, 3), ...TECHNIQUES_ROWS.slice(11, 14)])])
+    expect(secs.slice(-2).map((s) => [s.title, s.ref])).toEqual([['Abbreviations', 'abbr'], ['3x3 ribbing', 'techniques']])
+  })
+})
+
+// Relecture du 24/12 : un chapitre doit se fermer aussi sûrement qu'il s'ouvre. Pages inventées.
+const RESUME_BODY = [
+  ['Cast on 40 stitches with the thick needles and join to work in the round.'],
+  ['Row 1: knit all the stitches until you reach the end of the row.'],
+  ['Row 2: purl all the stitches until you reach the end of the row.'],
+]
+const ONE_TECHNIQUE = [TECHNIQUES_ROWS[0], ...TECHNIQUES_ROWS.slice(8, 11)]
+describe('segmentSections : le tricot qui reprend ferme le chapitre Techniques', () => {
+  const lastOf = (rows) => segmentSections([[], chapterPage(rows)]).at(-1)
+  for (const [title, kind] of [
+    ['Instructions', 'autre'], ['Right front panel', 'corps'], ['First colour block', 'autre'],
+    ['Bordure du bas', 'bordure'], ['Yoke', 'corps'],
+  ]) {
+    it(`« ${title} » garde sa section et toutes ses lignes`, () => {
+      const secs = segmentSections([[], chapterPage([...ONE_TECHNIQUE, [title, 24], ...RESUME_BODY])])
+      expect(secs.filter((s) => s.chapterEntry).map((s) => s.title)).toEqual(['Garter stitch (g st)'])
+      const { title: t, kind: k, ref, lines } = secs.at(-1)
+      expect([t, k, ref, lines.map((l) => l.text)]).toEqual([title, kind, null, RESUME_BODY.map((r) => r[0])])
+    })
+  }
+  it('sans rang numéroté : pièce à titre long ou titre de reprise en quatre langues', () => {
+    for (const title of ['Right front panel', 'Bordure du bas', 'Explications', 'Anleitung', 'Instrucciones', 'Pattern:']) {
+      const last = lastOf([...ONE_TECHNIQUE, [title, 24], ['Work in garter stitch until the piece is as long as you want it to be.']])
+      expect([last.title, !!last.chapterEntry]).toEqual([title.replace(':', ''), false])
+    }
+  })
+  it('titre inconnu : des rangs juste dessous, un montage de 40 mailles ou trois rangs suffisent', () => {
+    for (const body of [RESUME_BODY.slice(1), RESUME_BODY.slice(0, 1),
+      [['Use the thick needles and the darkest of the two colours for this part.'], ...RESUME_BODY.slice(1), ['Row 3: knit all the stitches again.']]]) {
+      const last = lastOf([...ONE_TECHNIQUE, ['First colour block', 24], ...body])
+      expect([last.title, !!last.chapterEntry, last.lines.length]).toEqual(['First colour block', false, body.length])
+    }
+  })
+  it('de vraies techniques restent : brin arrière, cordon de 4 mailles, point expliqué en deux rangs', () => {
+    const rows = [
+      ...ONE_TECHNIQUE,
+      ['Knit 2 together through the back loop (k2tog tbl)', 24], ['Insert the needle into both loops from the back and knit them as one.'],
+      ['Through the back loop (tbl)', 24], ['Slide the needle into the far side of the loop before you knit it.'],
+      ['Finishing when the edge ends with a knit stitch', 24], ['Slide the needle into the last loop and pull the tail through it.'],
+      ['Corded edge', 24], ['Cast on 4 stitches and slide them to the other end of the needle each time.'],
+      ['Double knitting', 24], ['Only the knit stitches are worked on each of the two rows given below.'],
+      ['Work as follows:', 24], ['Row 1 (RS): work the knit columns, leave the purl columns.'], ['Row 2 (WS): leave the purl columns, work the knit columns.'],
+    ]
+    const secs = segmentSections([[], chapterPage(rows)])
+    expect(secs.filter((s) => s.chapterEntry)).toHaveLength(6)
+    expect(secs.at(-1).lines).toHaveLength(4)
+  })
+})
+
+describe('segmentSections : la même règle ferme les fournitures et les conseils', () => {
+  for (const [nom, chapitre] of [['fournitures', SUPPLIES_ROWS], ['conseils', TIPS_ROWS]]) {
+    for (const title of ['Instructions', 'Right front panel', 'First colour block']) {
+      it(`${nom} : « ${title} » garde son titre et le montage des mailles`, () => {
+        const last = segmentSections([[], chapterPage([...chapitre, [title, 24], ...RESUME_BODY])]).at(-1)
+        expect([last.title, !!last.chapterEntry, last.ref, last.lines.map((l) => l.text)])
+          .toEqual([title, false, null, RESUME_BODY.map((r) => r[0])])
+      })
+    }
+    it(`${nom} : pièce à titre long sans rang numéroté`, () => {
+      const last = segmentSections([[], chapterPage([...chapitre, ['Right front panel', 24], ['Work in garter stitch until the piece is long enough.']])]).at(-1)
+      expect([last.title, !!last.chapterEntry, last.lines.length]).toEqual(['Right front panel', false, 1])
+    })
+  }
+  it('un carré d\'échantillon à monter reste sous Échantillon', () => {
+    const secs = segmentSections([[], chapterPage([...SUPPLIES_ROWS.slice(0, 5), ['Gauge swatch', 24], ['Cast on 30 stitches and work in stockinette stitch for a while.']])])
+    expect(secs.at(-1)).toMatchObject({ chapterEntry: true, ref: 'echantillon' })
+  })
+})
+
+describe('segmentSections : ce qui ressemble à une pièce sans en être une ne ferme pas le chapitre', () => {
+  const PROSE = ['Any brand will do as long as you like the look of it a lot.']
+  const lastOf = (rows) => segmentSections([[], chapterPage(rows)]).at(-1)
+  it('fourniture ou explication destinée à une pièce', () => {
+    for (const title of ['Buttons for the front', 'Ribbon for the hem', 'Boutons pour le devant', 'Gummiband für den Halsausschnitt', 'Cremallera para el delantero']) {
+      expect([title, lastOf([...SUPPLIES_ROWS, [title, 24], PROSE]).chapterEntry]).toEqual([title, true])
+    }
+    expect(lastOf([...ONE_TECHNIQUE, ['Decreases for the sleeve', 24], PROSE]).chapterEntry).toBe(true)
+  })
+  it('mais du tricot juste dessous le ferme', () => {
+    expect(lastOf([...SUPPLIES_ROWS, ['Border for the front', 24], ...RESUME_BODY])).toMatchObject({ title: 'Border for the front', ref: null })
+  })
+  it('page d\'explication : où prendre une mesure', () => {
+    const guide = [['How to find your size', 0, 20], ['Take a tape and a friend, then write the numbers down on a sheet of paper.', 24], ['Keep that sheet for later, it will help you.'],
+      ['Ask your friend to read the numbers twice,'], ['since a tape slips easily on a thick jumper.']]
+    for (const title of ['Measure around the body', 'Length of the sleeve']) {
+      expect([title, lastOf([...guide, [title, 24], PROSE]).guide]).toEqual([title, true])
+    }
+  })
+  it('titre à deux-points : la technique d\'avant reste une technique', () => {
+    for (const title of ['Instructions:', 'Right front panel:']) {
+      const secs = segmentSections([[], chapterPage([...ONE_TECHNIQUE, [title, 24], ...RESUME_BODY])])
+      expect(secs.slice(-2).map((s) => [s.title, !!s.chapterEntry, s.lines.length]))
+        .toEqual([['Garter stitch (g st)', true, 2], [title.slice(0, -1), false, 3]])
+    }
+  })
+})
+
+// Deuxième relecture du 24/12 : `kindForTitle` lit une partie de vêtement dans bien des noms de technique
+// (« tail », « front and back », « neck »).
+describe('segmentSections : un nom de technique ne ferme pas le chapitre, une pièce si', () => {
+  const PROSE = ['Go slowly and keep the yarn loose, it gets easier with a little practice.']
+  const chapterWith = (title, body = [PROSE]) =>
+    segmentSections([[], chapterPage([...ONE_TECHNIQUE, [title, 24], ...body, ['Moss stitch', 24], PROSE])])
+  it.each([
+    'Long-tail cast on', 'Knit front and back (kfb)', 'Purl front and back', 'Cable 4 back (C4B)', 'Cable 4 front (C4F)',
+    'Côtes anglaises', 'Montage à longue queue', 'Montaje de cola larga', 'Seaming the shoulders', 'Couture des épaules',
+    'Set-in sleeve seam', 'Pick up along the neck', 'Remontée de mailles encolure', 'Blocking the finished garment',
+    'Weaving in the tail', 'Neck edge decreases', 'Sewing the button band', 'Afterthought thumb', 'Heel stitch',
+    'Left front cross (LFC)', 'Kitchener the sock toe', 'Abnahmen am Halsausschnitt', 'Costura de los hombros', 'Disminuciones de la manga',
+  ])('technique : %s', (title) => {
+    expect(chapterWith(title).filter((s) => s.chapterEntry).map((s) => s.title)).toEqual(['Garter stitch (g st)', title, 'Moss stitch'])
+  })
+  it.each([
+    'Right front panel', 'Bordure du bas', 'Yoke', 'Cable front panel', 'Montage des manches', 'Joining the sleeves',
+    'Left front (RS)', 'Colour block front', 'Bas des manches', 'Rechtes Vorderteil', 'Shoulder seam',
+  ])('pièce : %s', (title) => {
+    expect(chapterWith(title).filter((s) => s.chapterEntry).map((s) => s.title)).toEqual(['Garter stitch (g st)'])
+  })
+  it('après des fournitures, une finition décrite en prose garde sa section', () => {
+    const last = segmentSections([[], chapterPage([...SUPPLIES_ROWS, ['Sewing the button band', 24], PROSE])]).at(-1)
+    expect([last.title, !!last.chapterEntry]).toEqual(['Sewing the button band', false])
+  })
+  it('un montage chiffré dans une technique ne la ferme pas, sauf si des rangs suivent', () => {
+    const cast = ['Chain 12 stitches more than the pattern asks for, with a smooth yarn.']
+    expect(chapterWith('Provisional cast on', [cast]).filter((s) => s.chapterEntry)).toHaveLength(3)
+    expect(chapterWith('Provisional cast on', [cast, ['Row 1: knit all the stitches.']]).filter((s) => s.chapterEntry)).toHaveLength(1)
+  })
+})
+
+// Relecture finale du 24/12 : le glossaire titré en gros caractères après « What you need » partait dans
+// Aiguilles, sans avertissement, dès qu'un blanc ou un saut de page précédait ses entrées.
+describe('glossaire après un chapitre de fournitures', () => {
+  const SUPPLIES = [
+    ['What you need', 0, 20], ['Yarn:', 24], ['Soft Wool, 100 metres per 50 grams, held double all the time.'],
+    ['Knitting needles:', 24], ['4 mm circular needles, 80 cm long, or the size you need.'],
+    ['Work loosely and check the width of the piece every now and then.'], ['Wash it by hand and let it dry flat.'],
+  ]
+  const ENTRIES = [['k = knit', 24], ['p = purl'], ['st = stitch'], ['yo = yarn over']]
+  const abbr = (pages) => {
+    const secs = segmentSections([[], ...pages.map(chapterPage)])
+    const has = (s) => s.lines.some((l) => /^(?:k|p|st|yo) = /.test(l.text))
+    return secs.filter(has).map((s) => [s.ref, s.lines.length])
+  }
+  it.each([11, 14, 20])('titre en %i points : entrées après un blanc, puis sur une nouvelle page', (size) => {
+    expect(abbr([[...SUPPLIES, ['Abbreviations', 30, size], ...ENTRIES]])).toEqual([['abbr', 4]])
+    expect(abbr([[...SUPPLIES, ['Abbreviations', 30, size]], ENTRIES])).toEqual([['abbr', 4]])
+    expect(abbr([SUPPLIES, [['Abbreviations', 0, size], ...ENTRIES]])).toEqual([['abbr', 4]])
+  })
+  it('après des conseils aussi, et le chapitre Techniques reprend toujours derrière son glossaire', () => {
+    expect(abbr([[...TIPS_ROWS, ['Abbreviations', 30, 14], ...ENTRIES]])).toEqual([['abbr', 4]])
+    const secs = segmentSections([[], chapterPage([TECHNIQUES_ROWS[0], ['Abbreviations', 30, 14], ...ENTRIES, ...ONE_TECHNIQUE.slice(1)])])
+    expect(secs.filter((s) => s.chapterEntry).map((s) => s.title)).toEqual(['Garter stitch (g st)'])
   })
 })

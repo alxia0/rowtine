@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readColumnGlossary } from '@/utils/pdf-import/glossary-columns'
+import { buildReaderFromPages } from '@/utils/pdf-import/assemble'
 
 // Fabrique une ligne à deux colonnes : clé à x0, définition à x1.
 const two = (key, def, x0 = 48, x1 = 102) => ({
@@ -425,5 +426,50 @@ describe('readColumnGlossary', () => {
     const r = readColumnGlossary(lines)
     expect(r.entries).toHaveLength(4)
     expect(r.entries[2]).toEqual({ key: 'aug', def: '2 mailles ensemble' })
+  })
+})
+
+// Glossaire imprimé un peu plus GRAND que le corps (cas réel : titre 14, entrées 11, corps 9) :
+// chaque « clé = définition » passait pour un titre par sa seule taille, la rubrique restait vide
+// et les entrées disparaissaient. Fixture inventée, même structure.
+describe('rubrique d’abréviations dont les entrées sont plus grandes que le corps', () => {
+  // En-tête neutre par défaut : « Techniques » ouvre un chapitre (chapters.js), cas à part plus bas.
+  const page = (title, entries, head = 'Lake vest') => {
+    let y = 700
+    const at = (text, size, step) => ({ text, size, bold: false, y: (y -= step) })
+    const prose = 'Hold the yarn in your left hand and wrap it around the needle, then pull it gently through the loop'
+    return [
+      at(head, 20, 0),
+      at(title, 14, 23),
+      ...entries.map((e) => at(e, 11, 12)),
+      at('Winding the skein', 8.5, 24),
+      ...Array.from({ length: 6 }, () => at(prose, 8.5, 12)),
+    ]
+  }
+  it.each([
+    ['Abbreviations used here:', ['approx. = approximately', 'BO = bind off', 'st(s) = stitch(es)']],
+    ['Abréviations :', ['env. = environ', 'rab = rabattre', 'm = maille(s)']],
+    ['Abreviaturas:', ['aprox. = aproximadamente', 'cerr = cerrar', 'p = punto(s)']],
+    ['Abkürzungen:', ['ca. = circa', 'abk = abketten', 'M = Masche(n)']],
+  ])('%s : tableau complet, sans le texte voisin', (title, entries) => {
+    const { reader } = buildReaderFromPages([page(title, entries)], { fileName: 'x.pdf' })
+    expect(reader.reference.abbr).toEqual(Object.fromEntries(entries.map((e) => e.split(' = '))))
+    // Le bloc se referme au titre suivant : la prose garde ses sections.
+    const next = reader.sections.find((s) => s.title === 'Winding the skein')
+    expect(next.steps.length).toBeGreaterThan(0)
+  })
+  it('en tête d’un chapitre Techniques : même tableau, et le sous-titre suivant est une technique', () => {
+    const entries = ['approx. = approximately', 'BO = bind off', 'st(s) = stitch(es)']
+    const { reader } = buildReaderFromPages([page('Abbreviations used here:', entries, 'Techniques')], { fileName: 'x.pdf' })
+    expect(reader.reference.abbr).toEqual(Object.fromEntries(entries.map((e) => e.split(' = '))))
+    const [block, ...rest] = reader.reference.tabs.find((t) => t.id === 'tech').blocks
+    expect([block.h3, rest]).toEqual(['Winding the skein', []])
+    expect(block.p.join(' ').match(/Hold the yarn/g)).toHaveLength(6) // toute la prose, rien de perdu
+    expect(reader.sections).toEqual([])
+  })
+  it('un titre au compte de mailles (« Corner = 3trc ») reste un titre', () => {
+    const p = page('Abbreviations:', ['ch = chain', 'dc = double crochet', 'Corner = 3trc, ch2, 3trc'])
+    const { reader } = buildReaderFromPages([p], { fileName: 'x.pdf' })
+    expect(Object.keys(reader.reference.abbr)).toEqual(['ch', 'dc'])
   })
 })

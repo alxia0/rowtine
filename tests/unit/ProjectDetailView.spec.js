@@ -237,6 +237,134 @@ describe('ProjectDetailView', () => {
     expect(w.findComponent({ name: 'StatsHeatmap' }).exists()).toBe(true)
   })
 
+  it('onglet Stats : la carte reçoit les événements qui recoupent la vie du projet, pas les autres', async () => {
+    // Date figée (Date seule) : « aujourd'hui » = 23/12/2026, projet commencé le 20/12 et en cours.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 23, 10, 0, 0))
+    try {
+      const pid = await seedProject({ startedAt: '2026-12-20', finishedAt: '' })
+      await db.sessions.add({
+        projectId: pid, sectionId: SESSION_NO_SECTION, date: '2026-12-20T10:00:00', durationSec: 600, manual: true,
+      })
+      await db.events.add({ title: 'Voyage', note: '', startDay: '2026-12-22', endDay: '2026-12-24' })
+      await db.events.add({ title: 'Ancien', note: '', startDay: '2026-11-01', endDay: '2026-11-05' })
+      // Dans les jours de la grille (la semaine du 20/12, dimanche, commence le lundi 14/12) mais
+      // AVANT le début du projet : seul le filtre de période l'écarte.
+      await db.events.add({ title: 'Avant', note: '', startDay: '2026-12-14', endDay: '2026-12-19' })
+      const w = mountDetail()
+      await flushPromises()
+      await w.findAll('[role="tab"]').find((b) => b.text() === tk('project.tab.stats')).trigger('click')
+      await flushPromises()
+
+      const events = w.findComponent({ name: 'StatsHeatmap' }).props('events')
+      expect(Object.keys(events).sort()).toEqual(['2026-12-22', '2026-12-23', '2026-12-24'])
+      expect(events['2026-12-22'][0]).toMatchObject({ title: 'Voyage', isStart: true })
+      expect(Object.values(events).flat().some((e) => e.title === 'Ancien' || e.title === 'Avant')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('onglet Stats : « Ajouter un événement ce jour » ouvre la feuille pré-remplie, toucher un événement l\'ouvre en modification', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 23, 10, 0, 0))
+    try {
+      const pid = await seedProject({ startedAt: '2026-12-20', finishedAt: '' })
+      await db.sessions.add({
+        projectId: pid, sectionId: SESSION_NO_SECTION, date: '2026-12-20T10:00:00', durationSec: 600, manual: true,
+      })
+      await db.events.add({ title: 'Voyage', note: '', startDay: '2026-12-22', endDay: '2026-12-24' })
+      const w = mountDetail()
+      await flushPromises()
+      await w.findAll('[role="tab"]').find((b) => b.text() === tk('project.tab.stats')).trigger('click')
+      await flushPromises()
+      expect(w.find('[data-test="event-sheet"]').exists()).toBe(false)
+
+      // Un jour sans événement : le bouton d'ajout ouvre la feuille de création, les dates pré-remplies.
+      await w.find('[data-day="2026-12-21"]').trigger('click')
+      await w.find('[data-test="heat-event-add"]').trigger('click')
+      await flushPromises()
+      expect(w.get('[data-test="event-sheet"]').text()).toContain('Ajouter un événement')
+      expect(w.get('[data-test="event-start"]').element.value).toBe('2026-12-21')
+      await w.get('[data-test="event-close"]').trigger('click')
+      expect(w.find('[data-test="event-sheet"]').exists()).toBe(false)
+
+      // Un jour d'événement : toucher l'événement ouvre la feuille de modification sur CET événement.
+      await w.find('[data-day="2026-12-22"]').trigger('click')
+      await w.find('.hm__event-btn').trigger('click')
+      await flushPromises()
+      expect(w.get('[data-test="event-sheet"]').text()).toContain("Modifier l'événement")
+      expect(w.get('[data-test="event-title"]').element.value).toBe('Voyage')
+      expect(w.get('[data-test="event-end"]').element.value).toBe('2026-12-24')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('onglet Stats : sans date de début ni séance, pas de carte donc aucun événement (date figée)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 23, 10, 0, 0))
+    try {
+      await seedProject({ startedAt: '', finishedAt: '' })
+      await db.events.add({ title: 'Voyage', note: '', startDay: '2026-12-22', endDay: '2026-12-24' })
+      const w = mountDetail()
+      await flushPromises()
+      await w.findAll('[role="tab"]').find((b) => b.text() === tk('project.tab.stats')).trigger('click')
+      await flushPromises()
+      // La carte n'existe qu'avec une séance ; le calcul de période renvoie null dans ce cas
+      // (events-utils.spec.js, `projectPeriod`) : on ne devine pas depuis quand le projet vit.
+      expect(w.findComponent({ name: 'StatsHeatmap' }).exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('onglet Stats : sans date de début, la période commence à la première séance (date figée)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 23, 10, 0, 0))
+    try {
+      const pid = await seedProject({ startedAt: '', finishedAt: '' })
+      await db.sessions.add({
+        projectId: pid, sectionId: SESSION_NO_SECTION, date: '2026-12-22T10:00:00', durationSec: 600, manual: true,
+      })
+      await db.events.add({ title: 'Voyage', note: '', startDay: '2026-12-22', endDay: '2026-12-24' })
+      await db.events.add({ title: 'Avant', note: '', startDay: '2026-12-21', endDay: '2026-12-21' })
+      const w = mountDetail()
+      await flushPromises()
+      await w.findAll('[role="tab"]').find((b) => b.text() === tk('project.tab.stats')).trigger('click')
+      await flushPromises()
+      const titles = Object.values(w.findComponent({ name: 'StatsHeatmap' }).props('events')).flat().map((e) => e.title)
+      expect(titles).toContain('Voyage')
+      expect(titles).not.toContain('Avant')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('onglet Stats : un événement postérieur à aujourd\'hui n\'apparaît pas pour un projet en cours (date figée)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 23, 10, 0, 0))
+    try {
+      const pid = await seedProject({ startedAt: '2026-12-20', finishedAt: '' })
+      await db.sessions.add({
+        projectId: pid, sectionId: SESSION_NO_SECTION, date: '2026-12-20T10:00:00', durationSec: 600, manual: true,
+      })
+      // 24-26/12 : dans les jours de la grille (semaine du 21 au 27/12) mais après aujourd'hui (23/12).
+      await db.events.add({ title: 'Futur', note: '', startDay: '2026-12-24', endDay: '2026-12-26' })
+      await db.events.add({ title: 'Aujourdhui', note: '', startDay: '2026-12-23', endDay: '2026-12-25' })
+      const w = mountDetail()
+      await flushPromises()
+      await w.findAll('[role="tab"]').find((b) => b.text() === tk('project.tab.stats')).trigger('click')
+      await flushPromises()
+      const events = w.findComponent({ name: 'StatsHeatmap' }).props('events')
+      const titles = Object.values(events).flat().map((e) => e.title)
+      expect(titles).toContain('Aujourdhui') // bord inclus : commence aujourd'hui
+      expect(titles).not.toContain('Futur')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('onglet Stats : pelotes utilisées décimales affichées avec la virgule (2,5, pas 2.5)', async () => {
     const pid = await seedProject({ startedAt: '2026-01-05', finishedAt: '' })
     await db.sessions.add({
@@ -1602,7 +1730,10 @@ describe('fiche projet : outils liés', () => {
     await flushPromises()
     const block = kitBlock(w)
     expect(block.findAll('[data-test="tool-picker-kit-size"]').map((b) => b.attributes('data-value'))).toEqual(['4', '3.5', '5'])
-    expect(block.findAll('input[type="checkbox"]')).toHaveLength(3)
+    // Trois cases de taille, plus une case par câble (60 et 80 cm : section « Câbles », prises sans taille).
+    expect(block.findAll('[data-test="tool-picker-kit-size"] input[type="checkbox"]')).toHaveLength(3)
+    expect(block.findAll('[data-test="tool-picker-kit-cable"]').map((b) => b.attributes('data-value'))).toEqual(['60|', '80|'])
+    expect(block.findAll('input[type="checkbox"]')).toHaveLength(5)
     expect(block.find('[data-test="tool-picker-whole-kit"]').exists()).toBe(false)
   })
 

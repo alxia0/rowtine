@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppHeader from '@/components/AppHeader.vue'
@@ -50,7 +50,27 @@ onMounted(() => {
 })
 
 const search = ref('')
-const sortBy = ref('brand') // 'brand' | 'weight' | 'purchasedAt' | 'favorites' | 'rating'
+// Ordre de tri retenu d'une visite à l'autre (après modification ou création d'une fiche),
+// sur cet appareil seulement, jusqu'à ce que l'utilisateur en choisisse un autre. Valeur
+// inconnue ou stockage indisponible : on retombe sur « Marque ».
+const SORT_KEY = 'rowtine.stash.sort'
+const SORT_VALUES = ['brand', 'weight', 'purchasedAt', 'favorites', 'rating']
+function readSort() {
+  try {
+    const v = localStorage.getItem(SORT_KEY)
+    return SORT_VALUES.includes(v) ? v : 'brand'
+  } catch {
+    return 'brand'
+  }
+}
+const sortBy = ref(readSort()) // 'brand' | 'weight' | 'purchasedAt' | 'favorites' | 'rating'
+watch(sortBy, (v) => {
+  try {
+    localStorage.setItem(SORT_KEY, v)
+  } catch {
+    // choix non retenu, sans conséquence
+  }
+})
 // Filtres du stock : une valeur par critère de la popup Filtrer, '' = critère inactif
 // (tous les matchers de yarn-filter.js retiennent tout sur '').
 const filters = reactive({ brand: '', label: '', weight: '', grams: '', color: '', composition: '', usage: '', favorite: '', rating: '' })

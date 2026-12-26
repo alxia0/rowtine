@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { isSpacedTitle, isSizeOnlyLine, segmentSections, EXPLANATION_COLON_RE, kindForTitle } from '@/utils/pdf-import/segment'
+import { buildReaderFromPages } from '@/utils/pdf-import/assemble'
 
 // Lignes REELLES de Mia Cardigan (English) v1.1. modalGap = 13 (interligne mesure),
 // gap de paragraphe mesure entre 26,6 et 28,1.
@@ -155,9 +156,8 @@ describe('segmentSections — un titre de tete de colonne (Tache 4) immediatemen
   // accessoires ici: » (40 caracteres, finit par « : », gap == null car meme tete de
   // colonne) est desormais promu par la branche elargie de la Tache 4. Mais la ligne
   // SUIVANTE, « Abreviations », est elle-meme un VRAI titre (gras) : la section ouverte
-  // par le bandeau serait donc a 0 ligne, jetee EN SILENCE par mergeEmptyTitledSections
-  // (assemble.js) faute de parenthese rescapable (isRescuableTitle) — le bandeau
-  // disparaissait purement et simplement (perte de contenu mesuree : MD_LINES 89 -> 87).
+  // par le bandeau serait donc a 0 ligne, et son titre reduit a une remarque de la section
+  // suivante (mergeEmptyTitledSections, assemble.js).
   it('un titre en tete de colonne fini par « : » suivi d’un titre fort ne s’ouvre pas et son texte survit', () => {
     const pages = [[
       L('Matériel', { bold: true, size: 13, y: 900 }),
@@ -221,8 +221,7 @@ describe('segmentSections — curRescuableIfEmptied protege une vraie rubrique d
 describe('segmentSections — emptiesPrecedingSection (garde emptiesPrecedingSection)', () => {
   // Cas reel Mia Cardigan (section Yoke) : le titre « Body » n'a qu'UNE seule ligne de
   // contenu, « All sizes. » — la promouvoir en titre laisserait « Body » a 0 ligne, que
-  // mergeEmptyTitledSections (assemble.js) jette alors en silence faute de parenthese
-  // rescapable (isRescuableTitle). Coordonnees Y reelles pour que le gap de paragraphe
+  // mergeEmptyTitledSections (assemble.js) reduit alors a une remarque. Coordonnees Y reelles pour que le gap de paragraphe
   // (26,6, mesure) et le modalGap (13, interligne mesure) soient calcules par
   // modalLineGap/gaps comme dans le moteur, pas des valeurs a 0 qui desarmeraient
   // isSpacedTitle en amont (gap == null).
@@ -305,7 +304,7 @@ describe('segmentSections — une annonce de couleur de fil ne vide pas le vrai 
   // entre les deux. Le blanc de paragraphe avant l'annonce de couleur (mesure ~27-30 sur ce
   // PDF reel, modalGap ~14) depasse le seuil 1,7×modalGap d'isSpacedTitle : l'annonce de
   // couleur etait promue a tort en titre, videant la vraie section (« Head » a 0 ligne),
-  // jetee en silence par mergeEmptyTitledSections (aucune parenthese rescapable). Reproduit
+  // reduite a une remarque par mergeEmptyTitledSections. Reproduit
   // ici avec « Head »/« In nude », le cas le plus simple des quatre.
   it('« In nude » reste une ligne de « Head », jamais un titre a part', () => {
     const page0 = [L('Intro', { bold: true, size: 13, y: 900 })]
@@ -364,8 +363,7 @@ describe('segmentSections — une annonce de couleur de fil ne vide pas le vrai 
   // 3e variante (revue de code, chemin b) : un titre de piece a parenthese ET a mot-cle
   // RECONNU par kindForTitle (« Arms (Make 2) » -> kind 'membre'), suivi d'une annonce de
   // couleur SANS collision « fil » (« In white », pas « yarn »). Avant le garde, ce cas
-  // n'etait pas jete en silence (parenthese + kind reconnu = isRescuableTitle, cf.
-  // assemble.js) mais rescape en simple note fusionnee dans la section SUIVANTE — deux
+  // etait reduit par assemble.js a une simple note fusionnee dans la section SUIVANTE — deux
   // pieces differentes (ex. « Head » et « Arms (Make 2) », toutes deux en « In nude »)
   // devenaient alors indiscernables dans la liste des sections (meme titre de heading).
   // Ce temoin verifie que le garde couvre aussi CE chemin : « Arms (Make 2) » reste son
@@ -798,6 +796,34 @@ describe('kindForTitle : gants, moufles et mitaines', () => {
   })
 })
 
+describe('isSpacedTitle : étiquette de taille en lettres, en tête de page', () => {
+  // Protège : « Only sizes S & XL: » (aucun chiffre, 5 mots) ouvre une section en tête de page ;
+  // une prose ou une étiquette sans code de taille en majuscules reste une note. Valeurs mesurées
+  // sur le rejeu réel d'un patron à 9 tailles (gap null, modalGap 15, ligne suivante = un rang).
+  const RANG = L('Row 1 (RS): K1, M1L, k to last st, M1R, k1.')
+  const tete = (texte) => isSpacedTitle(L(texte), null, 15, RANG, 15)
+  it('promeut une étiquette « Only sizes … : » en lettres de taille', () => {
+    expect(tete('Only sizes S & XL:')).toBe(true)
+    expect(tete('Only sizes XS, M, XL & 4XL:')).toBe(true)
+  })
+  it('ne promeut pas une phrase sans code de taille', () => {
+    expect(tete('Only sizes for the hat are approximate:')).toBe(false)
+    expect(tete('Work these rows only in the round:')).toBe(false)
+  })
+  it('respecte la casse des codes : des codes en minuscules ne signent pas une taille', () => {
+    // « O » majuscule pour passer la garde de première lettre : seule la casse des codes décide.
+    expect(tete('Only sizes s & xl:')).toBe(false)
+  })
+  it('couvre le français et l\'allemand (mêmes codes de taille)', () => {
+    expect(tete('Tailles S, M, L et XL :')).toBe(true)
+    expect(tete('Nur Größen S & XL:')).toBe(true)
+  })
+  it('ne promeut pas une phrase française ou allemande sans code de taille', () => {
+    expect(tete('Tailles pour le bonnet : approximatives :')).toBe(false)
+    expect(tete('Nur Größen für die Mütze sind ungefähr:')).toBe(false)
+  })
+})
+
 describe('kindForTitle : gabarit Schachenmayr/REGIA (cas réel R0398, 2026-12-20)', () => {
   // « POINTS » nu -> techniques (bloc référence) ; « RÉALISATION » -> corps (sérialisé
   // {body}). Ancres ^…$ : les titres composés ne doivent PAS être capturés.
@@ -809,5 +835,251 @@ describe('kindForTitle : gabarit Schachenmayr/REGIA (cas réel R0398, 2026-12-20
   ]
   it.each(cases)('« %s » -> %s', (title, kind) => {
     expect(kindForTitle(title)).toBe(kind)
+  })
+})
+
+// Cas réel (23/12/2026) : phrases de conseil et étiquettes de schéma promues en sections.
+// Textes inventés, structure et tailles de police du PDF réel (corps 9 pt, interligne 12).
+describe('segmentSections : une phrase ou une étiquette de schéma n’est pas un titre', () => {
+  // [texte, blanc au-dessus, options] ; « a  |  b » = deux morceaux éloignés sur la même rangée
+  const page = (rows) => {
+    let y = 800
+    return rows.map(([raw, gap = 12, o = {}]) => {
+      y -= gap
+      const cells = raw.split('  |  ')
+      const parts = cells.flatMap((t, i) => (i ? [{ x: null, text: ' ' }] : []).concat({ x: 40 + i * 300, text: t }))
+      return { text: cells.join(' '), size: 9, bold: false, y, parts, ...o }
+    })
+  }
+  const prose = (n) => Array.from({ length: n }, (_, i) => [`Continue in the established manner over all stitches, part ${i}`])
+  const H = { size: 14 }
+  const body = (...rows) => page([['Back panel:', 12, H], ...prose(6), ...rows, ...prose(3)])
+  // Page 2 : sur la page de garde, une mini-section est rétrogradée et masquerait le résultat.
+  const cover = page([['This cosy jumper is worked from the top down.']])
+  const cut = (rows) => segmentSections([cover, rows]).filter((sec) => sec.page > 0)
+  const titles = (secs) => secs.map((s) => s.title)
+  const textOf = (sec) => sec.lines.map((l) => l.text)
+
+  it('un conseil coupé par la colonne (« For the long sleeves, I recommend 1 ») n’ouvre pas de fausse manche', () => {
+    const secs = cut(body(['For the long sleeves, I recommend 1', 24], ['(1) 1 (1) 1 more ball(s) of colour A']))
+    expect(titles(secs)).toEqual(['Back panel'])
+    expect(secs.some((s) => s.kind === 'manche')).toBe(false)
+    expect(textOf(secs[0])).toContain('For the long sleeves, I recommend 1')
+  })
+  it('de bout en bout : aucune section manche ni ×2, et le conseil reste lisible', () => {
+    const rows = body(['For the long sleeves, I recommend 1', 24], ['(1) 1 (1) 1 more ball(s) of colour A'])
+    const { reader } = buildReaderFromPages([cover, rows], { fileName: 'jumper.pdf' })
+    expect(reader.sections.filter((s) => s.kind === 'manche' || s.copies > 1)).toEqual([])
+    expect(JSON.stringify(reader)).toContain('For the long sleeves, I recommend 1')
+  })
+  it('même en gras, le conseil n’est pas un titre', () => {
+    const secs = cut(body(['For the long sleeves, I recommend 1', 24, { bold: true }]))
+    expect(titles(secs)).toEqual(['Back panel'])
+  })
+  it.each([
+    'Pour la manche longue, je conseille 2',
+    'Für lange Ärmel, empfehle ich 2 Knäuel',
+    'Para la manga larga, recomendamos 2',
+    'Once joined together, you will have:',
+  ])('phrase de conseil, autres langues : « %s »', (t) => {
+    expect(titles(cut(body([t, 24])))).toEqual(['Back panel'])
+  })
+  it('une phrase sans sujet, coupée au milieu d’une série de tailles, n’est pas un titre', () => {
+    const secs = cut(body(['Pour la manche version 3 ajouter 1', 24], ['(1) 1 (1) 2 pelotes']))
+    expect(titles(secs)).toEqual(['Back panel'])
+  })
+  it('garde-fou : les vrais titres à virgule ou longs restent des titres', () => {
+    for (const t of [
+      'Manche droite, vue sur l’endroit', 'Devant, du côté droit du col', 'Rückenteil, linke Schulter und Kragen',
+      'Delantero y espalda, parte inferior', 'Sleeve version 3, with an extra cable', 'Manche longue taille 1',
+    ]) {
+      expect(titles(cut(body([t, 24])))).toEqual(['Back panel', t])
+    }
+  })
+
+  it.each([
+    'Nordlys, Alba (100 meters/50 grams)', 'Laine Douce 220® (50 g / 175 m)', 'Lana Fina (125 metros/50 gramos)',
+  ])('une ligne de tableau de fils n’est pas un titre : « %s »', (t) => {
+    expect(titles(cut(body([t, 24])))).toEqual(['Back panel'])
+  })
+  it('un nom de fil coupé par la colonne n’est pas un titre non plus', () => {
+    expect(titles(cut(body(['NORDLYS FIBERS, Pure', 24], ['Wool (120 meters/50 grams)'])))).toEqual(['Back panel'])
+  })
+  it('garde-fou : « Stocking body (5 inc/14 rows) » et « FIL » suivi d’un fil restent des titres', () => {
+    expect(titles(cut(body(['Stocking body (5 inc/14 rows)', 24])))).toContain('Stocking body (5 inc/14 rows)')
+    expect(titles(cut(body(['FIL', 24], ['Alba (100 m/50 g)'])))).toContain('FIL')
+  })
+
+  it('les étiquettes des deux bords d’un schéma ne font pas une section', () => {
+    for (const t of ['Left side  |  Right side', 'Côté gauche  |  Côté droit', 'Linke Seite  |  Rechte Seite']) {
+      expect(titles(cut(body([t, 50])))).toEqual(['Back panel'])
+    }
+  })
+  it('garde-fou : « Right side » SEUL reste un titre (côté droit d’une encolure)', () => {
+    expect(titles(cut(body(['Right side', 24])))).toEqual(['Back panel', 'Right side'])
+  })
+  it('deux pièces déjà titrées, citées côte à côte sous un dessin, ne font pas une section', () => {
+    const rows = page([
+      ['Back panel:', 12, H], ...prose(3), ['Left front panel:', 24, H], ...prose(3), ['Right front panel:', 24, H], ...prose(6),
+      ['Left front panel  |  Right front panel', 30], ...prose(3),
+    ])
+    expect(titles(cut(rows))).toEqual(['Back panel', 'Left front panel', 'Right front panel'])
+  })
+  it('des repères isolés (« C    A ») ne sont pas un titre, un titre interlettré le reste', () => {
+    expect(titles(cut(body(['C  |  A', 24, { size: 10 }])))).toEqual(['Back panel'])
+    expect(titles(cut(body(['T E E', 24, { size: 14 }])))).toContain('T E E')
+  })
+  it('la clé d’un schéma (« C - Edge ») n’est un titre que sans clé voisine', () => {
+    const key = ['C - Edge', 24, { size: 10 }]
+    expect(titles(cut(body(['B - cast-on edge; the stitches you cast on for the back', 24], key)))).toEqual(['Back panel'])
+    expect(titles(cut(body(key)))).toEqual(['Back panel', 'C - Edge'])
+  })
+  it('une étiquette bien plus petite que le corps n’est pas un titre, à 0,71 fois le corps elle le reste', () => {
+    expect(titles(cut(body(['Begin here', 40, { size: 6 }])))).toEqual(['Back panel'])
+    expect(titles(cut(body(['Needles', 40, { size: 6.43 }])))).toEqual(['Back panel', 'Needles'])
+  })
+  it('une phrase d’annonce sur deux lignes en gros n’est pas un titre et garde ses deux moitiés', () => {
+    const secs = cut(body(['The piece will now', 40, { size: 12 }], ['look like this:', 14, { size: 12 }]))
+    expect(titles(secs)).toEqual(['Back panel'])
+    expect(textOf(secs[0])).toEqual(expect.arrayContaining(['The piece will now', 'look like this:']))
+  })
+  it('garde-fou : une rubrique sur deux lignes (« Aiguilles circulaires / et à double pointe: ») ouvre toujours sa section', () => {
+    const secs = cut(body(['Circulaires et aiguilles à', 40, { size: 12 }], ['doubles pointes:', 14, { size: 12 }]))
+    expect(secs.some((s) => s.ref === 'aiguilles')).toBe(true)
+  })
+
+  it('un sous-titre qui cite la section ouverte y reste (« Shoulder shaping on the back panel »)', () => {
+    const secs = cut(body(['Shoulder shaping on the back panel:', 24], ['Drawing of the back panel:', 24, { size: 12 }]))
+    expect(titles(secs)).toEqual(['Back panel'])
+  })
+  it('garde-fou : une pièce qui porte le nom de la section, ou un titre d’un seul mot, garde sa section', () => {
+    const two = page([['Cache oreille', 12, H], ...prose(6), ['Premier cache oreille', 24], ...prose(3)])
+    expect(titles(cut(two))).toEqual(['Cache oreille', 'Premier cache oreille'])
+    const one = page([['Body:', 12, H], ...prose(6), ['Ribbing on the body:', 24], ...prose(3)])
+    expect(titles(cut(one))).toEqual(['Body', 'Ribbing on the body'])
+  })
+
+  it('une ligne refusée comme titre ferme la section de service ouverte : rien ne se perd', () => {
+    // « Support » est écartée du patron : la ligne refusée et le tricot qui la suit y disparaissaient.
+    const rows = page([
+      ['Back panel:', 12, H], ...prose(6), ['Support', 36, H], ['Write to our team for any question.'],
+      ['For the long sleeves, I recommend 1', 24], ['Knit 12 stitches, turn the work and purl back.'], ...prose(3),
+    ])
+    const { reader } = buildReaderFromPages([cover, rows], { fileName: 'jumper.pdf' })
+    const text = JSON.stringify(reader)
+    expect(text).toContain('For the long sleeves, I recommend 1')
+    expect(text).toContain('Knit 12 stitches, turn the work and purl back.')
+    expect(text).not.toContain('Write to our team')
+    expect(reader.sections.filter((s) => s.kind === 'manche' || s.copies > 1)).toEqual([])
+  })
+  it.each([
+    ['Sleeves', 'work back and forth in stockinette as follows:', true],
+    ['Dos', 'se tricote en rangs aller et retour comme suit:', true],
+    ['Ärmel', 'in Runden glatt rechts stricken wie folgt:', true],
+    ['SLEEVES', 'work back and forth in stockinette as follows:', false],
+  ])('garde-fou : la pièce « %s » suivie de sa consigne d’annonce garde sa section', (t, next, bold) => {
+    expect(titles(cut(body([t, 24, { bold }], [next])))).toEqual(['Back panel', t])
+  })
+  it('garde-fou : une ligne grasse suivie d’une annonce maigre reste un titre', () => {
+    expect(titles(cut(body(['Corner detail', 24, { bold: true }], ['worked back and forth as follows:']))))
+      .toEqual(['Back panel', 'Corner detail'])
+  })
+  it('garde-fou : une pièce suivie de sa consigne de même graisse reste un titre', () => {
+    expect(titles(cut(body(['Sleeves', 24, { size: 12 }], ['work back and forth as follows:', 14, { size: 12 }])))[1])
+      .toBe('Sleeves')
+  })
+  it('garde-fou : des pièces repérées par une lettre (« A - Front ») gardent leurs sections', () => {
+    const rows = body(['A - Front', 24], ...prose(6), ['B - Sleeves', 24], ...prose(6), ['C - Neckband', 24], ...prose(6))
+    expect(titles(cut(rows))).toEqual(['Back panel', 'A - Front', 'B - Sleeves', 'C - Neckband'])
+  })
+  it('garde-fou : une rubrique qui porte son fil sur la même ligne (« Materials: Alba (…) ») reste un titre', () => {
+    const secs = cut(body(['Materials: Alba (50 g / 175 m)', 24, { bold: true }]))
+    expect(secs.map((s) => s.ref)).toContain('materiel')
+  })
+})
+
+// Tâche 5 (Salty Days, 25/12) : « After completing Chart B, work as follows » est une partie de rangs. Le mot
+// « Chart » y est cité en passant, il ne doit pas typer la partie en diagramme.
+describe('kindForTitle : un mot « chart » cité en passant ne type pas la partie en diagramme', () => {
+  it.each([
+    'After completing Chart B, work as follows',
+    'After completing Chart C, work as follows',
+    'Once Chart A is complete, continue as follows:',
+    'Après le diagramme B, tricoter comme suit',
+    'Nach Diagramm B wie folgt',
+  ])('« %s » n’est pas un diagramme', (title) => {
+    expect(kindForTitle(title)).not.toBe('diagramme')
+  })
+
+  it.each([
+    'Chart A', 'CHART B size XS', 'Chart A (worked flat), size XS', 'Chart C (worked in the round)',
+    'Diagramme A', 'Diagrams', 'Esquema', 'Chart key', 'Continuer avec Diagramme 3', 'Voir le diagramme ici',
+    'Strickdiagramm A', 'Tricoter selon le diagramme B',
+  ])('garde-fou : le titre « %s » reste un diagramme', (title) => {
+    expect(kindForTitle(title)).toBe('diagramme')
+  })
+
+  it('bout en bout : la partie de rangs qui cite « Chart B » garde son titre et son contenu, sans type diagramme', () => {
+    const L2 = (text, y, o = {}) => ({ text, size: 9.49, bold: false, y, parts: [{ x: 58, text }], ...o })
+    const rows = [L2('SECTION 6:', 760, { size: 10.49 })]
+    let y = 729
+    for (let i = 1; i <= 6; i++) { rows.push(L2(`Rnd ${i}: Knit around, place marker.`, y)); y -= 15 }
+    y -= 16
+    rows.push(L2('After completing Chart B, work as follows:', y))
+    y -= 31
+    for (let i = 1; i <= 5; i++) { rows.push(L2(`Rnd ${i}: Purl around.`, y)); y -= 15 }
+    const secs = segmentSections([[L2('Sample Pullover', 800, { size: 20 })], rows])
+    const cited = secs.find((s) => s.title === 'After completing Chart B, work as follows')
+    expect(cited).toBeTruthy()
+    expect(cited.lines).toHaveLength(5)
+    expect(cited.kind).not.toBe('diagramme')
+  })
+})
+
+// Tâche 5 (Salty Days, 25/12) : la légende d'un dessin (« 2 X 2 RIB STITCH », tout en capitales, au corps du texte)
+// est posée dans une colonne à droite, au-dessus du dessin ; le texte reprend 200 pt plus bas. Elle n'est pas un titre.
+describe('segmentSections : légende d’un dessin posée à droite du texte', () => {
+  const T2 = (text, y, o = {}) => {
+    const { x = 49.1, ...rest } = o
+    return { text, size: 9.49, bold: false, y, parts: [{ x, text }], ...rest }
+  }
+  const build = (caption) => [[T2('Sample Pullover', 802, { size: 20.8, x: 201 })],
+    [
+      T2('Sample Pullover', 802, { size: 20.8, x: 201 }),
+      T2('MEASUREMENTS:', 770),
+      T2('a. Bust circumference: 100 (112, 123, 135, 147) cm.', 755),
+      T2('b. Length from underarm to hem: 37 (37, 37, 39, 39) cm.', 740),
+      caption,
+      T2('Choose a size that is 10-15 cm bigger than your bust circumference for a roomy look.', 350),
+      T2('Tip! If you are between two sizes, choose the bigger size.', 335),
+      T2('GAUGE:', 305),
+      T2('17 sts x 24 rows = 10 cm in rib on 5 mm needles.', 290),
+    ]]
+  const titles = (pages) => segmentSections(pages).map((s) => s.title)
+
+  it('la légende décalée à droite, suivie d’un grand blanc, ouvre aucune section : le texte reste dans le bloc', () => {
+    const pages = build(T2('2 X 2 RIB STITCH', 552, { x: 407 }))
+    expect(titles(pages)).not.toContain('2 X 2 RIB STITCH')
+    const meas = segmentSections(pages).find((s) => s.title === 'MEASUREMENTS')
+    expect(meas.lines.map((l) => l.text)).toContain('2 X 2 RIB STITCH')
+    expect(meas.lines.map((l) => l.text)).toContain('Tip! If you are between two sizes, choose the bigger size.')
+  })
+
+  it('garde-fou : la même ligne calée sur la marge reste un titre', () => {
+    expect(titles(build(T2('2 X 2 RIB STITCH', 552)))).toContain('2 X 2 RIB STITCH')
+  })
+
+  it('garde-fou : décalée à droite mais suivie du texte à l’interligne normal, elle reste un titre', () => {
+    const pages = build(T2('2 X 2 RIB STITCH', 552, { x: 407 }))
+    pages[1][5] = T2('Choose a size that is 10-15 cm bigger than your bust circumference for a roomy look.', 537)
+    expect(titles(pages)).toContain('2 X 2 RIB STITCH')
+  })
+
+  it.each(['RIB STITCH', 'GRILLE', 'GRILLE POINT DE BASE', 'PATTERN BY LOTTE STONE'])('garde-fou : « %s », décalée à droite avec un grand blanc, reste un titre', (txt) => {
+    expect(titles(build(T2(txt, 552, { x: 407 })))).toContain(txt)
+  })
+
+  it('garde-fou : décalée à droite mais en gras, elle reste un titre', () => {
+    expect(titles(build(T2('2 X 2 RIB STITCH', 552, { x: 407, bold: true })))).toContain('2 X 2 RIB STITCH')
   })
 })

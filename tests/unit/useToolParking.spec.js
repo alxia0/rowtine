@@ -68,6 +68,30 @@ describe('useToolParking', () => {
     expect(applyStatus).toHaveBeenCalledExactlyOnceWith({})
   })
 
+  it('câble seul : la pause le met de côté (un câble 80 S, pas le 80 L), la reprise le rétablit', async () => {
+    // Jeu : kit à 80 S, 80 S, 80 L ; le projet prend un câble 80 S seul, sans taille.
+    const kid = await addTool({ type: 'interchangeable', name: 'Kit', kitSizes: [4, 5], kitCables: [{ cm: 80, join: 's' }, { cm: 80, join: 's' }, { cm: 80, join: 'l' }] })
+    const pick = { toolId: kid, sizeMm: null, cableCm: 80, cableJoin: 's' }
+    const pid = await db.projects.add({ name: 'Pull', status: 'wip', toolIds: [], kitPicks: [pick] })
+    const w = mountParking()
+    const applyStatus = vi.fn()
+    await w.vm.tp.requestStatusChange({ id: pid, status: 'wip' }, 'pause', applyStatus)
+    expect(w.vm.tp.open).toBe(true)
+    expect(w.vm.tp.entries).toHaveLength(1)
+    expect(w.vm.tp.entries[0]).toMatchObject({ kind: 'kit', sizeMm: null, cableCm: 80, cableJoin: 's' })
+    await w.vm.tp.confirm([])
+    expect(applyStatus).toHaveBeenCalledExactlyOnceWith({ toolIds: [], kitPicks: [], parkedTools: { toolIds: [], kitPicks: [pick] } })
+    // Reprise.
+    await db.projects.update(pid, { status: 'pause', kitPicks: [], parkedTools: { toolIds: [], kitPicks: [pick] } })
+    const w2 = mountParking()
+    const apply2 = vi.fn()
+    await w2.vm.tp.requestStatusChange({ id: pid, status: 'pause' }, 'wip', apply2)
+    expect(w2.vm.tp.mode).toBe('resume')
+    expect(w2.vm.tp.entries[0]).toMatchObject({ free: true, key: `kit:${kid}|null|80|s` })
+    await w2.vm.tp.confirm([`kit:${kid}|null|80|s`])
+    expect(apply2).toHaveBeenCalledExactlyOnceWith({ toolIds: [], kitPicks: [pick], parkedTools: null })
+  })
+
   it('pause : un outil à la corbeille (absent du stock) ne pose aucune question', async () => {
     const pid = await db.projects.add({ name: 'Pull', status: 'wip', toolIds: [999], kitPicks: [] })
     const w = mountParking()

@@ -21,6 +21,45 @@ describe('stripBoilerplate — chrome vs contenu répété', () => {
     expect(textes(stripBoilerplate(pages))).not.toContain('Version 1.1 (English)')
   })
 
+  it('garde une fin de consigne répétée en bord de page à des hauteurs différentes', () => {
+    // Même gabarit une fois les nombres écrasés, mais rien d'un pied de page : la hauteur change.
+    const pages = [40, 62, 51].map((y, i) => [
+      { text: `Row ${i + 1}: knit to the marker.`, y: 700 },
+      { text: `repeat to the end = ${24 + 6 * i} sts.`, y },
+      { text: 'Version 1.1 (English)', y: 20 },
+    ])
+    const kept = textes(stripBoilerplate(pages))
+    expect(kept.filter((t) => /sts\./.test(t))).toEqual(['repeat to the end = 24 sts.', 'repeat to the end = 30 sts.', 'repeat to the end = 36 sts.'])
+    expect(kept).not.toContain('Version 1.1 (English)')
+  })
+
+  // Trois pages, une ligne en bande haute ou basse dont la hauteur change à chaque page.
+  const drifting = (text, { ys = [40, 62, 51], size = 6 } = {}) => ys.map((y, i) => [
+    { text: `Row ${i + 1}: knit to the marker and turn the work.`, y: 700, size: 10 },
+    { text: 'Purl back.', y: 600, size: 10 }, { text, y, size }, { text: 'v.', y: 20, size: 10 },
+  ])
+  const kept = (text, opts, strip) => textes(stripBoilerplate(drifting(text, opts), strip)).filter((t) => t === text).length
+  it('retire le titre du patron répété en bord de page, à toute hauteur', () => {
+    const head = { ys: [780, 690, 742], size: 10 }
+    expect(kept('Lac Bleu', head, { docTitle: 'LAC BLEU' })).toBe(0)
+    expect(kept('Lac Bleu', head, { docTitle: 'Autre patron' })).toBe(3)
+    expect(kept('Lac Bleu', head)).toBe(3)
+  })
+  it.each([
+    ['légende de diagramme', '= no stitch', { ys: [40, 44, 48, 52], size: 8 }],
+    ['définition', 'RS: knit, WS: purl', { ys: [40, 44, 48, 52], size: 8 }],
+    ['consigne', 'Gauge swatch is not optional', { size: 8 }],
+    ['titre', 'Notes', { ys: [780, 690, 742], size: 16 }],
+    ['titre', 'Left side', { ys: [780, 690, 742], size: 16 }],
+    ['ligne de la marque', 'Atelier du Lac', { ys: [780, 690, 742], size: 18 }],
+  ])('garde sur chaque page une ligne répétée à des hauteurs différentes : %s « %s »', (_, text, opts) => {
+    expect(kept(text, opts)).toBe((opts.ys || [1, 2, 3]).length)
+  })
+  it.each(['= no stitch', 'RS: knit', 'K = knit', 'Sleeves'])(
+    'même si le titre du patron est « %s », une légende ou un nom de partie reste', (text) => {
+      expect(kept(text, {}, { docTitle: text })).toBe(3)
+    })
+
   it('retire le pied stable mais garde la même ligne égarée en plein corps', () => {
     // Le chrome n'est écarté qu'à SA hauteur de pied : la même chaîne isolée au
     // milieu d'une page reste du contenu tant qu'on n'a pas la preuve du contraire.
@@ -134,11 +173,12 @@ describe('stripBoilerplate — V2b1 : tokens de grille numérique vs légendes p
   const pages = [1, 2, 3].map((p) => [
     l('EXPLICATIONS', 800),
     l(`${p}. Faire 3 ml puis crocheter des brides serrées`, 600),
-    l('Comme ceci.', 600 - p * 40, true),
+    l(`${p}. Comme ceci.`, 600 - p * 40, true),
     l('2 x 2', 580 - p * 40, true),
     l('9/10/9', 560 - p * 40, true),
     l('12-18', 540 - p * 40, true),
-    l("L'aiguille indique", 520 - p * 40, true),
+    l(`${p}) Wie hier`, 520 - p * 40, true),
+    l(`Image ${p}`, 510 - p * 40, true),
     l('Finir avec 1 mc.', 400),
     l('Pied de page repete', 20),
   ])
@@ -150,11 +190,19 @@ describe('stripBoilerplate — V2b1 : tokens de grille numérique vs légendes p
     expect(kept.filter((t) => t === '12-18')).toHaveLength(3)
   })
 
-  it('filtre toujours les vraies légendes courtes répétées (Comme ceci / L’aiguille indique)', () => {
+  it('filtre toujours les légendes de photo numérotées (Comme ceci / Wie hier / Image 3)', () => {
     const kept = textes(stripBoilerplate(pages))
-    expect(kept.some((t) => t === 'Comme ceci.')).toBe(false)
-    expect(kept.some((t) => t === "L'aiguille indique")).toBe(false)
+    expect(kept.some((t) => /Comme ceci/.test(t))).toBe(false)
+    expect(kept.some((t) => /Wie hier/.test(t))).toBe(false)
+    expect(kept.some((t) => /Image/.test(t))).toBe(false)
   })
+  it.each([['= no stitch'], ['Right side'], ['(24)'], ['= 144 (160) 176 (192) sts'], ['Taille 6'], ['3. Row 5 again']])(
+    '%s : répété en colonne droite sans être une légende numérotée, gardé partout',
+    (text) => {
+      const kept = textes(stripBoilerplate(pages.map((page) => [...page, l(text, 300, true)])))
+      expect(kept.filter((t) => t === text)).toHaveLength(3)
+    },
+  )
 })
 
 // Régression réelle (V2b2) — chart key de diagramme (saroyan-it p3/p4, défaut
@@ -361,5 +409,29 @@ describe('stripBoilerplate — « Side N » : folio (da/no) vs intertitre (en)',
   it('filtre toujours le folio « Side 2 af 5 »', () => {
     const pages = [[{ text: 'Side 2 af 5', y: 10 }]]
     expect(textes(stripBoilerplate(pages))).toHaveLength(0)
+  })
+})
+
+describe('stripBoilerplate — suite d’un pied de page', () => {
+  const page = (tail) => [
+    { text: 'Tour 1 : tricoter à l’endroit.', y: 700 },
+    { text: 'Retrouvez toutes nos vidéos en vous rendant sur la page du modèle sur garnstudio.com', y: 40 },
+    { text: tail, y: 28 },
+  ]
+  it('retire la queue d’une phrase de pied, garde une consigne chiffrée', () => {
+    expect(textes(stripBoilerplate([page('notre site.')]))).not.toContain('notre site.')
+    expect(textes(stripBoilerplate([page('end) 12 fois; 60 m')]))).toContain('end) 12 fois; 60 m')
+  })
+})
+
+describe('stripBoilerplate — titre d’un bloc de vente', () => {
+  const heads = (gap) => stripBoilerplate([[
+    { text: 'Tour 1 : tricoter à l’endroit.', y: 700, size: 11 },
+    { text: 'Tricoter la deuxième manche de la même manière', y: 600, size: 11 },
+    { text: 'https://shop.hobbii.fr/lac', y: 600 - gap, size: 11 },
+  ]])[0].filter((l) => l.shopHead).map((l) => l.text)
+  it('la ligne juste au-dessus d’un lien boutique, pas la dernière consigne loin au-dessus du pied de page', () => {
+    expect(heads(20)).toEqual(['Tricoter la deuxième manche de la même manière'])
+    expect(heads(540)).toEqual([])
   })
 })

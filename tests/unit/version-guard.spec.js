@@ -249,8 +249,8 @@ describe('checkVersionGuardOnStartup — chemin de production (dbName par défau
 // fait router/index.js (`checkVersionGuardOnStartup()`, zéro argument), contre le VRAI
 // `db` importé de `@/db/db`. Écrit pour survivre à ce nettoyage du schéma : la base ouverte est à
 // `expectedIndexedDbVersion() + 10`, un cran AU-DESSUS de ce que `src/db/db.js` déclare
-// réellement au moment où le test tourne — vrai aujourd'hui (30 + 10 = 40 contre un
-// code qui attend 30) comme après ce nettoyage (10 + 10 = 20 contre un code qui attend
+// réellement au moment où le test tourne — vrai aujourd'hui (40 + 10 = 50 contre un
+// code qui attend 40) comme après ce nettoyage (10 + 10 = 20 contre un code qui attend
 // 10), sans qu'il faille retoucher ce fichier.
 describe('checkVersionGuardOnStartup — bout en bout, AUCUNE injection (le vrai chemin de production)', () => {
   beforeEach(() => {

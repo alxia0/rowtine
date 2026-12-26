@@ -34,6 +34,12 @@ export default defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
+    // Playwright lance Chromium avec `--disable-dev-shm-usage`, qui met sa mémoire partagée dans
+    // /tmp. Mesuré le 26/12 : un parcours à 8 rechargements complets monte à 2,07 Gio, et /tmp
+    // (tmpfs à quota par utilisateur) n'en laissait que 1,80 : ERR_INSUFFICIENT_RESOURCES, page
+    // blanche ou plantage du navigateur. En local on revient à /dev/shm ; en CI on garde le
+    // défaut de Playwright (le /dev/shm d'un conteneur est souvent petit).
+    launchOptions: process.env.CI ? {} : { ignoreDefaultArgs: ['--disable-dev-shm-usage'] },
   },
 
   projects: [

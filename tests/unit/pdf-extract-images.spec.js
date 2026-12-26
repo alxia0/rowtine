@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 // (cf. tests/unit/native-storage.spec.js), donc les valeurs qu'il referme dessus
 // doivent elles-mêmes être déclarées via vi.hoisted().
 const { OPS, page1, page2, destroy, docOpts, getPage } = vi.hoisted(() => {
-  const OPS = { transform: 12, paintImageXObject: 85, paintInlineImageXObject: 86 }
+  const OPS = { transform: 12, beginGroup: 76, endGroup: 77, paintImageXObject: 85, paintInlineImageXObject: 86 }
   const fakeImg = { width: 400, height: 300, bitmap: { close() {} } }
   const page1 = {
     getOperatorList: vi.fn().mockResolvedValue({ fnArray: [12, 85], argsArray: [[300, 0, 0, 300, 0, 0], ['img_a']] }),
@@ -56,6 +56,20 @@ describe('extractImages', () => {
     expect(out).toHaveLength(1)
     expect(out[0]).toMatchObject({ page: 1, w: 400, h: 300 })
     expect(out[0].src).toContain('data:image')
+  })
+  it('ignore les images d’un masque de transparence, garde les autres', async () => {
+    const sizes = { photo: 401, masque: 402, imbrique: 403, apres: 404 }
+    const get = page1.objs.get
+    page1.objs.get = (id, cb) => cb({ width: sizes[id], height: 300 })
+    page1.getOperatorList.mockResolvedValueOnce({
+      // groupe ordinaire (photo) ; groupe smask (masque, sous-groupe) ; puis hors groupe, dont
+      // l'image du masque peinte normalement cette fois
+      fnArray: [76, 85, 77, 76, 85, 76, 85, 77, 77, 85, 85],
+      argsArray: [[{}], ['photo'], [], [{ smask: {} }], ['masque'], [{}], ['imbrique'], [], [], ['apres'], ['masque']],
+    })
+    const out = await extractImages({ arrayBuffer: async () => new ArrayBuffer(8) })
+    page1.objs.get = get
+    expect(out.map((i) => i.w).sort()).toEqual([401, 402, 404])
   })
   it('renvoie [] si l’extraction jette (best-effort)', async () => {
     const out = await extractImages(null)

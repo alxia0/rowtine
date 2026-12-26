@@ -38,6 +38,9 @@ import { partagePhotoName } from '@/backup/partage'
 import { formatLocalDate, localDayToDate } from '@/utils/date-format'
 import { parseDecimal } from '@/utils/decimal'
 import { ymdLocal } from '@/utils/time-periods'
+import { useEventsStore } from '@/stores/events'
+import { eventsByDay, eventsOverlapping, projectPeriod, gridDayBounds } from '@/utils/events'
+import { dayKeyOf } from '@/utils/stats-grid'
 import { startedAtPatch } from '@/utils/project-started-at'
 import { readerProgress, patternToReader, slug, sectionTitleLabel, sizeLabelText, effectiveSizeIndex } from '@/utils/reader'
 import { toggleSectionDone } from '@/utils/section-mark'
@@ -55,6 +58,7 @@ import { patternPriceState } from '@/utils/pattern-price'
 import { projectYarnCost } from '@/utils/purchases'
 import { useSettingsStore } from '@/stores/settings'
 import StatsHeatmap from '@/components/StatsHeatmap.vue'
+import EventSheet from '@/components/EventSheet.vue'
 import { aggregateProjectStats, formatDuration } from '@/utils/project-stats'
 import { generateHeatColors } from '@/theme/palette'
 import { useEffectiveTheme } from '@/theme/useEffectiveTheme'
@@ -129,6 +133,27 @@ const projectStats = computed(() =>
     ? aggregateProjectStats(project.value, sessionsStore.sessions, yarnsStore.yarns, linkedPattern.value)
     : null,
 )
+// Événements du calendrier recoupant la vie du projet (début ou 1re séance -> fin ou aujourd'hui),
+// répartis sur les jours de SA grille. Sans date de début ni séance : aucun événement.
+const eventsStore = useEventsStore()
+if (!eventsStore.loaded) eventsStore.load()
+const projectEvents = computed(() => {
+  const bounds = gridDayBounds(projectStats.value?.grid)
+  const period = projectPeriod(project.value, sessionsStore.sessions.map(dayKeyOf), ymdLocal(new Date()))
+  if (!bounds || !period) return {}
+  const overlapping = eventsOverlapping(eventsStore.events, period.startDay, period.endDay)
+  return eventsByDay(overlapping, bounds.firstDay, bounds.lastDay)
+})
+// Feuille d'événement ouverte depuis une case de la carte du projet (modifier / ajouter ce jour) :
+// `{ event, day }` ou null. Le même composant que sur l'écran des statistiques.
+const eventSheet = ref(null)
+function openAddEvent(day) {
+  eventSheet.value = { event: null, day: day || ymdLocal(new Date()) }
+}
+function openEditEvent(id) {
+  const event = eventsStore.events.find((e) => e.id === id)
+  if (event) eventSheet.value = { event, day: '' }
+}
 // `aggregateProjectStats` calcule déjà ce détail par laine en interne (yarnUsage) pour
 // cumuler ballsUsed/metersUsed — le relire ici plutôt que de rappeler `projectYarnUsage`
 // séparément sur les mêmes project/yarns, qui referait le même filtrage en double.
@@ -1325,6 +1350,9 @@ onUnmounted(() => window.removeEventListener('keydown', onViewerKey))
             :locale="locale"
             :first-day="heatFirstDay"
             :heat-colors="heatColors"
+            :events="projectEvents"
+            @edit-event="openEditEvent"
+            @add-event="openAddEvent"
           />
         </template>
         <p v-else class="muted">{{ t('project.stats.empty') }}</p>
@@ -1423,6 +1451,16 @@ onUnmounted(() => window.removeEventListener('keydown', onViewerKey))
       :entries="toolParking.entries"
       @confirm="toolParking.confirm"
       @cancel="toolParking.cancel"
+    />
+
+    <!-- Feuille d'événement (cases de la carte de l'onglet Statistiques). -->
+    <EventSheet
+      v-if="eventSheet"
+      :event="eventSheet.event"
+      :initial-day="eventSheet.day"
+      @saved="eventSheet = null"
+      @deleted="eventSheet = null"
+      @close="eventSheet = null"
     />
 
     <!-- Feuille « Choisir des outils » (tuile « Mes outils » de l'onglet Détails). -->

@@ -736,3 +736,117 @@ describe('stripBoilerplate — bruit de couverture Schachenmayr/MEZ (R0398)', ()
     expect(kept).toContain('Col. 07516 (Gras green) 1 pelote')
   })
 })
+
+// Sommaire (cas réel, fixture inventée de même structure) : les titres sont lus en
+// colonne, puis les numéros de page seuls, à la même hauteur que leur titre.
+describe('stripBoilerplate — sommaire', () => {
+  const l = (text, y, size = 9) => ({ text, y, size })
+  const body = (title) => [l(title, 500, 20), l(`${title}: knit every stitch until the piece measures 20 cm.`, 480)]
+  const entries = [['Welcome', null], ['Getting started', 4], ['Stitch library', 6], ['Back piece', 9], ['Front piece', 12], ['Collar', 15], ['Leaflet', null]]
+  const toc = (heading, list = entries) => [
+    l(heading, 555, 20),
+    ...list.map(([t], i) => l(t, 520 - i * 24)),
+    ...list.flatMap(([, n], i) => (n == null ? [] : [l(String(n), 520 - i * 24 + 0.4, 8)])),
+  ]
+  // Un numéro du sommaire ne dépasse jamais le nombre de pages : le patron doit en avoir assez.
+  const filler = Array.from({ length: 14 }, (_, i) => [l(`Row ${i + 1}: knit to the end of the row and turn.`, 480)])
+  const rest = [body('Welcome'), body('Back piece'), body('Front piece'), ...filler]
+
+  it.each(['Table of contents', 'Sommaire', 'Índice', 'Inhaltsverzeichnis'])('%s : écarté, numéros sur leurs propres lignes', (heading) => {
+    const out = stripBoilerplate([[l('Pull Exemple', 500, 24)], toc(heading), ...rest])
+    // « Welcome » (sans numéro) est retiré car il titre une autre page ; « Leaflet », qui
+    // n'existe nulle part ailleurs, reste : rien ne se perd en silence.
+    expect(out[1].map((x) => x.text)).toEqual(['Leaflet'])
+    expect(out).toHaveLength(2 + rest.length)
+    expect(textes(out.slice(2))).toEqual(textes(rest))
+  })
+  it('numéro en bout de ligne, avec ou sans points de conduite', () => {
+    const page = [l('Contents', 555, 20), l('Getting started ........ 4', 520), l('Stitch library 6', 500), l('Back piece . . . . 9', 480)]
+    expect(stripBoilerplate([page, body('Getting started'), body('Back piece'), ...filler])[0]).toEqual([])
+  })
+  it('la ligne qui n’est pas une entrée de sommaire est gardée', () => {
+    const page = [...toc('Contents'), l('Read the whole pattern before you cast on.', 200)]
+    expect(textes([stripBoilerplate([page, ...rest])[0]])).toEqual(['Leaflet', 'Read the whole pattern before you cast on.'])
+  })
+  it('le contenu imprimé SOUS le sommaire est gardé même s’il se répète ailleurs (mont-blanc-socks)', () => {
+    const page = [...toc('Contents'), l('(~400-420 yd per 100 g):', 100)]
+    const other = [...body('Welcome'), l('(~400-420 yd per 100 g)', 300), l('Sport weight', 100)]
+    expect(textes([stripBoilerplate([page, other, ...rest])[0]])).toEqual(['Leaflet', '(~400-420 yd per 100 g):'])
+  })
+  it('« Contents » d’un kit (quantités dans le désordre, sans numéros de page) reste entier', () => {
+    const kit = [l('Contents', 555, 20), l('Buttons 6', 520), l('Balls of yarn 4', 500), l('Stitch markers 10', 480), l('Tapestry needle', 460)]
+    expect(textes([stripBoilerplate([kit, ...rest])[0]])).toEqual(textes([kit]))
+  })
+  it('trois quantités croissantes, sans rapport avec les titres du patron, restent aussi', () => {
+    const kit = [l('Contents', 555, 20), l('Buttons 2', 520), l('Balls of yarn 4', 500), l('Stitch markers 10', 480)]
+    expect(textes([stripBoilerplate([kit, ...rest])[0]])).toEqual(textes([kit]))
+  })
+  it('liste d’un kit aux quantités croissantes, sans aucun titre du patron : gardée entière', () => {
+    const kit = [l('Contents', 555, 20), ...['Tapestry needle 1', 'Buttons 2', 'Balls of yarn 4', 'Stitch markers 10', 'Safety pins 12'].map((t, i) => l(t, 520 - i * 24))]
+    expect(textes([stripBoilerplate([kit, ...rest])[0]])).toEqual(textes([kit]))
+  })
+  it.each([
+    ['un numéro d’aiguille', 'Knit with needles US 15', 80],
+    ['un nombre plus grand que le nombre de pages', 'With the long-tail method, cast on 120', 80],
+  ])('consigne imprimée sous le sommaire et finie par %s : gardée', (_, text, y) => {
+    const inline = [l('Contents', 555, 20), ...['Getting started 2', 'Welcome 3', 'Back piece 4', 'Front piece 5'].map((t, i) => l(t, 520 - i * 24))]
+    const later = [body('Getting started'), ...rest]
+    for (const page of [[...inline, l(text, 424)], [...inline, l(text, y)], [...toc('Contents'), l(text, 340)], [...toc('Contents'), l(text, y)]]) {
+      expect(textes([stripBoilerplate([page, ...later])[0]]).filter((x) => x !== 'Leaflet')).toEqual([text])
+    }
+  })
+  it('liste d’un kit dont un seul article titre aussi une section : gardée entière', () => {
+    const kit = [l('Contents', 555, 20), ...['Tapestry needle 1', 'Balls of yarn 4', 'Stitch markers 10', 'Buttons 12'].map((t, i) => l(t, 520 - i * 24))]
+    expect(textes([stripBoilerplate([kit, body('Buttons'), ...rest])[0]])).toEqual(textes([kit]))
+  })
+  it.each([
+    ['à la suite, mais au-delà du nombre de pages', 376, '120'],
+    ['après un blanc', 80, '16'],
+  ])('ligne et nombre détaché sous le sommaire, %s : gardée', (_, y, number) => {
+    const page = [...toc('Contents', entries.slice(0, -1)), l('Stitches to cast on', y), l(number, y)]
+    expect(textes([stripBoilerplate([page, body('Collar'), ...rest])[0]])).toEqual(['Stitches to cast on'])
+  })
+  it('compte les lignes de sommaire retirées', () => {
+    const trace = {}
+    stripBoilerplate([toc('Contents'), ...rest], { trace })
+    expect(trace.tocLinesDropped).toBe(12) // titre, 5 entrées et leurs 5 numéros, « Welcome »
+    stripBoilerplate(rest, { trace })
+    expect(trace.tocLinesDropped).toBe(0)
+  })
+  it('compte les lignes retirées par motif, sans compter le sommaire', () => {
+    const trace = {}
+    const page = (n, lead) => [
+      { text: 'Atelier du Lac', y: 780, size: 10 }, ...lead.map((text, i) => ({ text, y: 600 - i * 20, size: 10 })),
+      { text: `Row ${n}: knit.`, y: 400, size: 10 }, { text: `Page ${n} of 2`, y: 20, size: 10 },
+    ]
+    stripBoilerplate([
+      page(1, ['www.hobbii.com', '© 2024 Ana Lind', 'All rights reserved.', 'Verlag Lind, D-79098 Freiburg']),
+      page(2, ['For personal use only', '- - - - - -']),
+    ], { trace })
+    expect(trace.noiseLinesDropped).toEqual({ commercial: 1, legal: 3, contact: 1, pageNumber: 2, caption: 0, repeated: 2 })
+    expect(trace.tocLinesDropped).toBe(0)
+  })
+  it('compte une légende de photo répétée à part', () => {
+    const trace = {}
+    stripBoilerplate(['la base', 'le bord', 'la pointe'].map((part, i) => [part, i + 1]).map(([part, n]) => [
+      l(`Pour ${part}, faire des brides serrées`, 600), { ...l(`${n + 1}. Comme ceci.`, 600 - n * 40), rightCol: true },
+      l(`Finir ${part} avec 1 mc.`, 200),
+    ]), { trace })
+    expect(trace.noiseLinesDropped).toEqual({ commercial: 0, legal: 0, contact: 0, pageNumber: 0, caption: 3, repeated: 0 })
+  })
+  it('une page de patron qui n’est pas titrée « sommaire » n’est pas touchée', () => {
+    const page = toc('Back piece')
+    expect(textes([stripBoilerplate([[l('Pull Exemple', 500, 24)], page, ...rest])[1]])).toContain('Getting started')
+  })
+})
+
+// Une rangée de tableau de mesures imprimée en bord de page, à la même hauteur sur deux pages, a le
+// profil d'un pied de page.
+describe('stripBoilerplate — lignes à garder (tableau de mesures)', () => {
+  const pages = [60, 64].map((v) => [{ text: 'Knit to the end.', y: 700 }, { text: `${v} cm ${v + 2} cm`, y: 40 }])
+  const kept = (options) => stripBoilerplate(pages, options).flat().map((l) => l.text).filter((t) => /cm/.test(t))
+  it('garde les lignes de `keep`, retire les mêmes sans lui', () => {
+    expect(kept()).toEqual([])
+    expect(kept({ keep: new Set(pages.flat()) })).toEqual(['60 cm 62 cm', '64 cm 66 cm'])
+  })
+})

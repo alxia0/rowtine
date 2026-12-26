@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { capClusters, REGION_MAX, REGION_HARD_MAX, TAIL_MIN_PATHS, mergeExtraRegions, clusterPathBoxes, findGutters, computeInkProfile, splitRegionGuarded, isGridCell } from '@/utils/pdf-import/vector-regions'
+import { capClusters, REGION_MAX, REGION_HARD_MAX, TAIL_MIN_PATHS, mergeExtraRegions, clusterPathBoxes, reconcileFramedCharts, findGutters, computeInkProfile, splitRegionGuarded, isGridCell } from '@/utils/pdf-import/vector-regions'
 
 describe('clusterPathBoxes — regroupement', () => {
   it('fusionne des tracés proches (< gap) en une région', () => {
@@ -320,6 +320,64 @@ describe('clusterPathBoxes — dédup raster', () => {
       minPaths: 1, minW: 0, minH: 0, gap: 999, dedupIoU: 0.5, rasterBoxes,
     })
     expect(out).toHaveLength(1)
+  })
+})
+
+describe('image de grille encadrée par un diagramme vectoriel', () => {
+  // Tracés couvrant (x0,y0)-(x1,y1) : ici la grille et, à sa droite, les numéros de rang.
+  const drawing = (x0, y0, x1, y1) => Array.from({ length: 10 }, (_, i) => ({ page: 1, x0, y0: y0 + i, x1, y1: y1 - i }))
+  const grid = { page: 1, kind: 'grid', x0: 100, y0: 100, x1: 300, y1: 300 }
+  const run = (boxes, rasterBoxes) => clusterPathBoxes(boxes, { minPaths: 1, minW: 0, minH: 0, gap: 999, rasterBoxes })
+
+  it('garde la région qui contient la grille et la dépasse de plus de 36 pt', () => {
+    expect(run(drawing(100, 100, 345, 300), [grid])).toEqual([expect.objectContaining({ x1: 345, frames: grid })])
+  })
+  it('reste un doublon : dépassement de 36 pt au plus', () => {
+    expect(run(drawing(100, 100, 336, 300), [grid])).toHaveLength(0)
+  })
+  it('reste un doublon : l’image sort de la région de plus de 4 pt', () => {
+    expect(run(drawing(105, 100, 345, 300), [grid])).toHaveLength(0)
+  })
+  it('reste un doublon : l’image n’est pas une grille', () => {
+    expect(run(drawing(100, 100, 345, 300), [{ ...grid, kind: undefined }])).toHaveLength(0)
+  })
+  it('reste un doublon : deux images de grille dans le même cadre', () => {
+    const second = { ...grid, x0: 302, x1: 342 }
+    expect(run(drawing(100, 100, 345, 300), [grid, second])).toHaveLength(0)
+  })
+
+  // Sortie du rendu : x/y = coin haut gauche en points, w/h en px CSS (96/72).
+  const image = { page: 1, kind: 'grid', src: 'image' }
+  const box = { ...grid, image }
+  const block = (kind, x, y, wPt, hPt, extra = {}) => ({ page: 1, kind, x, y, w: wPt * 96 / 72, h: hPt * 96 / 72, ...extra })
+  const other = { page: 2, kind: 'grid', src: 'autre' }
+  const elsewhere = block('reference', 50, 700, 80, 40)
+
+  it('retire l’image quand un bloc grille de la région la contient, et garde tous les blocs', () => {
+    const chart = block('grid', 100, 300, 245, 200, { frames: box })
+    const legend = block('reference', 100, 90, 245, 40, { frames: box })
+    const out = reconcileFramedCharts([image, other], [chart, legend, elsewhere])
+    expect(out.images).toEqual([other])
+    expect(out.regions.map((r) => r.kind)).toEqual(['grid', 'reference', 'reference'])
+    expect(out.regions.some((r) => 'frames' in r)).toBe(false)
+  })
+  it('seul le bloc qui contient l’image prend sa hauteur d’ancrage', () => {
+    const placed = { ...image, y: 300 }
+    const framing = { ...grid, image: placed }
+    const chart = block('grid', 100, 330, 245, 230, { frames: framing })
+    const above = block('grid', 100, 600, 245, 40, { frames: framing })
+    const out = reconcileFramedCharts([placed], [chart, above])
+    expect(out.regions.map((r) => r.anchorY)).toEqual([300, undefined])
+  })
+  it('garde l’image et écarte la région quand aucun bloc n’est une grille', () => {
+    const out = reconcileFramedCharts([image, other], [block('reference', 100, 300, 245, 200, { frames: box }), elsewhere])
+    expect(out.images).toEqual([image, other])
+    expect(out.regions).toEqual([elsewhere])
+  })
+  it('garde l’image quand le bloc grille n’en couvre qu’une partie', () => {
+    const out = reconcileFramedCharts([image], [block('grid', 100, 300, 245, 90, { frames: box })])
+    expect(out.images).toEqual([image])
+    expect(out.regions).toEqual([])
   })
 })
 
@@ -741,5 +799,26 @@ describe('mergeExtraRegions : cluster du palier couvert par une zone', () => {
     const tailCluster = { page: 100, count: 900, x0: 10, y0: 10, x1: 150, y1: 150 }
     const out = mergeExtraRegions([...head, tailCluster], [zone], 2, { hardMax: 4 })
     expect(out.filter((r) => !r.symbolFont)).toEqual([...head, { ...tailCluster, gridOnly: true }])
+  })
+})
+
+describe('mergeExtraRegions : les régions qui encadrent une image ne prennent la place de personne', () => {
+  // Elles peuvent être écartées après le rendu (reconcileFramedCharts) : rien ne doit en dépendre.
+  const cl = (o) => ({ page: 1, count: 5, x0: 0, y0: 0, x1: 50, y1: 50, ...o })
+  const frames = { page: 1 }
+
+  it('une zone de police de symboles couverte par l’une d’elles est gardée', () => {
+    const zone = { page: 1, x0: 100, y0: 100, x1: 200, y1: 200 }
+    const framing = cl({ x0: 90, y0: 90, x1: 260, y1: 210, frames })
+    const out = mergeExtraRegions([framing], [zone], 24)
+    expect(out.filter((r) => r.symbolFont)).toHaveLength(1)
+    expect(out.filter((r) => r.frames)).toEqual([{ ...framing, gridOnly: true }])
+  })
+
+  it('elle ne pousse pas un regroupement au-delà du plafond, et l’ordre de lecture reste', () => {
+    const framing = cl({ page: 1, frames })
+    const a = cl({ page: 2 })
+    const b = cl({ page: 3 })
+    expect(mergeExtraRegions([framing, a, b], [], 2)).toEqual([framing, a, b])
   })
 })

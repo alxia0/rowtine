@@ -4323,7 +4323,7 @@
                   "italic": false
                 },
                 {
-                  "text": ". None of this is remembered: every return to the stash starts again with no filter, sorted by brand.",
+                  "text": ". The sort you choose is remembered on the device; the filter is not: every return to the stash starts again with no filter.",
                   "bold": false,
                   "italic": false
                 }
@@ -5039,6 +5039,66 @@
           "type": "paragraph",
           "spans": [
             {
+              "text": "A second sub-tab, ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Suppliers",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ", sits at the top of this screen, next to ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Expenses",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ". It lists your shops, and each entry can be edited: name, address, phone, website, email and notes. To add one, tap ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Add a supplier",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ". In a yarn or tool form, the ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Supplier",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " field offers your entries; ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Other…",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " lets you type a name, and the entry is created for you. If you rename a supplier, the new name is picked up everywhere it appears. If you delete one, its name stays written on its yarns and tools, which are simply no longer linked to an entry.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "spans": [
+            {
               "text": "> ",
               "bold": false,
               "italic": false
@@ -5154,7 +5214,17 @@
                   "italic": false
                 },
                 {
-                  "text": ", and only for types that have one: it is optional for Other needle, and a Cable has none. You pick it from the list, where each size in millimetres shows its US equivalent when there is one. For a hook, the list runs from the fine sizes (0.6 mm) up to 25 mm, and the material picks the equivalent: in ",
+                  "text": ", and only for types that have one: it is optional for Other needle, and a Cable has none. A cable entered on its own does get a ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Connector diameter",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " (Mini, S or L), handy when you have cables of the same length with different connectors. You pick it from the list, where each size in millimetres shows its US equivalent when there is one. For a hook, the list runs from the fine sizes (0.6 mm) up to 25 mm, and the material picks the equivalent: in ",
                   "bold": false,
                   "italic": false
                 },
@@ -5549,7 +5619,27 @@
                   "italic": false
                 },
                 {
-                  "text": " box: untick it, or tick a size to replace it.",
+                  "text": " box: untick it, or tick a size to replace it. Under the sizes, the ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Cables",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " section also lets you take a cable from the set ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "without choosing a needle or hook size",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": one box per length and per diameter.",
                   "bold": false,
                   "italic": false
                 }
@@ -6061,6 +6151,106 @@
             },
             {
               "text": " action.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "spans": [
+            {
+              "text": "You can also ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "mark events",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " on the calendar, to remember why a week was quiet: holiday, moving house, illness, a fair. On the ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Statistics",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " screen, tap ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Add an event",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ", or tap a cell of the grid first and then ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Add an event on this day",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ". Give it a title, a note if you like, and turn on ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "A period",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " to choose an end date; otherwise it covers a single day. The days concerned get a band on the grid, and the event also shows in the ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Stats",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " tab of every project whose period overlaps it. Tap an event to edit or delete it (you are asked to confirm). Below the statistics, the ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Your events",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " list keeps every event within reach, with its dates, including an upcoming trip or an event older than the grid: tap it to open it. An event ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "never",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " counts as a working day: it changes neither your active days nor your streak. It is kept with your folder backup, but it is not included in a ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": ".rowtine",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " file, and the app sends no reminders.",
               "bold": false,
               "italic": false
             }

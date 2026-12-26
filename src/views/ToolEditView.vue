@@ -14,6 +14,9 @@ import AppCheckbox from '@/components/AppCheckbox.vue'
 import ToolKitPicker from '@/components/ToolKitPicker.vue'
 import { useToolsStore, emptyTool } from '@/stores/tools'
 import { useSnackbarStore } from '@/stores/snackbar'
+import SupplierSelect from '@/components/SupplierSelect.vue'
+import { useSuppliersStore } from '@/stores/suppliers'
+import { resolveSupplierForSave } from '@/utils/supplier-name'
 import { useSettingsStore } from '@/stores/settings'
 import { useCropperStore } from '@/stores/cropper'
 import { pickAndCropImage } from '@/utils/photo'
@@ -23,11 +26,11 @@ import { hasPrice } from '@/utils/price-currency'
 import { filtrerSaisieDecimale, parseDecimal, formatDecimalText } from '@/utils/decimal'
 import {
   TOOL_TYPES, TOOL_TYPE_ORDER, TOOL_CATEGORIES, MATERIALS, HANDLES, TOOL_STATUSES,
-  STRAIGHT_LENGTHS_CM, CIRCULAR_LENGTHS_CM, CABLE_LENGTHS_CM, DPN_LENGTHS, TIP_LENGTHS, TUNISIAN_KINDS,
+  STRAIGHT_LENGTHS_CM, CIRCULAR_LENGTHS_CM, CABLE_LENGTHS_CM, CABLE_JOINS, DPN_LENGTHS, TIP_LENGTHS, TUNISIAN_KINDS,
 } from '@/constants/tools'
 import { TECHNIQUES } from '@/constants/status'
 import { sizesFor, sizeScaleFor, sizeEquivalents } from '@/constants/needle-sizes'
-import { sizeTemplateKey, cablesOf } from '@/utils/tool-list'
+import { sizeTemplateKey, cablesOf, cableLabel } from '@/utils/tool-list'
 
 const CROCHET = TECHNIQUES[1] // technique « crochet » (constants/status.js)
 const HOOK_CATEGORY = TOOL_TYPES.standard.category // catégorie des crochets (constants/tools.js)
@@ -35,6 +38,7 @@ const route = useRoute()
 const router = useRouter()
 const { t, locale } = useI18n()
 const toolsStore = useToolsStore()
+const suppliersStore = useSuppliersStore()
 const snackbar = useSnackbarStore()
 const settings = useSettingsStore()
 const cropper = useCropperStore()
@@ -172,7 +176,12 @@ function applyRecord(x) {
   form.priceCurrency = x.priceCurrency || ''
   customSize.value = false
 }
-const applyExisting = applyRecord
+// Texte de boutique à l'ouverture : sert à reconnaître un outil détaché dont le texte n'a pas bougé.
+let originalShop = ''
+function applyExisting(x) {
+  applyRecord(x)
+  originalShop = String(x.shop || '')
+}
 // La duplication reprend tout sauf l'id et la galerie, comme `duplicateFrom` pour la laine
 // (YarnEditView.vue) : la copie est un outil neuf, sans photo.
 function applyDuplicate(x) {
@@ -247,6 +256,13 @@ async function save() {
     }
     payload.priceCurrency = hasPrice(payload.price) ? form.priceCurrency || settings.currency : ''
     delete payload.id
+    // `shop` garde le NOM du fournisseur (repli et export inchangés) ; l'id relie la fiche.
+    const supplier = await resolveSupplierForSave(suppliersStore, {
+      supplierId: form.supplierId, supplierName: form.shop, detached: isEdit.value && !!form.supplierDetached, original: originalShop,
+    })
+    payload.supplierId = supplier.supplierId
+    payload.shop = supplier.supplierName
+    payload.supplierDetached = supplier.supplierDetached
     if (isEdit.value && !galleryTouched.value) {
       delete payload.photos
       delete payload.coverIndex
@@ -320,6 +336,14 @@ async function save() {
           <input id="tool-length-free" :value="asText(form.lengthCm)" class="input" inputmode="decimal" @input="onFreeDecimal('lengthCm', $event)" />
         </template>
 
+        <template v-if="form.type === 'cable'">
+          <label class="field-label mt2" for="tool-cable-join">{{ t('tools.fields.cableJoin') }}</label>
+          <select id="tool-cable-join" v-model="form.cableJoin" class="input">
+            <option :value="null">{{ t('tools.form.unset') }}</option>
+            <option v-for="j in CABLE_JOINS" :key="j" :value="j">{{ cableLabel({ cm: '', join: j }, () => '').trim() }}</option>
+          </select>
+        </template>
+
         <template v-if="def.count">
           <label class="field-label mt2" for="tool-dpn-count">{{ t('tools.fields.dpnCount') }}</label>
           <select id="tool-dpn-count" v-model="form.dpnCount" class="input">
@@ -360,8 +384,8 @@ async function save() {
         </div>
         <label class="field-label mt2" for="tool-purchased-at">{{ t('tools.fields.purchasedAt') }}</label>
         <input id="tool-purchased-at" v-model="form.purchasedAt" type="date" class="input" />
-        <label class="field-label mt2" for="tool-shop">{{ t('tools.fields.shop') }}</label>
-        <input id="tool-shop" v-model="form.shop" class="input" />
+        <label class="field-label mt2" for="tool-shop">{{ t('supplierSelect.label') }}</label>
+        <SupplierSelect id="tool-shop" v-model:supplier-id="form.supplierId" v-model:supplier-name="form.shop" />
         <label class="field-label mt2" for="tool-stored-in">{{ t('tools.fields.storedIn') }}</label>
         <input id="tool-stored-in" v-model="form.storedIn" class="input" />
         <label class="field-label mt2" for="tool-status">{{ t('tools.fields.status') }}</label>

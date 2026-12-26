@@ -4,24 +4,54 @@
 // plusieurs pages (en-tête/pied de page structurel).
 
 import { execAbbrLine } from './reference'
-import { ROW_START_RE } from './segment'
+import { ROW_START_RE, isTocPage, TOC_PAGE_TITLE_RE, kindForTitle } from './segment'
 import { isGridToken } from './lines'
+import { findFigureLabels } from './figure-labels'
 
 // Ligne réduite à un lien boutique/réseau connu — extrait pour être réutilisé par le
 // garde-fou de fragment d'URL enroulée sur deux lignes (cf. plus bas, isUrlFragment).
 const SHOP_URL_RE =
   /^(?:https?:\/\/|www\.)\S*(?:hobbii\.(?:de|com|dk|fr|es|it|nl|se|no|fi|pl)|garnstudio\.com|instagram\.com|facebook\.com)\S*$/i
 
+const SOCIAL_TAGS_RE = /^[@#]\w+(?:\s+[@#]\w+)*$/ // réseaux sociaux / hashtags
+const SHOP_DOMAIN_RE = /\bhobbii\.(?:de|com|dk|fr|es|it|nl|se|no|fi|pl)\b/i
+const isShopLine = (t) => [SHOP_URL_RE, SOCIAL_TAGS_RE, SHOP_DOMAIN_RE].some((re) => re.test(String(t).trim()))
+
+// Titre d'un bloc boutique ou réseaux (« HASHTAGS POUR LES RÉSEAUX SOCIAUX », « Achetez votre fil
+// ici ») : la ligne posée juste au-dessus d'un lien ou d'un hashtag retiré, et la ligne d'avant quand
+// le titre tient sur deux. Marqué, pas retiré : l'assemblage ne garde un titre resté vide que s'il
+// n'est pas marqué.
+const SHOP_HEAD_GAP = 5
+function shopHeadings(page) {
+  const heads = new Set()
+  const sameBlock = (a, b) =>
+    Math.abs((a.size || 0) - (b.size || 0)) < 0.5 && !!a.bold === !!b.bold && Math.abs((a.y ?? 0) - (b.y ?? 0)) <= 2 * (b.size || 10)
+  page.forEach((l, j) => {
+    if (!isShopLine(l.text) || j === 0 || isShopLine(page[j - 1].text)) return
+    // Un pied de page loin sous la dernière consigne de la page n'en fait pas un titre de vente.
+    if (Math.abs((page[j - 1].y ?? 0) - (l.y ?? 0)) > SHOP_HEAD_GAP * (page[j - 1].size || 10)) return
+    heads.add(page[j - 1])
+    if (j > 1 && sameBlock(page[j - 2], page[j - 1])) heads.add(page[j - 2])
+  })
+  return heads
+}
+
 // Plafond de longueur des lignes soumises au balayage NOISE_RES ci-dessous — cf. le
 // commentaire au point d'appel, qui porte la mesure et le raisonnement sur le repli.
 const NOISE_MAX_LEN = 4000
 
+// Motif d'une ligne écartée, pour la trace de l'import : vente et réseaux sauf mention contraire.
+const NOISE_KINDS = new Map()
+const kindTag = (kind) => (re) => (NOISE_KINDS.set(re, kind), re)
+const legal = kindTag('legal')
+const pageNumber = kindTag('pageNumber')
+const contact = kindTag('contact')
 const NOISE_RES = [
   /^hobbii-pattern-sku:/i,
   /powered by tcpdf/i,
   // Mention de l'application Rowtine (« Suivez ce patron... dans l'application Rowtine : rowtine.app ») : parle de l'outil, pas du patron.
   /\browtine\b/i,
-  /copyright\s*©|©\s*\d{4}|all rights reserved|alle rechte vorbehalten|alle rettigheder|tutti i diritti|todos los derechos|wszelkie prawa|kaikki oikeudet|med ensamrätt|alle rechten voorbehouden|\bdroits d['’]auteur\b/i,
+  legal(/copyright\s*©|©\s*\d{4}|all rights reserved|alle rechte vorbehalten|alle rettigheder|tutti i diritti|todos los derechos|wszelkie prawa|kaikki oikeudet|med ensamrätt|alle rechten voorbehouden|\bdroits d['’]auteur\b/i),
   // Idiome copyright FR sans © (alias « droits d'auteur » ci-dessus) — cas réel R0398
   // p.1 : « MEZ GmbH, 2019. Nos modèles sont protégés par les droits d'auteur. », qui
   // fuyait en lignes libres d'intro (bug #6 journalisé 2026-07-23, jamais livré).
@@ -47,13 +77,13 @@ const NOISE_RES = [
   // section fantôme, mais cette ligne (dans son intro) survivait sans ce motif.
   // Ancrée sur la formule complète (pas juste « personal use ») : trop générique,
   // « personal » collisionnerait avec une vraie instruction (mesures personnalisées).
-  /\bfor personal use only\b/i,
+  legal(/\bfor personal use only\b/i),
   // « side » (page, da/no) exige le total : « Side 1 » seul est aussi un intertitre anglais
   // (face d'un coussin) ; un folio danois répété en bande reste retiré par `repeated`.
-  /^(?:seite|page|pagina|página|sida|sivu|strona|pag\.?)\s*\d+(?:\s*(?:\/|af|of|de|di|van|av|z)\s*\d+)?$/i,
-  /^side\s*\d+\s*(?:\/|af|av|of)\s*\d+$/i,
-  /^\d+\s*\/\s*\d+$/, // « 3 / 7 »
-  /^-?\s*\d{1,3}\s*-?$/, // numéro de page nu
+  pageNumber(/^(?:seite|page|pagina|página|sida|sivu|strona|pag\.?)\s*\d+(?:\s*(?:\/|af|of|de|di|van|av|z|sur|von|su)\s*\d+)?$/i),
+  pageNumber(/^side\s*\d+\s*(?:\/|af|av|of)\s*\d+$/i),
+  pageNumber(/^\d+\s*\/\s*\d+$/), // « 3 / 7 »
+  pageNumber(/^-?\s*\d{1,3}\s*-?$/), // numéro de page nu
   /^No\.?\s*\d{3,}[-\d]*$/i, // numéro de patron Hobbii « No. 2004-184-5508 »
   /^[-–—_](?:\s*[-–—_]){3,}$/, // bannière/séparateur « ------ » (DROPS entre filets) ; ≥4 tirets
   // Ligne réduite à un lien : bruit SEULEMENT si le domaine est une boutique/réseau
@@ -63,8 +93,8 @@ const NOISE_RES = [
   // ligne disparaissait en entier ; confirmé aussi dans le corpus mesuré
   // (potholder-in-waffle-pattern-8-4, en : la référence garde le lien youtu.be du tuto).
   SHOP_URL_RE,
-  /^[@#]\w+(?:\s+[@#]\w+)*$/, // réseaux sociaux / hashtags
-  /\bhobbii\.(?:de|com|dk|fr|es|it|nl|se|no|fi|pl)\b/i,
+  SOCIAL_TAGS_RE,
+  SHOP_DOMAIN_RE,
   /^(?:das garn erh[äa]ltst du hier|garnet finder du her|find the yarn here|encuentra (?:el hilo|los hilos) aqu[íi]|trova il filato qui|hier vind je het garen|znajdziesz w[łl][óo]czk[ęe] tutaj|garnet finner du her|garnet hittar du h[äa]r|l[öo]yd[äa]t langan t[äa][äa]lt[äa]|le fil est disponible ici)/i,
   /^o[ùu] acheter|where (?:to|you can) buy|hvor k[øo]ber|wo (?:du|sie).*kauf|d[óo]nde comprar|dove (?:comprare|acquistare)|waar (?:je .*)?koop|gdzie kupi[ćc]|mist[äa] ost|var (?:du )?k[öo]per/i,
   /^(?:suis|follow|folg|f[øo]lg|sigue|segui|volg|obserwuj|seuraa|f[öo]lj)\b.*(?:hobbii|instagram|facebook)/i,
@@ -121,22 +151,22 @@ const NOISE_RES = [
   /\b(?:diritto a ricevere|aiuto dal negozio|negozio che.{0,12}vendut\w*|vendut\w+ il filato|magasin qui vous a vendu|contacter le magasin|anspruch auf hilfe|hilfe von dem (?:laden|gesch[äa]ft)|help from the (?:shop|store)|aide du magasin|hulp van de winkel|tienda que te vendi)\b/i,
   // (f) mention copyright DROPS sans symbole © (« … leggi sul copyright … », « … droits
   //     d'auteur (copyright) … », « copyright. Læs mere … ») — la RE copyright générique exige un ©
-  /\b(?:lois|leggi|laws|leyes|prawa|lagar|wetten|gesetz\w*|\blov\w*|lakien|d['’]auteur)\b.{0,14}?\bcopyright\b|(?:prot[ée]g\w*|protett\w*|protected|gesch[üu]tzt|protegid\w*|beschermd|beskyttet|chronion\w*)\b.{0,35}\bcopyright\b|\bcopyright[).]?\s*(?:l[æe]s mere|apprenez|potete leggere|read more|erfahren|lue lis|lees meer|l[äa]s mer|dowiedz)/i,
+  legal(/\b(?:lois|leggi|laws|leyes|prawa|lagar|wetten|gesetz\w*|\blov\w*|lakien|d['’]auteur)\b.{0,14}?\bcopyright\b|(?:prot[ée]g\w*|protett\w*|protected|gesch[üu]tzt|protegid\w*|beschermd|beskyttet|chronion\w*)\b.{0,35}\bcopyright\b|\bcopyright[).]?\s*(?:l[æe]s mere|apprenez|potete leggere|read more|erfahren|lue lis|lees meer|l[äa]s mer|dowiedz)/i),
   // (bug3, brianza-shawl-de) « Bitte beachten Sie die Nutzungsbedingungen … » : mention
   // légale « conditions d'utilisation » qui n'apparaît qu'UNE fois dans le document (pas
   // de mécanisme de répétition à mobiliser) et ne contient ni « copyright » ni « rights
   // reserved ». « Nutzungsbedingungen » est un terme juridique allemand sans ambiguïté,
   // jamais une instruction de tricot/crochet.
-  /\bnutzungsbedingungen\b/i,
+  legal(/\bnutzungsbedingungen\b/i),
   // (bug3) « © Copyright MEZ GmbH, 2024. » : le symbole © précède ici le mot « Copyright »
   // (ordre inverse de « copyright © 2024 »/« © 2024 » déjà couverts plus haut) — RE dédiée
   // plutôt que réordonner l'alternative existante, pour ne rien changer aux cas déjà vérifiés.
-  /©\s*copyright\b/i,
+  legal(/©\s*copyright\b/i),
   // (bug3) « MEZ GmbH · Schnewlinstraße 12 · D-79098 Freiburg, Germany · … » : ligne
   // d'adresse d'éditeur/imprimeur. Ancré sur le code postal allemand « D-NNNNN » (format
   // DIN 5008) : une combinaison lettre-tiret-5 chiffres qui n'a aucune raison d'apparaître
   // dans une instruction de tricot/crochet (les comptes de mailles n'ont jamais ce préfixe).
-  /\bD-\d{5}\b/,
+  contact(/\bD-\d{5}\b/),
   // (bug4, lisbon-tiles-de) « Haben Sie diese Anleitung nachgearbeitet? » : variante
   // allemande de la question de clôture DROPS (a) ci-dessus, mais à ordre des mots
   // INVERSÉ (verbe en fin de proposition) — « diese/dieses Anleitung/Muster/Modell » puis,
@@ -159,7 +189,7 @@ const NOISE_RES = [
   // (elle contient « © 1982 »), mais « Urheberrecht(e) » (mot allemand, pas « copyright »)
   // n'est reconnu par aucun motif existant. Exige la co-présence de « mehr dazu » pour
   // rester ancré à cette formule de clôture précise, plutôt que bannir le mot seul.
-  /\burheberrechte?\b.{0,15}\bmehr dazu\b/i,
+  legal(/\burheberrechte?\b.{0,15}\bmehr dazu\b/i),
   // (vague 7) Satellites du bandeau CTA/clôture Hobbii qui survivent seuls en pleine
   // section Fil/Échantillon : le filtrage étant LIGNE À LIGNE avant recoll, la moitié
   // « utile » (URL boutique, hashtags eux-mêmes, copyright) est déjà filtrée mais pas
@@ -180,7 +210,7 @@ const NOISE_RES = [
   // you can do with our patterns… » — la 1re moitié (avec « © 1982 ») est déjà filtrée
   // par la RE copyright générique. 10/10 occurrences du corpus = DROPS, contre-test
   // inexistant (ligne hyper-spécifique). Miroir EN du « Anleitung. » couvert plus bas.
-  /^about what you can do with our patterns at the bottom of each pattern on our site\.?\s*$/i,
+  legal(/^about what you can do with our patterns at the bottom of each pattern on our site\.?\s*$/i),
 ]
 
 // (bug2, kawaii-watermelon-rattle-en / kawaii-strawberry-pram-chain-es) : le lien
@@ -252,6 +282,7 @@ const isRowStart = (t) => ROW_START_RE.test(t) || BARE_ITEM_RE.test(t) || ROW_WO
 // En-tête/pied structurel : ligne dans la bande haute ou basse de SA page. La
 // détection de répétition ne regarde que ces bandes — un rang légitime répété au
 // milieu de plusieurs pages (« Rang # : … ») ne doit jamais être pris pour du bruit.
+const BAND_Y_TOL = 3 // écart de hauteur admis entre deux copies d'un en-tête ou d'un pied (pt)
 function edgeLines(page) {
   const ys = page.map((l) => l.y ?? 0)
   const min = Math.min(...ys)
@@ -272,6 +303,10 @@ function edgeLines(page) {
 // qu'avec 3 occurrences, pile le seuil (≥ 3, cf. plus bas) — la marge est NULLE,
 // pas confortable ; resserrer ce seuil en pensant avoir du mou rouvrirait le bug #8.
 const CAPTION_LEN = 20
+// Seule une légende NUMÉROTÉE (« 12. Comme ceci. », « Image 5 », folio danois « Side 11 ») est écartée. Une ligne courte répétée sans numéro
+// est du texte du patron : entrée de légende de diagramme (« = no stitch », imprimée sous chaque
+// diagramme), compte de mailles (« (24) », « = 144 (160) sts »), intertitre (« Taille 6 »).
+const NUMBERED_CAPTION_RE = /^\s*(?:\d{1,3}\s*[.)]\s*\p{L}\D*|(?:images?|photos?|fotos?|bild|billede|side)\s*\d{1,3})\s*$/iu
 function isCaptionColumn(page) {
   const rc = page.filter((l) => l.rightCol)
   if (!rc.length) return false
@@ -288,11 +323,77 @@ const isCopyrightFooter = (text) => {
 // `hobbii-pattern-sku:`, pied, numéro de page, mention légale. Sert à l'ancrage des images
 // (associate.js) : ces lignes ne sont jamais la légende d'une photo.
 export function isExplicitNoiseLine(text) {
-  const t = String(text ?? '').trim()
-  return !!t && t.length <= NOISE_MAX_LEN && NOISE_RES.some((re) => re.test(t))
+  return !!noiseKind(text)
 }
 
-export function stripBoilerplate(pages) {
+// Motif d'une telle ligne ('commercial', 'legal', 'contact', 'pageNumber'), null pour une autre.
+export function noiseKind(text) {
+  const t = String(text ?? '').trim()
+  const re = t && t.length <= NOISE_MAX_LEN ? NOISE_RES.find((r) => r.test(t)) : null
+  return re ? NOISE_KINDS.get(re) || 'commercial' : null
+}
+
+// Lignes de SOMMAIRE à écarter (cas réel, p2) : sur une page titrée « Table of contents »,
+// « Sommaire »… (isTocPage, liste fermée de segment.js), les entrées « titre + numéro de page » et le
+// titre du sommaire. Le numéro est en bout de ligne (« Back piece .... 9 ») ou seul sur sa ligne, à la
+// hauteur du titre (l'extraction lit les titres en colonne, puis les numéros).
+// Preuve exigée, un kit pouvant s'intituler « Contents » : au moins 3 entrées, numéros jamais
+// décroissants ni supérieurs au nombre de pages, et au moins 2 titres (et le tiers des entrées)
+// retrouvés seuls sur une page SUIVANTE.
+// Rien ne se perd en silence :
+// - une ligne SANS numéro n'est retirée que si elle est imprimée entre le titre du sommaire et sa
+//   dernière entrée ET que son texte titre une page suivante (mont-blanc-socks : du contenu suit le
+//   sommaire sur la même page) ;
+// - après la dernière entrée retrouvée dans le patron, une ligne finie par un nombre (« Knit with
+//   needles US 15 ») n'est une entrée que si son numéro est détaché (seul sur sa ligne, ou après des
+//   points de conduite) et si elle suit à l'interligne du sommaire ;
+// - le nombre de lignes retirées va dans `trace.tocLinesDropped` (stats de l'import).
+const TOC_ENTRY_RE = /^(.*\p{L}.*?)([\s.…·_]+)(\d{1,3})$/u
+const TOC_Y_TOL = 2.5
+const TOC_GAP = 1.8 // blanc qui termine le sommaire, en fois son interligne
+const tocKey = (t) => String(t).trim().replace(/\s*:$/, '').toLowerCase()
+function tocLines(pages) {
+  const out = new Set()
+  ;(pages || []).forEach((page, p) => {
+    if (!isTocPage(page)) return
+    const later = new Set(pages.slice(p + 1).flat().map((l) => tocKey(l.text)))
+    const inPages = (n) => n >= 1 && n <= pages.length
+    const numbers = page.filter((l) => /^\d{1,3}$/.test(l.text.trim()))
+    const heading = page.filter((l) => TOC_PAGE_TITLE_RE.test(l.text.trim()))
+    const textLines = page.filter((l) => /\p{L}/u.test(l.text))
+    const gapAbove = (l) => Math.min(...textLines.map((q) => (q.y ?? 0) - (l.y ?? 0)).filter((d) => d > TOC_Y_TOL))
+    let entries = []
+    for (const l of textLines) {
+      if (heading.includes(l)) continue
+      const inline = TOC_ENTRY_RE.exec(l.text.trim())
+      const num = inline ? null : numbers.find((x) => Math.abs((x.y ?? 0) - (l.y ?? 0)) <= TOC_Y_TOL)
+      if (!inline && !num) continue
+      const title = inline ? inline[1] : l.text
+      const number = Number(inline ? inline[3] : num.text)
+      if (!inPages(number)) continue
+      entries.push({ page: number, lines: num ? [l, num] : [l], detached: !!num || /[.…·_]/.test(inline[2]), known: later.has(tocKey(title)) })
+    }
+    const known = entries.filter((e) => e.known).length
+    if (known < 2 || known * 3 < entries.length) return
+    const gaps = entries.map((e) => gapAbove(e.lines[0])).sort((a, b) => a - b)
+    const pitch = gaps[Math.floor(gaps.length / 2)]
+    let end = entries.reduce((last, e, i) => (e.known ? i + 1 : last), 0)
+    while (entries[end]?.detached && gapAbove(entries[end].lines[0]) <= pitch * TOC_GAP) end++
+    entries = entries.slice(0, end)
+    if (entries.length < 3 || entries.some((e, i) => i > 0 && e.page < entries[i - 1].page)) return
+    for (const l of [...heading, ...entries.flatMap((e) => e.lines)]) out.add(l)
+    const top = Math.max(...heading.map((l) => l.y ?? 0))
+    const bottom = Math.min(...entries.map((e) => e.lines[0].y ?? 0))
+    for (const l of textLines) {
+      if ((l.y ?? 0) <= top && (l.y ?? 0) >= bottom && later.has(tocKey(l.text))) out.add(l)
+    }
+  })
+  return out
+}
+
+// `keep` : lignes d'un tableau de mesures reconnu (size-grid.js), jamais prises pour une répétition de
+// mise en page ni pour une légende de photo. `docTitle` : titre du patron, rendu ailleurs dans la fiche.
+export function stripBoilerplate(pages, { keep = new Set(), trace = {}, docTitle = '' } = {}) {
   const pageCount = (pages || []).length
   const edges = (pages || []).map((p) => (p.length ? edgeLines(p) : new Set()))
   // Lignes structurelles : même texte normalisé, en bande de page, sur ≥ max(2, moitié) des pages.
@@ -301,15 +402,34 @@ export function stripBoilerplate(pages) {
   // ex. saroyan-it p3/p4 « for reference ») ne doit pas nourrir repeated — sinon une
   // copie ORDINAIRE du même texte, ailleurs en bande, se ferait filtrer par
   // contamination. Restore-only : apprendre moins ne peut jamais supprimer plus.
-  const seenOnPages = new Map()
+  // Un en-tête ou un pied tient à la même hauteur d'une page à l'autre. Une fin de consigne qui tombe en
+  // bord de page (« … = 24 mailles. », « Fasten off, weave in ends ») change de hauteur : elle reste.
+  // Seul le titre du patron part à toute hauteur (mini-otter) : la fiche le porte déjà. Un slogan ou une
+  // marque de hauteur variable reste : rien ne le distingue d'une légende (« = no stitch ») ou d'un
+  // intertitre (« Notes ») répétés d'une page à l'autre.
+  const bandLines = new Map() // texte normalisé -> [{ l, page, y }]
   pages?.forEach((page, i) => {
-    const uniq = new Set(page.filter((l) => edges[i].has(l) && !l.pairedRow).map((l) => norm(l.text)).filter((t) => t.length >= 4))
-    for (const t of uniq) seenOnPages.set(t, (seenOnPages.get(t) || 0) + 1)
+    for (const l of page) {
+      const t = norm(l.text)
+      if (!edges[i].has(l) || l.pairedRow || t.length < 4) continue
+      if (!bandLines.has(t)) bandLines.set(t, [])
+      bandLines.get(t).push({ l, page: i, y: l.y ?? 0 })
+    }
   })
+  const foldTitle = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const titleKey = foldTitle(docTitle)
+  // Une légende, une définition ou un nom de partie reste, même identique au titre lu.
+  const isTitleRepeat = (t) => !!titleKey && foldTitle(t) === titleKey && !/^\s*=|:/.test(t) && !execAbbrLine(t) && !kindForTitle(t)
   const threshold = Math.max(2, Math.ceil(pageCount / 2))
-  const repeated = new Set(
-    [...seenOnPages.entries()].filter(([, n]) => pageCount >= 2 && n >= threshold).map(([t]) => t),
-  )
+  const repeated = new Set() // les lignes elles-mêmes
+  const pagesOf = (occ) => new Set(occ.map((o) => o.page)).size
+  for (const occ of bandLines.values()) {
+    if (pageCount < 2 || pagesOf(occ) < threshold) continue
+    for (const { l, y } of occ) {
+      const sameHeight = occ.filter((o) => Math.abs(o.y - y) <= BAND_Y_TOL)
+      if (isTitleRepeat(l.text) || pagesOf(sameHeight) >= threshold) repeated.add(l)
+    }
+  }
   // Onglet de langue imprimé au bord gauche OU droit de la page (« FR », « ENG »…, PDF réel
   // Classic Sweater Soft Double) : le mécanisme `repeated` ci-dessus ne le voit jamais, pour
   // deux raisons cumulées — il n'apprend que dans les bandes haute/basse (edgeLines, 12 %)
@@ -379,7 +499,7 @@ export function stripBoilerplate(pages) {
   pages?.forEach((page) => {
     if (!isCaptionColumn(page)) return
     for (const l of page) {
-      if (!l.rightCol || norm(l.text).length > CAPTION_LEN) continue
+      if (!l.rightCol || norm(l.text).length > CAPTION_LEN || !NUMBERED_CAPTION_RE.test(l.text)) continue
       if (execAbbrLine(norm(l.text))) continue
       // (V2b1, flower-child-children-s-sweater-fr p6) Un TOKEN DE GRILLE numérique
       // n'est jamais une légende photo : la colonne Manches de la table de mesures
@@ -501,9 +621,9 @@ export function stripBoilerplate(pages) {
   // round 0 (elle le subsume) et appliquée AUSSI à la cascade arrière.
   const NON_PROSE_START_RE = /^(?:https?:\/\/|www\.|[@#]\w+)/
   const EMAIL_LINE_RE = /^\S+@\S+\.\S+$/
-  const SHOP_DOMAIN_RE = /\bhobbii\.(?:de|com|dk|fr|es|it|nl|se|no|fi|pl)\b/i
   const isProseTrigger = (t) =>
     !NON_PROSE_START_RE.test(t) && !EMAIL_LINE_RE.test(t) && !SHOP_DOMAIN_RE.test(t)
+  const shopHeads = (pages || []).map(shopHeadings)
   const noiseCascades = (pages || []).map((page, i) => {
     const set = new Set()
     for (let j = 1; j < page.length; j++) {
@@ -523,10 +643,10 @@ export function stripBoilerplate(pages) {
       // « Abb. 7 » — mesuré, 40 lignes de titres/légendes détruites sur 25 PDF du
       // corpus sans ces deux gardes ; « uA », légende allemande, même sort depuis un
       // SKU). Les trois témoins ci-dessus sont tous minuscules et en bande — aucune
-      // vraie queue ne commence par une majuscule.
+      // vraie queue ne commence par une majuscule. Un chiffre signe une consigne (« end) 12 fois; 60 m »).
       if (
         explicitNoise[i].has(prev) && cascadeEdges[i].has(prev) && isProseTrigger(prev.text.trim()) &&
-        cascadeEdges[i].has(cur) && LOWER_START_RE.test(t) && norm(t).length <= 26 &&
+        cascadeEdges[i].has(cur) && LOWER_START_RE.test(t) && norm(t).length <= 26 && !/\d/.test(t) &&
         !isRowStart(t) && !execAbbrLine(norm(t))
       ) { set.add(cur); continue }
       // Cascade ARRIÈRE : la précédente finit SANS ponctuation sur un mot minuscule et la
@@ -632,14 +752,29 @@ export function stripBoilerplate(pages) {
       }
     })
   })
+  const toc = tocLines(pages)
+  trace.tocLinesDropped = toc.size
+  // Étiquettes posées sur un schéma (figure-labels.js) : écartées, et comptées.
+  const figureLabels = (pages || []).map((page) => findFigureLabels(page))
+  trace.figureLabelsDropped = figureLabels.reduce((n, set) => n + set.size, 0)
+  // Combien de lignes partent ici, par motif : rien ne disparaît sans trace.
+  const dropped = { commercial: 0, legal: 0, contact: 0, pageNumber: 0, caption: 0, repeated: 0 }
+  trace.noiseLinesDropped = dropped
+  const drop = (kind) => {
+    dropped[kind] += 1
+    return false
+  }
   return (pages || []).map((page, i) =>
     page
       .filter((l) => {
         const t = l.text.trim()
         if (!t) return false
-        if (coverBanners.has(l)) return false
-        if (copyrightFooters.has(l)) return false
-        if (repeatedLicense.has(l)) return false
+        if (toc.has(l)) return false
+        if (keep.has(l)) return true
+        if (figureLabels[i].has(l)) return false
+        if (coverBanners.has(l)) return drop('repeated')
+        if (copyrightFooters.has(l)) return drop('legal')
+        if (repeatedLicense.has(l)) return drop('legal')
         // Borne de longueur AVANT le balayage NOISE_RES — c'est la boucle la plus chaude du
         // module (chaque ligne de chaque page y passe). Deux motifs de la liste sont
         // quadratiques : `^o[ùu] acheter|…|wo (?:du|sie).*kauf|…|waar (?:je .*)?koop|…` ne
@@ -651,7 +786,9 @@ export function stripBoilerplate(pages) {
         // légale, lien boutique — est courte par nature ; à 4 000 caractères le pire cas
         // tombe à ~1,4 ms et le repli va dans le bon sens : la ligne est CONSERVÉE, jamais
         // supprimée à tort (règle du dépôt : ne jamais perdre d'information).
-        if (t.length <= NOISE_MAX_LEN && NOISE_RES.some((re) => re.test(t))) return false
+        const kind = noiseKind(t)
+        // Un filet de tirets n'est pas du texte : il n'est pas compté.
+        if (kind) return /[\p{L}\p{N}]/u.test(t) ? drop(kind) : false
         // (V2b2) Exemption pairedRow : une rangée de GRILLE APPARIÉE (readPairedGrid,
         // lines.js — chart key saroyan-it, défaut PRÉEXISTANT : 6/10 entrées déjà
         // perdues avant V1 par ces mêmes filtres) n'est jamais un en-tête/pied
@@ -660,12 +797,12 @@ export function stripBoilerplate(pages) {
         // (« = », « : ») et un libellé de diagramme comme « knit thru back loop » n'en
         // a pas — seul le FLAG posé par lines.js (et voyagé par les spreads {...l} de
         // toLines/reflow) porte le contexte « rangée de grille ». Restore-only.
-        const nt = norm(t) // calculé une fois, réutilisé par les deux gardes ci-dessous (repeated/captions)
-        if (edges[i].has(l) && !l.pairedRow && repeated.has(nt) && !isRowStart(t)) return false
-        if (langTabs.has(l)) return false
-        if (urlFragments[i].has(l)) return false
-        if (orphanTails[i].has(l)) return false
-        if (noiseCascades[i].has(l)) return false
+        const nt = norm(t)
+        if (repeated.has(l) && !isRowStart(t)) return drop('repeated')
+        if (langTabs.has(l)) return drop('commercial')
+        if (urlFragments[i].has(l)) return drop('commercial')
+        if (orphanTails[i].has(l)) return drop('commercial')
+        if (noiseCascades[i].has(l)) return drop('commercial')
         // Légende APPRISE de la colonne droite : une fois identifiée, on l'écarte
         // partout où elle forme une ligne à elle seule — y compris les grilles photo
         // où certaines légendes tombent côté gauche (rc=false), sans toucher aux
@@ -677,7 +814,7 @@ export function stripBoilerplate(pages) {
         // chiffres (> 12 chars, hors isGridToken) dont le gabarit écrasé
         // collisionnerait avec un token court d'une autre page. Restore-only par
         // construction.
-        if (captions.has(nt) && !isGridToken(t)) return false
+        if (captions.has(nt) && NUMBERED_CAPTION_RE.test(t)) return drop('caption')
         return true
       })
       // BB4 : une bannière de tirets peut se coller à du texte via le reflow
@@ -685,6 +822,7 @@ export function stripBoilerplate(pages) {
       // PUREMENT une bannière (elle a du texte) donc NOISE_RES ne l'enlève pas :
       // on NETTOIE (sans supprimer la ligne) un run terminal de ≥ 6 tirets/underscore.
       // Seuil ≥ 6 pour ne pas toucher « 8-10 » ni un tiret cadratin isolé ; fin de ligne seule.
+      .map((l) => (shopHeads[i].has(l) && !keep.has(l) ? { ...l, shopHead: true } : l))
       .map((l) => {
         const cleaned = l.text.replace(/\s*[-–—_]{6,}\s*$/, '')
         // Le texte change ici (bannière de tirets retirée) : parts pointerait vers

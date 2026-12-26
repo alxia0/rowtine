@@ -416,3 +416,42 @@ describe('linesToSteps', () => {
     })
   })
 })
+
+// Protège : un libellé de rang SEUL sur sa ligne (« Row 1 (RS): », « Rnd 20 (dec rnd): ») est recollé au texte
+// du rang qui suit, sinon l'étape se coupe en un libellé vide + un texte sans numéro de rang.
+// Textes inventés. Forme réelle validée sur le moteur : le PDF fournit deux lignes (gras absent au niveau ligne).
+describe('linesToSteps : libellé de rang seul sur sa ligne', () => {
+  const texts = (lines, opts = { kind: 'corps', n: 1 }) => linesToSteps(lines, opts).map((s) => s.t)
+  it('recolle « Row 1 (RS): » à son texte en UNE étape', () => {
+    expect(texts([L('Row 1 (RS):'), L('K2, *p1, k2* to last 3 sts, k3.')])).toEqual(['Row 1 (RS): K2, *p1, k2* to last 3 sts, k3.'])
+  })
+  it('recolle « Rnd 20 (dec rnd): » et « Rnd 1: » à leur texte', () => {
+    expect(texts([L('Rnd 20 (dec rnd):'), L('K2, ssk, k to end of rnd.')])).toEqual(['Rnd 20 (dec rnd): K2, ssk, k to end of rnd.'])
+    expect(texts([L('Rnd 1:'), L('K to end of rnd.')])).toEqual(['Rnd 1: K to end of rnd.'])
+  })
+  it('le vecteur de tailles du texte recollé reste lu par taille', () => {
+    const steps = linesToSteps([L('Row 3 (RS):'), L('K to last 12 (14, 16) sts, k2.')], { kind: 'corps', n: 3 })
+    expect(steps).toEqual([{ t: 'Row 3 (RS): K to last {{0}} sts, k2.', c: [['12', '14', '16']] }])
+  })
+  it('un libellé suivi d\'un autre rang reste seul', () => {
+    expect(texts([L('Row 1 (RS):'), L('Row 2 (WS): P to end.')])).toEqual(['Row 1 (RS):', 'Row 2 (WS): P to end.'])
+  })
+  it('deux libellés consécutifs ne sont pas recollés entre eux', () => {
+    expect(texts([L('Rnd 1:'), L('Rnd 2:'), L('K to end of rnd.')])).toEqual(['Rnd 1:', 'Rnd 2: K to end of rnd.'])
+  })
+  it('un libellé final sans suite reste tel quel', () => {
+    expect(texts([L('Row 5 (RS): K to end.'), L('Row 6 (WS):')])).toEqual(['Row 5 (RS): K to end.', 'Row 6 (WS):'])
+  })
+  it('revue ciblée 3 : « Note: » ou « Tip: » seul n\'est jamais recollé', () => {
+    for (const label of ['Note:', 'Tip:', 'Notes:']) {
+      expect(texts([L(label), L('Try it on often while you work.')]), label).toEqual([label, 'Try it on often while you work.'])
+    }
+  })
+  it('un libellé de rang en gras garde son texte : le gras ne reste que si les deux lignes le portent', () => {
+    expect(texts([{ ...L('Row 1 (RS):'), bold: true }, L('K to end.')])).toEqual(['Row 1 (RS): K to end.'])
+    expect(texts([{ ...L('Row 1 (RS):'), bold: true }, { ...L('K to end.'), bold: true }])).toEqual(['**Row 1 (RS): K to end.**'])
+  })
+  it('un rang qui porte déjà son texte n\'est pas touché', () => {
+    expect(texts([L('Row 1 (RS): K to end.'), L('Row 2 (WS): P to end.')])).toEqual(['Row 1 (RS): K to end.', 'Row 2 (WS): P to end.'])
+  })
+})

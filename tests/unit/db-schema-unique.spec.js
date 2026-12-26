@@ -52,6 +52,10 @@ const SCHEMA_V3 = { activeDays: 'day' }
 // Ajout du stock d'outils (14/11/2026) : seule table de la version 2, déclarée à la suite
 // de la v1 fusionnée (base publiée, on n'édite plus la v1).
 const SCHEMA_TOOLS = { tools: '++id, category, type, sizeMm' }
+// Fournisseurs (22/12/2026) : db.version(3), 30 côté IndexedDB.
+const SCHEMA_SUPPLIERS = { suppliers: '++id, name' }
+// Événements du calendrier (22/12/2026) : db.version(4), 40 côté IndexedDB.
+const SCHEMA_EVENTS = { events: '++id, startDay, endDay' }
 
 // Relevé des index RÉELLEMENT présents dans IndexedDB, lus par l'API native.
 function releverIndexReels(dexie) {
@@ -84,6 +88,8 @@ describe('schéma unique de src/db/db.js — installation NEUVE', () => {
     paliers.version(2).stores(SCHEMA_V2)
     paliers.version(3).stores(SCHEMA_V3)
     paliers.version(4).stores(SCHEMA_TOOLS)
+    paliers.version(5).stores(SCHEMA_SUPPLIERS)
+    paliers.version(6).stores(SCHEMA_EVENTS)
     await paliers.open()
     const indexPaliers = releverIndexReels(paliers)
     paliers.close()
@@ -94,7 +100,7 @@ describe('schéma unique de src/db/db.js — installation NEUVE', () => {
     db.close()
     await Dexie.delete('rowtine')
     await db.open()
-    expect(db.verno, 'src/db/db.js déclare la v1 fusionnée puis la v2 (tools)').toBe(2)
+    expect(db.verno, 'src/db/db.js déclare la v1 fusionnée, la v2 (tools), la v3 (suppliers) puis la v4 (events)').toBe(4)
     const indexReel = releverIndexReels(db)
 
     // 3. Table par table, index par index, avec autoIncrement / unique / multiEntry.
@@ -109,12 +115,14 @@ describe('schéma unique de src/db/db.js — installation NEUVE', () => {
         'activeDays',
         'counters',
         'diagrams',
+        'events',
         'patterns',
         'projects',
         'purchases',
         'sections',
         'sessions',
         'settings',
+        'suppliers',
         'tools',
         'trash',
         'yarns',
@@ -128,8 +136,21 @@ describe('schéma unique de src/db/db.js — installation NEUVE', () => {
       autoIncrementees,
       'une seule ++id oubliée casse toute insertion sur une installation neuve',
     ).toEqual(
-      ['counters', 'diagrams', 'patterns', 'projects', 'purchases', 'sections', 'sessions', 'tools', 'trash', 'yarns'].sort(),
+      ['counters', 'diagrams', 'events', 'patterns', 'projects', 'purchases', 'sections', 'sessions', 'suppliers', 'tools', 'trash', 'yarns'].sort(),
     )
+    expect(indexReel.events).toEqual({
+      cle: 'id',
+      autoIncrement: true,
+      index: [
+        { nom: 'endDay', unique: false, multiEntry: false },
+        { nom: 'startDay', unique: false, multiEntry: false },
+      ],
+    })
+    expect(indexReel.suppliers).toEqual({
+      cle: 'id',
+      autoIncrement: true,
+      index: [{ nom: 'name', unique: false, multiEntry: false }],
+    })
     expect(indexReel.settings.cle).toBe('key') // clé métier, pas d'auto-increment
     expect(indexReel.activeDays.cle).toBe('day') // la clé primaire EST le jour
 

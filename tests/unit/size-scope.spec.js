@@ -1,6 +1,6 @@
 // Portée par taille, lecture d'un titre à l'import (spec 2026-12-18 §3.3). Un doute = aucune portée.
 import { describe, it, expect } from 'vitest'
-import { resolveSizeScope } from '@/utils/pdf-import/size-scope'
+import { resolveSizeScope, resolveScopeLabel } from '@/utils/pdf-import/size-scope'
 
 const CROISSANT = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL']
 const NUM = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
@@ -108,5 +108,39 @@ describe('resolveSizeScope', () => {
 
   it('rend les tailles dans l’ordre du patron, sans doublon', () => {
     scoped('Sizes XL, S and S', CROISSANT, ['S', 'XL'])
+  })
+})
+
+// Tâche 6 (Salty Days, 25/12) : étiquette de portée au milieu d'une partie. Jeu de titres de même forme que ceux
+// du patron, validé sur le vrai moteur avant les assertions (voir le rapport de la tâche).
+describe('resolveScopeLabel', () => {
+  const label = (title, labels = CROISSANT) => resolveScopeLabel(title, labels)
+  it('« Only sizes … » lit les tailles visées, avec « : » final ou suffixe de doublon', () => {
+    expect(label('Only sizes S and L:')).toEqual({ type: 'scoped', sizes: ['S', 'L'] })
+    expect(label('Only sizes XS, 2XL, 3XL & 5XL')).toEqual({ type: 'scoped', sizes: ['XS', '2XL', '3XL', '5XL'] })
+    expect(label('Only size M')).toEqual({ type: 'scoped', sizes: ['M'] })
+    expect(label('Sizes S and L only')).toEqual({ type: 'scoped', sizes: ['S', 'L'] })
+  })
+  it('« All sizes », « Continue as follows (all sizes) » et « All sizes, continue as follows » visent toutes les tailles', () => {
+    for (const t of ['All sizes:', 'Continue as follows (all sizes):', 'All sizes, continue as follows', 'Toutes les tailles'])
+      expect(label(t).type, t).toBe('all')
+  })
+  it('« All other sizes » est le complément, à calculer avec les étiquettes précédentes', () => {
+    for (const t of ['All other sizes:', 'Toutes les autres tailles', 'Alle anderen Größen', 'Todas las demás tallas'])
+      expect(label(t).type, t).toBe('other')
+  })
+  it('« SECTION n » est un numéro d\'étape', () => {
+    for (const t of ['SECTION 3:', 'Section 11', 'Abschnitt 2']) expect(label(t).type, t).toBe('section')
+  })
+  it('une portée illisible est signalée, jamais devinée', () => {
+    expect(label('Only sizes S, L & 9XL').type).toBe('unresolved')
+  })
+  it('gardes : un vrai titre, un titre de bloc par taille et une phrase ne sont pas des étiquettes', () => {
+    for (const t of ['LEFT FRONT', 'SLEEVES', 'Size S', 'Taille XS', 'Sizes XS-5XL', 'Work 2 setup rows as follows', 'SECTION', 'Sizes for this pattern are only approximate'])
+      expect(label(t).type, t).toBe('none')
+  })
+  it('patron à taille unique : aucune étiquette, le découpage ne change pas', () => {
+    expect(label('Only size 1', ['Taille unique']).type).toBe('none')
+    expect(label('SECTION 3', ['Taille unique']).type).toBe('none')
   })
 })

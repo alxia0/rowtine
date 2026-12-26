@@ -17,6 +17,8 @@ import {
   deserializeTools,
   deserializeIndependentCounters,
   deserializePurchases,
+  deserializeSuppliers,
+  deserializeEvents,
   deserializeActiveDays,
   deserializeSettings,
 } from './deserialize'
@@ -501,6 +503,30 @@ export async function readBackup(storage, { onProgress } = {}) {
     'achats.json',
   )
 
+  // Fournisseurs. ⛔ Fichier ABSENT (sauvegarde d'avant ce lot) ≠ fichier présent et vide :
+  // absent, la clé `suppliers` reste hors du snapshot et `writeSnapshotToDb` NE TOUCHE PAS la
+  // table (les fiches déjà saisies survivent, la reprise des boutiques d'outils les relie au
+  // prochain lancement) ; présent (même `[]`), la table est remplacée comme les autres.
+  // Fichier ILLISIBLE (JSON invalide) : traité comme absent pour cette table (repli `null`),
+  // l'erreur restant consignée dans `errors` ; ces fiches saisies à la main n'ont aucune autre source.
+  const suppliersJson = (await storage.exists('fournisseurs.json'))
+    ? await readRootJson(storage, 'fournisseurs.json', null, errors)
+    : null
+  const suppliers =
+    suppliersJson === null
+      ? undefined
+      : keepEntities(deserializeSuppliers(suppliersJson), 'suppliers', errors, 'fournisseurs.json')
+
+  // Événements du calendrier : même règle que les fournisseurs. Absent OU illisible (erreur
+  // consignée) : clé hors du snapshot, table intacte (saisie à la main, aucune autre source) ;
+  // présent et valide (même `[]`) : table remplacée. Les lignes mal formées sont gardées telles
+  // quelles (jamais réécrites ni supprimées) : `eventsByDay` les ignore.
+  const eventsJson = (await storage.exists('evenements.json'))
+    ? await readRootJson(storage, 'evenements.json', null, errors)
+    : null
+  const events =
+    eventsJson === null ? undefined : keepEntities(deserializeEvents(eventsJson), 'events', errors, 'evenements.json')
+
   // Journal des jours actifs (lot 2). ⛔ PAS de drapeau « fichier présent ? » à la manière de
   // `hasPurchasesFile` : celui-là ne sert qu'à déclencher `runReprise`, une RECONSTRUCTION. Ici
   // il n'y a rien à reconstruire — l'information n'existe nulle part ailleurs qu'ici. Fichier
@@ -525,6 +551,8 @@ export async function readBackup(storage, { onProgress } = {}) {
     yarns,
     tools,
     purchases,
+    ...(suppliers ? { suppliers } : {}),
+    ...(events ? { events } : {}),
     activeDays,
     hasPurchasesFile,
     settings,
@@ -539,7 +567,7 @@ export async function readBackup(storage, { onProgress } = {}) {
 // l'appareil dans l'état de la sauvegarde. Un `bulkPut` sans `clear()` préalable laisserait en
 // place des jours qui n'appartiennent pas à l'état restauré — la série mentirait dans l'autre
 // sens. La clé primaire étant le jour, le `bulkPut` lui-même ne peut créer aucun doublon.
-const REPLACED_TABLES = ['projects', 'patterns', 'sections', 'diagrams', 'counters', 'sessions', 'yarns', 'tools', 'purchases', 'activeDays']
+const REPLACED_TABLES = ['projects', 'patterns', 'sections', 'diagrams', 'counters', 'sessions', 'yarns', 'tools', 'suppliers', 'events', 'purchases', 'activeDays']
 
 // Remplace l'état courant de la base par `dbSnapshot`, dans une transaction :
 // chaque table est vidée puis repeuplée (`bulkPut`, ids d'origine préservés).
@@ -560,6 +588,8 @@ export async function writeSnapshotToDb(dbSnapshot) {
       db.sessions,
       db.yarns,
       db.tools,
+      db.suppliers,
+      db.events,
       db.purchases,
       db.activeDays,
       db.settings,
@@ -567,6 +597,9 @@ export async function writeSnapshotToDb(dbSnapshot) {
     ],
     async () => {
       for (const table of REPLACED_TABLES) {
+        // `suppliers` absent du snapshot = sauvegarde sans fournisseurs.json : table intacte.
+        if (table === 'suppliers' && dbSnapshot.suppliers === undefined) continue
+        if (table === 'events' && dbSnapshot.events === undefined) continue
         await db[table].clear()
         const rows = dbSnapshot[table]
         if (rows && rows.length) await db[table].bulkPut(rows)

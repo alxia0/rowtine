@@ -26,6 +26,9 @@ import { usePurchasesStore } from '@/stores/purchases'
 import { useSettingsStore } from '@/stores/settings'
 import { useTrashStore } from '@/stores/trash'
 import { useToolsStore } from '@/stores/tools'
+import { useSuppliersStore } from '@/stores/suppliers'
+import { useEventsStore } from '@/stores/events'
+import { detachDeadSupplierLinks } from '@/db/suppliers-reprise'
 import { useActiveSessionStore } from '@/stores/activeSession'
 
 // Recharge tous les stores Pinia qui exposent un `load()` global (les stores
@@ -45,6 +48,8 @@ async function reloadStores() {
     useYarnsStore().load(),
     usePurchasesStore().load(),
     useToolsStore().load(),
+    useSuppliersStore().load(),
+    useEventsStore().load(),
     settingsStore.load(),
     useTrashStore().load(),
     useActiveSessionStore().load(),
@@ -158,6 +163,8 @@ async function runRestoreInner({ onProgress, notifyRestored }) {
       // elle dure une seconde — un dénominateur y serait du bruit.
       onProgress?.({ phase: 'write', done: 0, total: 0 })
       await writeSnapshotToDb(snapshot)
+      // Ids de fournisseur sans fiche (fournisseurs.json illisible ou absent) : détachés, texte gardé.
+      await detachDeadSupplierLinks()
 
       // CORRECTIF (revue finale, 10/08/2026) : `welcomeDue` est posé LOCALEMENT, à la
       // désignation du dossier — AVANT cet appel à `runRestore` (cf.
@@ -433,6 +440,10 @@ export async function isDbEmpty() {
   // jugée « vide » et une restauration les effacerait en silence (même défaut que
   // compteurs indépendants et achats ci-dessus).
   if ((await db.tools.count()) > 0) return false
+  // Fournisseurs : table globale sans lien transitif, créée par l'utilisatrice (cf. outils).
+  if ((await db.suppliers.count()) > 0) return false
+  // Événements du calendrier : saisis à la main, aucune autre source.
+  if ((await db.events.count()) > 0) return false
   // Jours actifs : table remplacée à la restauration, qui survit à la suppression définitive d'un projet.
   if ((await db.activeDays.count()) > 0) return false
   return true
@@ -507,6 +518,10 @@ export async function isDbRestorable() {
   if ((await db.purchases.count()) > 0) return false
   // Outils : jamais semés, donc toujours créés par l'utilisatrice (cf. isDbEmpty).
   if ((await db.tools.count()) > 0) return false
+  // Fournisseurs : table globale sans lien transitif, créée par l'utilisatrice (cf. outils).
+  if ((await db.suppliers.count()) > 0) return false
+  // Événements du calendrier : saisis à la main, aucune autre source.
+  if ((await db.events.count()) > 0) return false
   // Jours actifs : table remplacée à la restauration, qui survit à la suppression définitive d'un projet.
   if ((await db.activeDays.count()) > 0) return false
 

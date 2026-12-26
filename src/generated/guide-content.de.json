@@ -4368,7 +4368,7 @@
                   "italic": false
                 },
                 {
-                  "text": ". Nichts davon wird gemerkt: Jede Rückkehr zum Vorrat beginnt ohne Filter, sortiert nach Marke.",
+                  "text": ". Die gewählte Sortierung wird auf dem Gerät gemerkt, der Filter nicht: Jede Rückkehr zum Vorrat beginnt ohne Filter.",
                   "bold": false,
                   "italic": false
                 }
@@ -5084,6 +5084,66 @@
           "type": "paragraph",
           "spans": [
             {
+              "text": "Ein zweiter Unterreiter, ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Lieferanten",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ", steht oben in diesem Bildschirm, neben ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Ausgaben",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ". Er listet deine Geschäfte auf, und jede Karte lässt sich ändern: Name, Adresse, Telefon, Website, E-Mail und Notizen. Zum Hinzufügen tippst du auf ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Lieferanten hinzufügen",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ". Im Formular eines Garns oder einer Nadel bietet das Feld ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Lieferant",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " deine Karten an; mit ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Andere…",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " tippst du einen Namen ein, und die Karte wird von selbst angelegt. Benennst du einen Lieferanten um, gilt der neue Name überall. Löschst du einen, bleibt sein Name auf seinen Garnen und Nadeln stehen, die dann einfach nicht mehr mit einer Karte verknüpft sind.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "spans": [
+            {
               "text": "> ",
               "bold": false,
               "italic": false
@@ -5199,7 +5259,17 @@
                   "italic": false
                 },
                 {
-                  "text": ", und nur bei den Arten, die eine haben: Bei einer Anderen Nadel ist sie freiwillig, ein Seil hat keine. Du wählst sie aus der Liste, in der jede Stärke in Millimetern ihre US-Entsprechung zeigt, wenn es eine gibt. Bei einer Häkelnadel reicht die Liste von den feinen Stärken (0,6 mm) bis 25 mm, und das Material bestimmt die Entsprechung: aus ",
+                  "text": ", und nur bei den Arten, die eine haben: Bei einer Anderen Nadel ist sie freiwillig, ein Seil hat keine. Ein einzeln erfasstes Seil bekommt dagegen einen ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Durchmesser des Anschlusses",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " (Mini, S oder L), praktisch bei Seilen gleicher Länge mit unterschiedlichem Anschluss. Du wählst sie aus der Liste, in der jede Stärke in Millimetern ihre US-Entsprechung zeigt, wenn es eine gibt. Bei einer Häkelnadel reicht die Liste von den feinen Stärken (0,6 mm) bis 25 mm, und das Material bestimmt die Entsprechung: aus ",
                   "bold": false,
                   "italic": false
                 },
@@ -5594,7 +5664,27 @@
                   "italic": false
                 },
                 {
-                  "text": ": Entferne den Haken oder hake eine Größe an, um es zu ersetzen.",
+                  "text": ": Entferne den Haken oder hake eine Größe an, um es zu ersetzen. Unter den Größen lässt dich der Abschnitt ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Kabel",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " auch ein Kabel aus dem Set nehmen, ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "ohne eine Nadel- oder Häkelnadelgröße zu wählen",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": ": ein Kästchen pro Länge und Durchmesser.",
                   "bold": false,
                   "italic": false
                 }
@@ -6106,6 +6196,106 @@
             },
             {
               "text": " Aktion.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "spans": [
+            {
+              "text": "Du kannst im Kalender auch ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Ereignisse markieren",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ", um dich zu erinnern, warum eine Woche ruhig war: Urlaub, Umzug, Krankheit, eine Messe. Tippe auf dem Bildschirm ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Statistik",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " auf ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Ereignis hinzufügen",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ", oder tippe zuerst ein Feld im Raster an und dann auf ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Ereignis an diesem Tag hinzufügen",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ". Gib einen Titel ein, auf Wunsch eine Notiz, und schalte ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Ein Zeitraum",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " ein, um ein Enddatum zu wählen; sonst gilt es für einen einzigen Tag. Die betroffenen Tage bekommen im Raster ein Band, und das Ereignis erscheint auch im Tab ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Statistik",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " jedes Projekts, dessen Zeitraum sich damit überschneidet. Tippe ein Ereignis an, um es zu ändern oder zu löschen (du wirst um eine Bestätigung gebeten). Unter den Statistiken hält die Liste ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Deine Ereignisse",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " alle griffbereit, mit ihrem Zeitraum, auch eine bevorstehende Reise oder ein Ereignis, das älter ist als das Raster: Tippe es an, um es zu öffnen. Ein Ereignis zählt ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "nie",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " als Arbeitstag: Es ändert weder deine aktiven Tage noch deine Serie. Es wird mit der Sicherung deines Ordners aufbewahrt, ist aber nicht in einer ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": ".rowtine",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": "-Datei enthalten, und die App schickt keine Erinnerungen.",
               "bold": false,
               "italic": false
             }

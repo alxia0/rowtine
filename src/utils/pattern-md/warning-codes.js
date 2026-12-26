@@ -91,9 +91,16 @@ export const WARNING_CODES = Object.freeze({
   // a avalé de vrais rangs, rendus dans la fiche Matériel sans être cochables. Émis par
   // l'import PDF (assemble.js) ; params { blockKey, count }.
   IMPORT_WORK_IN_REFERENCE: 'import.workInReference',
+  // Une technique de l'aide-mémoire contient des rangs ou un montage, donc non cochables ; params { section, count }.
+  IMPORT_ROWS_IN_TECHNIQUE: 'import.rowsInTechnique',
   IMPORT_SCOPE_UNRESOLVED: 'import.scopeUnresolved',
   IMPORT_SCOPE_OVERFLOW: 'import.scopeOverflow',
   IMPORT_SCOPE_CHECK: 'import.scopeCheck',
+  // Une image du PDF porte les diagrammes de plusieurs groupes de tailles ; params { page, titles }.
+  IMPORT_CHART_SEVERAL_SIZES: 'import.chartSeveralSizes',
+  // Titre de diagramme par taille sans image rattachée ; params { page, titles }.
+  IMPORT_CHART_NO_IMAGE: 'import.chartNoImage',
+  IMPORT_SIZE_TABLE_UNREAD: 'import.sizeTableUnread',
 })
 
 // Fabrique. `params` est toujours un objet (jamais `undefined`) : les sites d'affichage
@@ -209,6 +216,10 @@ const FR = {
   'import.scopeUnresolved': (p) => `Section « ${p.section} » : le titre parle de tailles que Rowtine ne retrouve pas dans ce patron. Elle reste visible pour toutes les tailles.`,
   'import.scopeOverflow': (p) => `Section « ${p.section} » : son titre la réserve aux tailles ${p.sizes}, mais elle contient des chiffres pour toutes les tailles. Elle reste visible pour toutes : vérifie où elle s'arrête.`,
   'import.scopeCheck': (p) => `Section « ${p.section} » : réservée aux tailles ${p.sizes}, mais elle contient aussi des chiffres pour d'autres tailles. Vérifie où elle s'arrête.`,
+  'import.chartSeveralSizes': (p) => `Page ${p.page} : un dessin contient plusieurs diagrammes par taille (« ${p.titles} ») et n'a pas pu être séparé. Il reste visible pour toutes les tailles : suis celui de la tienne.`,
+  'import.chartNoImage': (p) => `Page ${p.page} : aucune image n'a pu être rattachée au diagramme « ${p.titles} ». Cherche-la parmi les autres diagrammes et images du patron, ou dans le patron d'origine.`,
+  'import.sizeTableUnread': (p) => `Page ${p.page} : un tableau de mesures par taille n'a pas pu être lu avec certitude (unités mélangées, valeur manquante ou autres tailles que celles du patron). Son texte est gardé tel quel : vérifie-le dans le patron d'origine.`,
+  'import.rowsInTechnique': (p) => `La technique « ${p.section} » contient ${p.count} ligne(s) à tricoter (rangs ou montage) qui ne sont pas dans les étapes : vérifie dans le patron d'origine qu'elles n'en font pas partie.`,
   'import.workInReference': (p) => `Le bloc ${p.block} contient ${p.count} ligne(s) d'instructions qui ne sont pas dans les étapes : vérifie-les dans le patron d'origine.`,
   'saf.chunkSize': (p) => `taille de tranche invalide (${p.bytes} — multiple de 3 positif attendu)`,
   'saf.desync': (p) => `pont natif désynchronisé pour ${p.path} : lecture par tranches non supportée`,

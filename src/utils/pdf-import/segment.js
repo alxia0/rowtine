@@ -17,6 +17,8 @@ import { sectionHasActionableProse, hasActionableVerb } from './actionable-prose
 // régression, aucune erreur d'initialisation).
 import { execAbbrLine, looksLikeBareCountDef } from './reference'
 import { keywordSectionStart } from './keyword-opener'
+import { bodyMetrics, startX } from './figure-labels'
+import { chapterTypeOf, isChapterHeadingText, endsChapter, pieceText, looksLikeKnitting, isTechniqueName, supplyRefOf } from './chapters'
 import { readColumnGlossary } from './glossary-columns'
 import { isLetterSpaced, findSpacedTitle, restoreSpacedTitle } from './spaced-title'
 // sizes.js n'importe que text-norm (vérifié : /usr/bin/grep "^import"
@@ -476,9 +478,20 @@ export function kindForTitle(title) {
   // un arbitrage, ces encarts sont désormais portés par la famille `infos` elle-même,
   // cf. son commentaire dans KIND_KEYWORDS.)
   const folded = foldEszett(title)
-  for (const [key, re] of KIND_KEYWORDS) if (re.test(folded)) return key
+  for (const [key, re] of KIND_KEYWORDS) {
+    // « After completing Chart B, work as follows » est une partie de rangs : le diagramme n'y est que cité.
+    if (key === 'diagramme' && CITED_CHART_ANNOUNCE_RE.test(folded.trim())) continue
+    if (re.test(folded)) return key
+  }
   return null
 }
+
+// Titre qui finit par une formule d'annonce (« …, work as follows », « …, tricoter comme suit ») : c'est la
+// consigne qui annonce les rangs qui suivent, le mot diagramme qu'elle contient est cité en passant et ne
+// nomme pas la partie (« After completing Chart B, work as follows »). Un vrai titre de diagramme ne finit pas
+// ainsi (« Chart A », « Diagramme 3 », « Continuer avec Diagramme 3 », « Voir le diagramme ici »).
+const CITED_CHART_ANNOUNCE_RE =
+  /\b(?:as\s+follows|comme\s+suit|wie\s+folgt|como\s+sigue|als\s+volgt)\s*:?\s*$/iu
 
 // Bandeau « type d'ouvrage » de COUVERTURE : « TUTORIEL CROCHET », « KNITTING
 // PATTERN », « HAAK PATROON », « MODELLO PER MAGLIA », « HÆKLEOPSKRIFT »,
@@ -627,7 +640,7 @@ const isFilKeywordCollision = (kind, title) =>
 // équivalents multilingues (both mots requis) — jamais une instruction du corps.
 const CROSS_SELL_RE = /^(?:vous aimez\b.*\bstyle|d[ée]couvrez\b.*\bversion|you (?:might|may|'?ll|will)\s+(?:also\s+)?(?:like|love)\b|(?:check out|discover)\b.*\bversion|entdecke\b.*\bversion|scopri\b.*\bversione|descubre\b.*\bversi[óo]n)/i
 
-function modalBodySize(all) {
+export function modalBodySize(all) {
   const counts = new Map()
   for (const l of all) {
     const s = Math.round(l.size)
@@ -729,6 +742,23 @@ const FOUNDING_RING_RE = /\b(?:make|form)\s+a\s+ring\b|\bmagic\s+ring\b/i
 // exclusions (KV_RE, looksLikeTableRow) au point d'appel évitent de confondre une vraie
 // abréviation (« 2 br: … ») ou une rangée du tableau des tailles.
 const BARE_ITEM_RE = /^\s*\d{1,3}[.)]\s+\S/
+
+// Chiffres de coordonnées, sans valeur de consigne : téléphone, horaires d'ouverture, adresse postale.
+const HOUR = String.raw`\d{1,2}(?:\s*h\s*(?:\d{2})?|[:.]\d{2})?`
+const CONTACT_DIGITS_RE = new RegExp([
+  String.raw`(?:(?<!\p{L})(?:t[ée]l(?:[ée]phone)?|telefon\p{L}*|phone|tlf|tfn|mobil\p{L}*|puh|fax)\.?\s*:?\s*|\+)\d(?:[\s().\/-]*\d){5,13}`,
+  String.raw`(?<!\d)0\d(?:[\s.-]?\d\d){4}(?!\d)`,
+  String.raw`(?<!\p{L})kl\.?\s*${HOUR}(?:\s*[-–]\s*${HOUR})?`,
+  String.raw`\d{1,2}(?::\d{2})?\s*(?:am|pm)(?!\p{L})`,
+  String.raw`\d{1,2}(?:\s*h\s*(?:\d{2})?|:\d{2})\s*(?:[-–]|à|to|bis|til|tot|alle)\s*${HOUR}`,
+  String.raw`\d{1,4}(?:\s*(?:bis|ter))?,?\s+(?:rue|avenue|boulevard|chemin|impasse|calle)\s+\p{L}+`,
+  String.raw`\p{L}{2,}(?:vej|gade|gata|gatan|vägen|veien|straat|stra(?:ß|ss)e|katu|tie)\s*\d{1,4}(?:\s*[A-Z](?!\p{L}))?`,
+].join('|'), 'giu')
+const POSTCODE_CITY_RE = /(?<![\p{L}\d])(?:\p{Lu}{1,2}-)?\d{4,5}\s+\p{Lu}\p{L}+/gu
+// « place » et « via » sont aussi des mots anglais (« 4 place markers », « via the holder ») : il faut un nom de
+// rue derrière, « 4 place du Marché », « 12 place Bellecour », « 12 Via Roma ».
+const PLACE_STREET_RE = /\d{1,4}(?:\s*(?:bis|ter))?,?\s+(?:(?:[Pp]lace|PLACE)\s+(?:de|du|des|DE|DU|DES|d['’]|D['’])\s*\p{L}+|(?:place|[Vv]ia)\s+\p{Lu}\p{L}+)/gu
+const withoutContactDigits = (t) => String(t).replace(CONTACT_DIGITS_RE, ' ').replace(PLACE_STREET_RE, ' ').replace(POSTCODE_CITY_RE, ' ')
 
 // Rangée réelle : mot de rang + chiffre (ROW_START_RE) OU item numéroté nu (BARE_ITEM_RE,
 // « 1. Monter … »). Détecteur PARTAGÉ entre deux usages distincts dans segmentSections :
@@ -867,9 +897,8 @@ function isToolSizeChangeLine(text) {
 // une seule ligne : le blanc de paragraphe avant l'annonce de couleur dépasse alors le
 // seuil 1,7×modalGap (isSpacedTitle), qui n'a aucun moyen lexical de la distinguer d'un
 // vrai 2ᵉ titre. Conséquence mesurée : le VRAI titre de la pièce se retrouve vidé (0
-// ligne) puis jeté en silence (isRescuableTitle, assemble.js, exige une parenthèse
-// absente ici) — « Head »/« Hood »/« Bow » disparaissent purement et simplement,
-// remplacés par la couleur ; quand le vrai titre PORTE une parenthèse (« Cheeks (Make
+// ligne) et la couleur prend sa place : « Head »/« Hood »/« Bow » ne sont plus que des
+// remarques de la section suivante (mergeEmptyTitledSections, assemble.js) ; quand le vrai titre PORTE une parenthèse (« Cheeks (Make
 // 2) »), la ligne de couleur déclenche en plus, pour « In pink yarn », la clé référence
 // « fil » (mot « yarn », cf. isFilKeywordCollision) — la soupape ROW_START_RE plus bas
 // jette alors la section « fil » entière (titre ET contenu) au premier rang venu.
@@ -893,8 +922,13 @@ export const EXPLANATION_COLON_RE =
 // isTitleLine ne rencontre AUCUN cas réel de ce motif dans le corpus mesuré (les deux
 // occurrences connues sont bold=false, cf. ci-dessus) : garde de défense en profondeur pour
 // un futur PDF où la même consigne serait grasse — n'a encore rien changé sur le corpus gate.
+// Légende d'un motif de diagramme, écrite en grand à côté de la grille (« repeat ») : jamais un titre.
+const REPEAT_CAPTION_RE =
+  /^\s*(?:repeat|r[ée]p[ée]tition|r[ée]p[ée]ter|rapport|wiederhol(?:ung|en)|repetici[óo]n|repetir|ripetizione|ripetere|herhal(?:ing|en)|gjenta|gentag|upprepa|toista|powt[óo]rz)\s*$/i
+
 export function isTitleLine(line, bodySize) {
   const t = line.text
+  if (REPEAT_CAPTION_RE.test(t)) return false
   // Ligne OBLIQUE (drapeau `oblique`, itemsToLines/lines.js) : un badge de couverture pivoté
   // (« Nombreuses couleurss » à 35-38°, dizaines de PDF Go handmade) partage souvent le
   // gras/majuscule/grande police d'un vrai titre — sans cette garde, il ouvre une fausse
@@ -1103,9 +1137,8 @@ function modalLineGap(pages) {
 // d'un grand blanc de paragraphe → candidate normale à la promotion « par espacement ». La
 // garde anti-phrase-coupée ci-dessus ne s'arme QUE si la ligne suivante commence en
 // minuscule à espacement normal : ici « FINISHING » est en capitales, donc elle ne
-// s'applique pas, et la ligne était promue en titre de section fantôme (0 ligne, sans
-// parenthèse donc non rescapable par isRescuableTitle) → jetée en silence par
-// mergeEmptyTitledSections, contenu perdu. Une ligne d'instruction qui finit par un compte
+// s'applique pas, et la ligne était promue en titre de section fantôme (0 ligne), réduit
+// à une remarque de la section suivante par mergeEmptyTitledSections. Une ligne d'instruction qui finit par un compte
 // de mailles/rangs de ce format n'est JAMAIS un titre de section légitime dans le corpus
 // mesuré : garde SUPPRESS-ONLY (n'autorise jamais une nouvelle promotion, n'en empêche
 // qu'une), donc à risque asymétrique et borné (cf. décision documentée).
@@ -1187,6 +1220,12 @@ function isClosingFormula(text) {
 // taille listés).
 const SIZE_VARIANT_TITLE_RE =
   /^(?:sizes?|tailles?|gr[öo]ssen?|gr[öo][ßs]e|tallas?|maten?)\b.*\b(?:only|uniquement|nur|solo|s[óo]lo|alleen)\b|^(?:all sizes|toutes les tailles|alle gr[öo]ssen|alle gr[öo][ßs]en|todas las tallas|alle maten)\b/i
+// Début d'une étiquette de taille en LETTRES (« Only sizes S & XL: », « Nur Größen S & XL: »,
+// « Tailles S, M, L et XL : ») et code de taille en lettres isolé. Casse des codes RESPECTÉE (pas
+// de drapeau i sur SIZE_LETTER_CODE_RE) : « S », « XL », « 2XL », jamais « s » ou « xl ». Frontières
+// Unicode (\p{L}) : « M » de « Mütze » ne doit pas passer pour un code.
+const SIZE_LABEL_LEAD_RE = /^(?:(?:only|nur|solo|s[óo]lo|alleen)\s+)?(?:sizes?|tailles?|gr[öo]ssen?|gr[öo][ßs]en?|tallas?|maten?)\b/i
+const SIZE_LETTER_CODE_RE = /(?<!\p{L})(?:[2-9]?X{1,2}[SL]|[SML])(?!\p{L})/u
 // Groupe parenthésé de codes de taille COURTS (« (S, M, L, XL) », « (-, 3XL, -, -) ») : chaque
 // token séparé par virgule fait AU PLUS 4 caractères. Sert UNIQUEMENT à isSpacedTitle (cf. son
 // commentaire, plus bas, à l'usage de sizeVariantLead) pour écarter une phrase de PROSE
@@ -1339,7 +1378,11 @@ export function isSpacedTitle(line, gap, modalGap, nextLine, nextGap, isGerman =
     // incohérence entre formes jumelles que le correctif visait à éliminer (revue :
     // lucent-sweater-en n'expose que la branche gap != null, mais rien ne garantit qu'un
     // futur PDF du corpus ne place pas la même étiquette en tête de page/colonne).
-    return endsWithColon && t.length <= (sizeVariantLead ? 65 : 42) && /\d/.test(t)
+    // Étiquette de taille écrite en LETTRES (« Only sizes S & XL: ») : aucun chiffre, mais le
+    // vocabulaire de variante par taille ET un code de taille isolé en majuscules la signent.
+    // Une phrase de prose (« Only sizes for the hat… ») n'a pas de code, elle reste une note.
+    const sizeLetterLabel = SIZE_LABEL_LEAD_RE.test(t) && SIZE_LETTER_CODE_RE.test(t)
+    return endsWithColon && t.length <= (sizeVariantLead ? 65 : 42) && (/\d/.test(t) || sizeLetterLabel)
   }
   if (!(modalGap > 0 && gap >= 1.7 * modalGap)) return false
   const endsWithColon = /:\s*$/.test(line.text)
@@ -1354,6 +1397,139 @@ export function isSpacedTitle(line, gap, modalGap, nextLine, nextGap, isGerman =
     return false
   }
   return true
+}
+
+// FAUX TITRES : phrases de conseil et étiquettes de schéma que le gras, la taille ou un blanc de
+// paragraphe promouvaient en section (cas réel du 23/12/2026 : deux fausses manches ×2 nées de
+// « For sleeve option 2, I recommend adding 1 »). Ni la longueur (41 caractères) ni la ponctuation
+// finale (la phrase est coupée par la colonne, elle finit par « 1 ») ne la séparent d'un vrai titre
+// long (« LETTRE L (travailler en rangs, sauf si mention contraire; en faire 2) ») : il faut ce que
+// la ligne DIT, et ce qui la suit. Règles SUPPRESS-ONLY : elles retirent un titre, jamais un texte.
+
+// Une virgule puis un sujet et son verbe : « …, I recommend », « …, vous aurez », « …, empfehle
+// ich ». Casse respectée. Volontairement absents : « on » (préposition anglaise), « du » (« Devant,
+// du côté droit »), « man » (« Sweater, man size »).
+const SUBJECT_CLAUSE_RE = new RegExp(
+  String.raw`,\s+(?:(?:I|we|you|je|nous|vous|tu|ich|wir|sie|Sie|yo|usted|ustedes|nosotros)\s+\p{Ll}` +
+  String.raw`|(?:I|we|you|j)['’]\p{Ll}` +
+  String.raw`|\p{Ll}+\s+(?:ich|wir|Sie)(?!\p{L})` +
+  String.raw`|(?:(?:te|le|les|os)\s+)?(?:recomiendo|recomendamos|aconsejo|aconsejamos)(?!\p{L}))`,
+  'u',
+)
+const wordCount = (t) => t.split(/\s+/).filter(Boolean).length
+const isAdviceSentence = (t) => wordCount(t) >= 5 && SUBJECT_CLAUSE_RE.test(t)
+
+// Ligne d'un tableau de fils : « Marque, Qualité (100 meters/50 grams) ». Unités explicites :
+// « Stocking body (5 inc/14 rows) » est un vrai titre.
+const YARN_LENGTH = String.raw`\d+(?:[.,]\d+)?\s*(?:m|mt|mtr|met(?:er|re)s?|m[èe]tres?|metros?|yd|yds|yards?)\.?`
+const YARN_WEIGHT = String.raw`\d+(?:[.,]\d+)?\s*(?:g|gr|grs|gram(?:me|m|o)?s?)\.?`
+const YARN_PUT_UP_RE = new RegExp(
+  String.raw`\(\s*(?:${YARN_LENGTH}\s*[/=]\s*${YARN_WEIGHT}|${YARN_WEIGHT}\s*[/=]\s*${YARN_LENGTH})\s*\)`, 'i')
+
+// Même tableau, nom coupé par la colonne : « MARQUE, Belle » / « Laine (91 meters/50 grams) ». La
+// virgule du nom est exigée : « FIL » suivi d'un fil est un vrai titre.
+// Une rubrique qui porte son fil (« Materials: Alba (50 g / 175 m) ») reste un titre : on teste le
+// mot AVANT le « : », pas la ligne, car « Laine Douce (50 g / 175 m) » contient un mot de rubrique.
+const isYarnLine = (text, next) =>
+  (YARN_PUT_UP_RE.test(text) && !kindForTitle(/^([^:(]+):/.exec(text)?.[1] ?? '')) ||
+  (/\p{L},\s+\p{L}/u.test(text) && !kindForTitle(text) && YARN_PUT_UP_RE.test(next?.text || ''))
+
+// Étiquettes des deux bords d'un schéma, côte à côte (« Left side Right side »). UNE seule
+// (« Right side ») reste un titre possible : le côté droit d'une encolure se tricote à part.
+const SIDE_LABEL = String.raw`(?:(?:left|right|wrong)\s+side|c[ôo]t[ée]\s+(?:gauche|droit|endroit|envers)|(?:linke|rechte)\s+seite|lado\s+(?:izquierdo|derecho))`
+const SIDE_LABELS_RE = new RegExp(`^${SIDE_LABEL}(?:\\s+${SIDE_LABEL})+$`, 'i')
+
+// Légende de deux dessins côte à côte (« Left front panel    Right front panel ») : chaque morceau,
+// à sa place dans la page, est une pièce de tricot qui a DÉJÀ sa section.
+const cleanTitle = (t) => t.trim().replace(/\s*:$/, '').toLowerCase()
+const repeatsOpenTitles = (line, sections) => {
+  if (!line.parts?.some((p) => p.x === null)) return false
+  const cells = ['']
+  for (const p of line.parts) p.x === null ? cells.push('') : (cells[cells.length - 1] += p.text)
+  const known = new Set(sections.map((sec) => cleanTitle(sec.title)))
+  return cells.length > 1 && cells.every((c) => known.has(cleanTitle(c)) && kindForTitle(c))
+}
+
+// Repères d'un schéma : lettres ou chiffres isolés, chacun à SA place dans la page (« C    A »).
+// L'écart est exigé (séparateur x=null de lines.js) : « T E E » est un titre interlettré.
+const isScatteredMarks = (line) =>
+  /\p{Lu}/u.test(line.text) &&
+  /^[\p{Lu}\d](?:\s[\p{Lu}\d]){1,3}$/u.test(line.text.trim()) && !!line.parts?.some((p) => p.x === null)
+
+// Clé d'un schéma (« C - Edge sts ») : reconnue seulement si la MÊME page porte la clé de la lettre
+// d'avant ou d'après. S, M et L sont des tailles (« S – 24 rangs »). Une pièce repérée par une
+// lettre (« A - Front », « B - Sleeves ») garde sa section.
+const LEGEND_KEY_RE = /^([A-KN-RT-Z])\s+[-–]\s+\S/
+const isLegendKey = (text, page) => {
+  const letter = LEGEND_KEY_RE.exec(text)?.[1]
+  if (!letter || kindForTitle(text.replace(/^\p{Lu}\s+[-–]\s+/u, ''))) return false
+  const near = [-1, 1].map((d) => String.fromCharCode(letter.charCodeAt(0) + d))
+  return page.some((l) => near.includes(LEGEND_KEY_RE.exec(l.text)?.[1]))
+}
+
+// Phrase d'annonce écrite en gros sur DEUX lignes serrées (« The work will now » / « look like
+// this: »). Formule finale exigée : « Circulaires et aiguilles à » / « doubles pointes: » est
+// une vraie rubrique sur deux lignes (une douzaine de PDF du corpus). Même graisse exigée, et une
+// première ligne qui n'est pas une pièce : « Sleeves » / « work back and forth as follows: ».
+const ANNOUNCEMENT_END_RE = /(?:like this|as follows|comme (?:ceci|cela|suit)|wie folgt|so aus|como sigue|as[ií])\s*:$/i
+const isAnnouncementOnTwoLines = (a, b, gap) =>
+  !!a && !!b && a.bold === b.bold && !kindForTitle(a.text) && gap != null && gap <= 1.5 * a.size && Math.abs(a.size - b.size) <= 0.5 &&
+  /^\p{Ll}/u.test(b.text) && !/[.!?:]\s*$/.test(a.text) &&
+  wordCount(`${a.text} ${b.text}`) >= 6 && ANNOUNCEMENT_END_RE.test(`${a.text} ${b.text}`.trim())
+
+// Sous-titre qui CITE le titre de la section ouverte, en plus petit : « Shoulder increases on the
+// back panel: » sous « Back panel ». Il appartient à cette section. Article exigé devant le titre
+// cité : « Premier cache oreille » sous « CACHE OREILLE » est une vraie pièce. Titre d'au moins
+// deux mots, et aucun type propre devant lui : « Ribbing on the body » garde sa section.
+const citesOpenTitle = (line, cur) => {
+  if (!cur?.titleLine || !(line.size < cur.titleLine.size)) return false
+  const title = cleanTitle(cur.title)
+  const text = cleanTitle(line.text)
+  if (wordCount(title) < 2 || !text.endsWith(` ${title}`)) return false
+  const before = text.slice(0, -title.length).trim()
+  return /(?:^|\s)(?:the|le|la|les|du|des|der|die|das|dem|den|el|los|las|del)$/.test(before) &&
+    !kindForTitle(before)
+}
+
+// Légende d'un dessin : « 1 X 2 RIB STITCH » (Salty Days) est posée dans une colonne à droite, au corps du
+// texte, tout en capitales (donc « titre fort » par ses seules capitales), avec un grand blanc derrière
+// (le dessin) avant que le texte reprenne à la marge. Un vrai titre, même en colonne de droite, est suivi
+// de son texte à l'interligne normal, ou est en gras ou en plus gros corps.
+const CAPTION_OFFSET_PT = 150 // décalage minimum par rapport à la marge du texte
+const CAPTION_GAP_FACTOR = 5 // blanc minimum derrière : 5 interlignes
+// Elle nomme un point (« 1 X 2 RIB STITCH ») : au moins 3 mots dont un mot de point. Mesuré sur le banc
+// (3122 PDF) : sans cette borne, les pastilles de niveau (« Facile 2 »), « GRILLE », « LOT2021… » ou les
+// tailles posées à droite d'une image perdaient leur titre ; avec « pattern » ou « point » (« Pattern by… »,
+// « GRILLE POINT DE BASE »), de vrais titres aussi.
+const STITCH_WORD_RE = /\b(?:stitch(?:es)?|rib(?:bing)?|côtes?|cotes?|punto|puntos|maschen|rippen)\b/i
+const CAPTION_WORDS_MIN = 3
+function isFigureCaption(line, { bodySize, modalGap, nextGap, page }) {
+  const text = line.text.trim()
+  if (line.bold || line.size >= 1.15 * bodySize || /:\s*$/.test(text)) return false
+  if (text.split(/\s+/).length < CAPTION_WORDS_MIN || !STITCH_WORD_RE.test(text)) return false
+  if (nextGap == null || !(nextGap >= CAPTION_GAP_FACTOR * modalGap)) return false
+  const body = bodyMetrics(page || [])
+  const x = startX(line)
+  return !!body && x != null && x >= body.margin + CAPTION_OFFSET_PT
+}
+
+// Une ligne que segmentSections allait promouvoir est-elle une phrase ou une étiquette de schéma ?
+// La taille de police n'intervient qu'en borne BASSE, contre le seul repli par espacement : une
+// étiquette à moins de 0,7 fois le corps (« Start here », 6 pt contre 9). Pas plus haut : à 0,71,
+// « Yarn » et « Needles » sont de vrais titres (Cupido Cowl).
+function isFalseTitle(line, { strongTitle, bodySize, modalGap, cur, sections, nextLine, prevLine, gap, nextGap, page }) {
+  const text = line.text.trim()
+  if (isAdviceSentence(text) || isYarnLine(text, nextLine)) return true
+  if (SIDE_LABELS_RE.test(text) || isScatteredMarks(line)) return true
+  if (isAnnouncementOnTwoLines(line, nextLine, nextGap) || isAnnouncementOnTwoLines(prevLine, line, gap)) return true
+  if (citesOpenTitle(line, cur)) return true
+  if (isFigureCaption(line, { bodySize, modalGap, nextGap, page })) return true
+  if (strongTitle) return false
+  // Phrase coupée au milieu d'une série de tailles : « …, adding 1 » / « (1) 1 (1) extra skeins ».
+  const cutInSizes =
+    /\d$/.test(text) && wordCount(text) >= 5 && /^\(\d/.test(nextLine?.text || '') &&
+    nextGap != null && nextGap <= 1.3 * modalGap
+  return cutInSizes || line.size < 0.7 * bodySize || isLegendKey(text, page) || repeatsOpenTitles(line, sections)
 }
 
 // Légende de symbole de diagramme : « = <description> » où la description porte des LETTRES
@@ -1389,6 +1565,67 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
   ;(pages || []).forEach((page, i) => page.forEach((l) => pageOf.set(l, i)))
   const sections = []
   let cur = null
+  // Chapitre ouvert (cf. chapters.js) : { type }, ou null. Fournitures : `intro` (section du texte de
+  // tête, sans rubrique tant qu'aucune étiquette n'est vue) et `ref` (rubrique hors conseil).
+  let chapter = null
+  const openChapterEntry = (line, title, ref) => {
+    cur = {
+      title, kind: 'pelote', ref, intro: false, noise: false, chapterEntry: true,
+      page: pageOf.get(line) ?? 0, titleLine: line, lines: [],
+    }
+    sections.push(cur)
+    prevLineText = ''
+  }
+  // Un sous-titre de chapitre est détaché par un blanc (ou en tête de page ou de colonne, après une
+  // phrase finie) et son texte le suit à l'interligne normal.
+  const isChapterHeading = (idx) => {
+    const line = all[idx]
+    const next = all[idx + 1]
+    const gap = gaps.get(line)
+    const nextGap = gaps.get(next)
+    const detached = gap == null
+      ? !prevLineText || /[.!?:)”"»]\s*$/.test(prevLineText)
+      : gap >= 1.7 * modalGap
+    return modalGap > 0 && detached && nextGap != null && nextGap <= 1.5 * modalGap &&
+      pageOf.get(next) === pageOf.get(line) && !isTitleLine(next, bodySize) &&
+      isChapterHeadingText(line.text) && !ROW_START_RE.test(line.text)
+  }
+  // Section de repli, sans titre reconnu : le patron a repris sous nos yeux.
+  const openInstructions = (line) => {
+    // `chapterEnd` : pas de titre dans la page, associate.js a besoin de savoir où la partie commence.
+    // Titre NON vide : un « ## » nu n'est pas relu par mdToPattern (section perdue au round-trip).
+    cur = { title: 'Instructions', kind: 'pelote', ref: null, intro: false, page: pageOf.get(line) ?? 0, titleLine: null, chapterEnd: line, lines: [] }
+    sections.push(cur)
+  }
+  const closesChapter = (title) => endsChapter(title, kindForTitle(pieceText(title)), chapter.type)
+  // Texte sous la ligne idx, jusqu'au prochain titre de chapitre ou titre fort (« Instructions: »
+  // compris, mais pas « Work as follows: », qui introduit la suite de la même explication).
+  const textUnder = (idx) => {
+    const out = []
+    for (let j = idx + 1; j < all.length; j++) {
+      const gap = gaps.get(all[j])
+      const detached = gap == null || gap >= 1.7 * modalGap
+      const text = all[j].text.trim()
+      const bare = text.replace(/\s*:$/, '')
+      if (isTitleLine(all[j], bodySize) || (detached && isChapterHeadingText(bare) && (bare === text || closesChapter(bare)))) break
+      out.push(all[j].text)
+    }
+    return out
+  }
+  // Titre en petit corps qui rend la main au patron (glossaire, mesures, pièce, reprise, ou tricot
+  // juste dessous), quel que soit le chapitre. Pas de condition sur la phrase d'avant : une liste de fournitures n'a pas de point.
+  const leavesChapter = (idx) => {
+    const line = all[idx]
+    const next = all[idx + 1]
+    const gap = gaps.get(line)
+    const title = line.text.trim().replace(/\s*:$/, '')
+    return modalGap > 0 && (gap == null || gap >= 1.7 * modalGap) && !!next &&
+      pageOf.get(next) === pageOf.get(line) && isChapterHeadingText(title) &&
+      (closesChapter(title) ||
+        (!(chapter.type === 'fournitures' && supplyRefOf(line.text, kindForTitle)) && looksLikeKnitting(textUnder(idx), (t) => ROW_START_RE.test(t), {
+          label: /:\s*$/.test(line.text), technique: isTechniqueName(title),
+        })))
+  }
   // Texte de la ligne précédente : sert uniquement à savoir si elle a laissé une phrase
   // ouverte (cf. la soupape de sûreté plus bas).
   let prevLineText = ''
@@ -1402,7 +1639,13 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
     // la ligne de tailles titre ces données et reste un titre.
     const afterSizesHeader = idx > 0 && SIZES_HEADER_ONLY_RE.test(all[idx - 1].text.trim()) &&
       isSizeOnlyLine(line.text) && !!all[idx + 1] && !/\d/.test(all[idx + 1].text)
-    const strongTitle = !afterSizesHeader && isTitleLine(line, bodySize)
+    // Entrée de glossaire dans une rubrique d'abréviations ouverte (cas réel : titre 14, entrées
+    // 11, corps 9) : la taille seule en faisait un titre, donc une section vide par entrée, toutes
+    // jetées ensuite. Gras et majuscules restent des signaux de titre (comme BARE_ITEM_RE).
+    const glossaryEntryBySize =
+      cur?.ref === 'abbr' && !line.bold && line.text !== line.text.toUpperCase() &&
+      isGlossaryEntryTitle(line.text.trim())
+    const strongTitle = !afterSizesHeader && !glossaryEntryBySize && isTitleLine(line, bodySize)
     // Dans un bloc ÉCHANTILLON déjà ouvert (cur.ref === 'echantillon'), on n'arme PAS le
     // repli faible isSpacedTitle (aucun signal fort de gras/majuscules/grande police) : un
     // simple saut de paragraphe DANS le bloc y est fréquent (phrase de continuation) et une
@@ -1476,7 +1719,110 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
       /^(?:diagrammes?|charts?|grilles?)\b/i.test(line.text.trim()) &&
       line.text.trim().length <= 42 && !/[.!?:;]\s*$/.test(line.text.trim()) &&
       !!nextLine && (/^\d{1,3}\s+\d{1,3}\b/.test(nextLine.text.trim()) || /=/.test(nextLine.text))
-    const titled = strongTitle || spacedTitle || chartHeadTopOfPage
+    const titleCandidate = strongTitle || spacedTitle || chartHeadTopOfPage
+    const falseTitle = titleCandidate &&
+      isFalseTitle(line, {
+        strongTitle, bodySize, modalGap, cur, sections, nextLine, prevLine: all[idx - 1],
+        gap: gaps.get(line), nextGap: gaps.get(nextLine), page: pages[pageOf.get(line)],
+      })
+    const titled = titleCandidate && !falseTitle
+    // Une section de service (« Support ») est écartée du patron : la ligne refusée comme titre la
+    // ferme quand même, sinon elle y disparaîtrait avec tout le tricot qui suit.
+    if (falseTitle && cur?.noise) {
+      openInstructions(line)
+    }
+    // Chapitre (cf. chapters.js) : ses sous-titres faibles deviennent des entrées de sa rubrique. Un
+    // titre fort le ferme, sauf un glossaire placé en tête de chapitre (cas réel), derrière lequel
+    // il reprend ; une pièce du vêtement en petit corps le ferme aussi.
+    // « 17 sts per 10 cm » en gros sous le dessin d'un échantillon n'est pas le titre d'une partie.
+    const guideFigure = chapter?.type === 'guide' && /^\s*\d/.test(line.text)
+    if (titled && strongTitle && !guideFigure) {
+      const type = chapterTypeOf(line.text, line.size / bodySize)
+      if (type === 'fournitures') {
+        openChapterEntry(line, line.text.trim(), 'materiel')
+        chapter = { type, ref: 'materiel', intro: cur }
+        continue
+      }
+      if (type === 'guide') {
+        chapter = { type }
+        cur = {
+          title: line.text.trim().replace(/\s*:$/, ''), kind: 'infos', ref: null, intro: false, noise: false,
+          guide: true, page: pageOf.get(line) ?? 0, titleLine: line, lines: [],
+        }
+        sections.push(cur)
+        prevLineText = ''
+        continue
+      }
+      if (type) chapter = { type }
+      // Un glossaire ne laisse ouvert que Techniques, qui reprend derrière lui.
+      else if (chapter?.type !== 'techniques' || kindForTitle(line.text) !== 'abbr') chapter = null
+    } else if (chapter && chapter.type !== 'techniques' && ROW_START_RE.test(line.text)) {
+      // Un vrai rang n'a rien à faire dans des conseils : le patron a repris sans titre reconnu
+      // (une technique, elle, peut se donner en deux rangs : cf. looksLikeKnitting et l'avertissement
+      // import.rowsInTechnique).
+      chapter = null
+      if (cur?.chapterEntry || cur?.guide) openInstructions(line)
+    } else if (chapter && leavesChapter(idx)) {
+      // Section ouverte ici même : le repli par espacement est désarmé sous un échantillon.
+      const title = line.text.trim().replace(/\s*:$/, '')
+      const key = kindForTitle(title)
+      if (!(chapter.type === 'techniques' && key === 'abbr')) chapter = null
+      cur = {
+        title, kind: isKind(key) ? key : 'pelote', ref: REF_KEYS.has(key) ? key : null, intro: false, noise: false,
+        page: pageOf.get(line) ?? 0, titleLine: line, lines: [],
+      }
+      sections.push(cur)
+      prevLineText = ''
+      continue
+    } else if (chapter?.type === 'fournitures') {
+      const gap = gaps.get(line)
+      if (gap == null || gap >= 1.7 * modalGap) {
+        const labelRef = supplyRefOf(line.text, kindForTitle)
+        // Le texte de tête présente la première rubrique étiquetée (« many types of yarn » → Fil).
+        if (chapter.intro && labelRef && labelRef !== 'tips') {
+          chapter.intro.ref = chapter.ref = labelRef
+          chapter.intro = null
+        }
+        const ref = labelRef || chapter.ref // après un conseil, retour à la rubrique d'avant
+        if (ref !== 'tips') chapter.ref = ref
+        if (ref !== cur.ref) {
+          openChapterEntry(line, ref === 'tips' ? '' : line.text.trim().replace(/\s*:.*$/, ''), ref)
+          // « Gauge: » et « Knitting needles: » nus sont remplacés par le titre imposé de la rubrique.
+          if ((ref === 'echantillon' || ref === 'aiguilles') && /:\s*$/.test(line.text)) continue
+        }
+      }
+      cur.lines.push(line)
+      prevLineText = line.text
+      continue
+    } else if (chapter?.type === 'guide') {
+      // Tout reste dans la page d'explication (« Example: »), sauf un tableau de mesures.
+      if (titled && kindForTitle(line.text) === 'mesures') chapter = null
+      else {
+        cur.lines.push(line)
+        prevLineText = line.text
+        continue
+      }
+    } else if (chapter) {
+      if (isChapterHeading(idx)) {
+        let title = line.text.trim()
+        // Deux sous-titres empilés (« Casting on stitches » puis « Long-tail cast on ») n'en font
+        // qu'un : la seconde ligne, courte, est suivie d'une phrase qui commence plus loin.
+        const second = nextLine.text.trim()
+        const third = all[idx + 2]
+        if (isChapterHeadingText(second) && third && gaps.get(third) != null &&
+            gaps.get(third) <= 1.5 * modalGap && /^\p{Lu}/u.test(third.text.trim()) &&
+            second.length < 0.6 * third.text.trim().length) {
+          title = `${title}: ${second}`
+          idx++
+        }
+        openChapterEntry(line, title, chapter.type)
+        continue
+      } else if (cur?.chapterEntry) {
+        cur.lines.push(line)
+        prevLineText = line.text
+        continue
+      }
+    }
     // Label de diagramme FAIBLE (« Dos-Devant ») : détecté seulement par espacement (ni gras,
     // ni majuscules, ni grande police), plus petit que le corps, sans « : » final, et suivi
     // IMMÉDIATEMENT d'une légende de symbole « = <texte> ». Ce n'est pas une section de
@@ -1489,9 +1835,8 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
       SYMBOL_LEGEND_RE.test(nextLine.text)
     // Étiquette de taille à point final (« All sizes. », correction) : si
     // c'est la TOUTE PREMIÈRE ligne de la section en cours (cur.lines encore vide), la
-    // promouvoir viderait cette section — mergeEmptyTitledSections (assemble.js) jette alors
-    // son titre EN SILENCE s'il n'est pas rescapable (pas de parenthèse), perte d'un titre
-    // réel (mesuré : Mia Cardigan, « ## Body » disparaissait, remplacé par « ## All sizes. »
+    // promouvoir viderait cette section — mergeEmptyTitledSections (assemble.js) réduit alors
+    // son titre à une remarque de la section suivante (mesuré : Mia Cardigan, « ## Body » disparaissait, remplacé par « ## All sizes. »
     // à sa place — le fichier idéal veut les DEUX : « ## Body » PUIS « > All sizes. » en
     // note dans son corps). Repli identique à isDiagramLabel : on ne l'ouvre pas, la ligne
     // retombe dans la section déjà ouverte. Restreint à shortLabelDot (le point final n'est
@@ -1558,9 +1903,8 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
     // est immédiatement suivi de la sous-étiquette faible « Le fond: » (size 8, gap 29 pour
     // un interligne modal ~9 → promue par isSpacedTitle), puis de rangs, puis « Les parois: »
     // idem, puis « Panier 18 x 18 x H 10 cm », etc. Chaque sous-étiquette ouvrait sa propre
-    // section, laissant la section « Panier … » refermée VIDE : mergeEmptyTitledSections
-    // (assemble.js) la jette alors en silence — isRescuableTitle exige une parenthèse — et
-    // les TROIS titres de taille disparaissaient du document (sizes: T1·T2·T3 fabriqués en
+    // section, laissant la section « Panier … » refermée VIDE : les TROIS titres de taille
+    // n'étaient plus des sections (mergeEmptyTitledSections, assemble.js, sizes: T1·T2·T3 fabriqués en
     // repli, cf. detectSizeLabels). La sous-étiquette doit retomber en LIGNE de la section
     // dimensionnelle courante (chemin commun ci-dessous, comme isDiagramLabel et
     // emptiesPrecedingSection : pas de `continue` spécial).
@@ -1759,13 +2103,8 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
     // ligne-rang égarée dans le glossaire (« Rang de départ (ENV): …, 16 (16, 16, 16, » suivi
     // de « 6) 6, 7, 8 m end, PM, … »). Contrairement à materiel/fil/echantillon (qui poussent
     // toute ligne verbatim dans un tableau, sans perte possible), l'extraction `abbr`
-    // (reference.js) n'accepte que « clé = déf »/« clé – déf » et deux replis de prose
-    // explicites (formRejectedAbbrLine, looksLikeSetupProseLine) — tous deux EXCLUENT
-    // explicitement une ligne BARE_ITEM_RE (isRowMarkerLine / BARE_ITEM_LINE_RE). Sans
-    // section de secours pour l'éjecter, cette ligne ne correspond à AUCUN chemin
-    // d'extraction et disparaît silencieusement (24 jetons perdus, mesuré, 0 gagnés) : la
-    // même famille de défaut que la soupape existe pour prévenir. Garder la soupape ARMÉE
-    // pour `abbr` referme donc la section et éjecte la ligne vers une section de travail
+    // (reference.js) n'accepte que « clé = déf »/« clé – déf » : une ligne-rang y finirait en note, loin
+    // de son travail. Garder la soupape ARMÉE pour `abbr` ferme la section et éjecte la ligne vers une section de travail
     // normale, où elle est bien conservée — seuls materiel/echantillon/fil bénéficient de
     // l'exception virgule.
     const prevLeftSentenceOpen = cur.ref !== 'abbr' && /,\s*$/.test(prevLineText)
@@ -1778,10 +2117,7 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
       (ROW_START_RE.test(line.text) || (bareItem && !prevLeftSentenceOpen) ||
         (isMaterielRef && FOUNDING_RING_RE.test(line.text)))
     ) {
-      // Titre NON vide : un « ## » nu n'est pas relu par mdToPattern (section perdue au
-      // round-trip → rangs supprimés), on donne donc un en-tête « Instructions ».
-      cur = { title: 'Instructions', kind: 'pelote', ref: null, intro: false, page: pageOf.get(line) ?? 0, titleLine: null, lines: [] }
-      sections.push(cur)
+      openInstructions(line)
     }
     // Paragraphe « Toe: … », « Foot: … » (mot-clé de travail + « : » + texte, après un vrai
     // blanc de paragraphe) : il ouvre sa propre section de travail. La ligne reste verbatim
@@ -2017,7 +2353,7 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
     // condition — d'où un bloc « Sizes N only » court avec 1-2 rangs rétrogradé et ses
     // rangs détruits en silence, cf. tests/unit/segment-titre-sizes-only.spec.js).
     const isMiniLabel =
-      sec.titleLine && !sec.noise && (!kind || refKeywordCollision) && !allCaps &&
+      sec.titleLine && !sec.chapterEntry && !sec.noise && (!kind || refKeywordCollision) && !allCaps &&
       (!hasRowLine && sec.lines.length <= 4)
     // Aperçu/légende de la VRAIE section de travail qui suit plus loin dans le document,
     // sous un TITRE IDENTIQUE (bug réel granny-shawl-jacket-de-5f09f875, campagne vague 5) :
@@ -2194,30 +2530,11 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
       }
     }
   }
-  // Défaut — « guide en images » (da « Billedvejledning » / « VEJLEDNING - <élément> ») :
-  // pas-à-pas PHOTO qui REDOUBLE une section de travail déjà décrite. Ses légendes sont
-  // déversées en vrac multi-colonnes (numéros dans le désordre, « Sådan. » répété) →
-  // bruit pur que l'oracle de référence écarte entièrement (cf. babyfryd-sensory-cube, +153
-  // lignes en trop). Écarté SEULEMENT si « billed… » (explicitement « en images ») OU si
-  // le sujet après « vejledning - » redouble le titre d'une section de travail ANTÉRIEURE
-  // (préfixe partagé ≥ 4 car.) — JAMAIS une section d'instructions « Vejledning »
-  // autoportante, ni un « VEJLEDNING - X » sans contrepartie.
-  const PICTURE_GUIDE_RE = /^billed\s*vejledning\b|^vejledning\s*[-–—:]\s*(.+)$/i
-  const normTitle = (s) => String(s).toLowerCase().replace(/\s+/g, ' ').trim()
-  for (let i = 0; i < out.length; i++) {
-    const m = PICTURE_GUIDE_RE.exec(out[i].title.trim())
-    if (!m) continue
-    let isGuide = !m[1] // « Billedvejledning » nu → toujours bruit
-    const subj = m[1] ? normTitle(m[1]) : null
-    if (subj && subj.length >= 4) {
-      for (let j = 0; j < i; j++) {
-        const prev = out[j]
-        if (prev.noise || prev.ref) continue
-        const t = normTitle(prev.title)
-        if (t.length >= 4 && (t.startsWith(subj) || subj.startsWith(t))) { isGuide = true; break }
-      }
-    }
-    if (isGuide) { out[i].noise = true; out[i].ref = null; out[i].kind = 'pelote' }
+  // Un bloc de contact ou un bandeau de vente n'est écarté que s'il ne porte aucune consigne : un chiffre
+  // hors lien, coordonnées ou mention légale (« 4. Den sidste maske… », « Brei tot het werk 12 cm meet. »)
+  // rend toute la section au patron.
+  for (const sec of out) {
+    if (sec.noise && sec.lines.some((l) => /\d/.test(withoutContactDigits(l.text)) && !/@|https?:|www\.|©/i.test(l.text))) sec.noise = false
   }
   // Défaut — reclassification post-hoc pelote → travail (bug systémique, campagne de test,
   // 4e signalement) : une section repliée sur `pelote` FAUTE de mot-clé anatomique/
@@ -2421,7 +2738,7 @@ export function segmentSections(pages, { isGerman = false, onMerge = null, sizeL
   const ECHANTILLON_KEYWORD_RE = KIND_KEYWORDS.find(([key]) => key === 'echantillon')[1]
   const BARE_GAUGE_LABEL_RE = new RegExp(`^(?:${ECHANTILLON_KEYWORD_RE.source})\\s*:?$`, 'i')
   for (const sec of out) {
-    if (sec.ref !== 'echantillon') continue
+    if (sec.ref !== 'echantillon' || sec.chapterEntry) continue
     if (BARE_GAUGE_LABEL_RE.test((sec.title || '').trim())) continue
     const txt = [sec.title, ...sec.lines.map((l) => l.text)].join('\n')
     if (!GAUGE_EVIDENCE_RE.test(txt)) { sec.ref = null; sec.kind = 'pelote' }
@@ -2482,19 +2799,40 @@ function isSubtitleCandidate(line, ref) {
     line.size >= Math.max(15, ref.size * 0.34) &&
     ref.y - line.y <= 2.2 * line.size &&
     !/[.!?:]$/.test(line.text) &&
-    !/^no\.?\s*\d|^\d|^by\b|^af\b|^von\b|^par\b|^de\b|design|conception|\||^[-–•]/i.test(line.text.trim()) &&
+    !/^no\.?\s*\d|^\d|^(?:sizes?|tailles?|tallas?|größen?|maat)\s*:?\s*\d+(?:\s*(?:[-–/,]|à|a|to|bis|al|y|and|et|und)\s*\d+)*(?:\s*\([^)]*\))?$|^by\b|^af\b|^von\b|^par\b|^de\b|design|conception|\||^[-–•]/i.test(line.text.trim()) &&
     !isLetterSpaced(line.text) &&
     HAS_LETTER_RE.test(line.text) &&
     !GENERIC_COVER_TITLE_RE.test(line.text.trim()) &&
     !line.oblique
 }
 
+// Titre d'une page de SOMMAIRE (liste fermée, ligne ENTIÈRE, deux-points final toléré) : une
+// telle page ne fournit jamais le titre du patron (cas réel : « Table of contents »
+// à 20 pt battait la couverture à 18 pt). Ancrée sur la ligne entière : « Contents of the kit »
+// ou « Contenido del kit » ne sont PAS un sommaire. en/fr/de/es/it/nl/da/sv/no/pt.
+export const TOC_PAGE_TITLE_RE =
+  /^(?:table of contents|contents|table des matières|sommaire|inhalt|inhaltsverzeichnis|índice|indice|contenido|tabla de contenidos?|inhoud|inhoudsopgave|indhold|indholdsfortegnelse|innehåll|innehållsförteckning|innhold|innholdsfortegnelse|sumário)\s*:?$/iu
+
+// Une page est un sommaire quand sa PLUS GRANDE ligne est un titre de sommaire (à taille
+// égale, une seule ligne de ce genre suffit) : un mot « Contents » en petit sur une couverture
+// ou une page de patron ne l'écarte pas.
+export function isTocPage(page) {
+  const lines = (page || []).filter((l) => HAS_LETTER_RE.test(l.text))
+  if (!lines.length) return false
+  const top = Math.max(...lines.map((l) => l.size || 0))
+  return lines.some((l) => (l.size || 0) === top && TOC_PAGE_TITLE_RE.test(l.text.trim()))
+}
+
+// Numéro de patron de couverture (« NO. 026 07 », « N° 12 ») : jamais le titre.
+const PATTERN_NUMBER_LINE_RE = /^(?:no\.?|n[°º]|nr\.?)\s*\d[\d\s./-]*$/i
+
 export function detectTitle(pages, { metaTitle = '' } = {}) {
   // Filtrées AVANT tout calcul : une ligne sans lettre ne doit ni devenir candidate au
   // titre, ni contaminer `maxNormalSize` (qui sert de plancher pour les vrais titres
   // interlettrés ci-dessous) — un chiffre nu à 40 pt ne doit pas relever ce plancher au
   // point d'écarter un titre légitime.
-  const two = (pages || []).slice(0, 2).flat().filter((l) => HAS_LETTER_RE.test(l.text))
+  const two = (pages || []).slice(0, 2).filter((p) => !isTocPage(p)).flat()
+    .filter((l) => HAS_LETTER_RE.test(l.text) && !PATTERN_NUMBER_LINE_RE.test(l.text.trim()))
   // Plus grande taille parmi les lignes NORMALES (non interlettrées) : sert de plancher
   // pour décider si une ligne interlettrée est un tampon/logo (Phildar « Q U A L I F I É E »)
   // ou le vrai titre. Régression réelle trouvée en testant une première version du code : un

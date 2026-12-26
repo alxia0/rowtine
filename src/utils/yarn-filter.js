@@ -1,6 +1,7 @@
 // Recherche, tri et export CSV du stock de laines — extraits de StashView/SettingsView
 // pour être testables seuls.
 
+import { supplierLabelFor } from '@/utils/supplier-name'
 import { YARN_WEIGHTS } from '@/constants/catalog'
 import { reservedTotal } from '@/utils/yarn-usage'
 import { compositionToText, normalizeComposition } from '@/constants/compositions'
@@ -253,7 +254,7 @@ function exportSkeins(n, locale) {
 // sortent dédoublonnés et joints (`bainsOf`), la date exportée est la plus RÉCENTE
 // (`latestPurchaseDate`) — aucun bain ni aucune date n'est tu par l'agrégation, ils
 // changent seulement de forme (colonne unique au lieu d'une ligne par achat).
-export function yarnExportTable(yarns, { t, system, currency, locale, linesFor } = {}) {
+export function yarnExportTable(yarns, { t, system, currency, locale, linesFor, suppliers } = {}) {
   // Longueur : deux clés distinctes (pas une seule avec un paramètre d'unité) car le mot
   // change de sens en français selon le système, pas seulement l'unité affichée entre
   // parenthèses — « Métrage » en mètres, mais « Longueur » en yards (asymétrie du texte
@@ -267,6 +268,8 @@ export function yarnExportTable(yarns, { t, system, currency, locale, linesFor }
     t('settings.export.yarn.labels'), t('settings.export.yarn.swatches'),
     // Favori et note : en fin d'en-tête, pour ne déplacer aucune colonne existante.
     t('settings.export.yarn.favorite'), t('settings.export.yarn.rating'),
+    // Fournisseur : en toute fin pour la même raison (lot Fournisseurs, 22/12).
+    t('settings.export.yarn.supplier'),
   ]
   const rows = yarns.map((y) => {
     const lines = linesFor ? linesFor(y.id) : []
@@ -286,6 +289,8 @@ export function yarnExportTable(yarns, { t, system, currency, locale, linesFor }
       // Favorite : oui/non traduit ; note de 1 à 5, vide si non notée (jamais un 0 inventé).
       t(isFavorite(y) ? 'settings.export.yarn.favoriteYes' : 'settings.export.yarn.favoriteNo'),
       ratingOf(y) || '',
+      // Nom courant de la fiche fournisseur si liée, sinon le texte mémorisé (détaché ou libre).
+      supplierLabelFor(y, suppliers),
     ]
   })
   return { head, rows }

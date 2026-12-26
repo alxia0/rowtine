@@ -12,7 +12,7 @@ export const db = new Dexie('rowtine')
 // ─────────────────────────────────────────────────────────────────────────
 // SCHÉMA — v1 FUSIONNÉE (ménage pré-1.0, 13/08/2026), puis v2 À LA SUITE.
 // 14/11/2026 : `db.version(2)` ajoutée pour la table `tools` (stock d'outils), voir plus
-// bas. LA PROCHAINE VERSION SERA `db.version(3)` ; la v1 et la v2 ne s'éditent plus.
+// bas. 22/12/2026 : `db.version(3)` ajoutée pour `suppliers`, `db.version(4)` ajoutée pour `events`. LA PROCHAINE VERSION SERA `db.version(5)` ; la v1 à la v4 ne s'éditent plus.
 //
 // Historique du 13/08/2026 (l'état qui a donné la v1) :
 // Avant 1.0, l'app n'a aucune utilisatrice hors de la maison : rien n'oblige à
@@ -34,7 +34,7 @@ export const db = new Dexie('rowtine')
 //
 // ⚠️ APRÈS la 1.0 (donc dès qu'une base existe ailleurs qu'ici), ce bloc redevient
 // intouchable : on ne modifie JAMAIS en place une version publiée — un changement
-// de schéma s'ajoute À LA SUITE (la prochaine est `db.version(3).stores({...})`), et s'accompagne
+// de schéma s'ajoute À LA SUITE (la prochaine est `db.version(5).stores({...})`), et s'accompagne
 // d'un `.upgrade(tx => ...)` dès qu'il transforme de la donnée déjà écrite (renommer
 // un champ, changer son type, éclater une table).
 //
@@ -97,6 +97,20 @@ db.version(1).stores({
 // pas besoin de sauter à un numéro plus haut.
 db.version(2).stores({
   tools: '++id, category, type, sizeMm',
+})
+
+// Fournisseurs (22/12/2026) : table `suppliers`, numéro 3 (30 côté IndexedDB). Les laines et les
+// outils pointent vers un fournisseur par `supplierId`, champ SANS index (jamais interrogé par
+// clé : on filtre en mémoire). Dexie garde les tables non citées.
+db.version(3).stores({
+  suppliers: '++id, name',
+})
+
+// Événements du calendrier (22/12/2026) : table `events`, numéro 4 (40 côté IndexedDB). Un
+// événement couvre des jours de `startDay` à `endDay` ('AAAA-MM-JJ' local) ; il ne touche
+// jamais `activeDays` ni les sessions. Dexie garde les tables non citées.
+db.version(4).stores({
+  events: '++id, startDay, endDay',
 })
 
 // Hook de mutation global : chaque store Pinia appelle

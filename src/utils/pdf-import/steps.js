@@ -137,8 +137,29 @@ const REP_VERBS_AT_START_RE = new RegExp(
 const CHART_REP_LEGEND_RE =
   /pattern\s+repeat|inside\s+(?:the\s+)?repeat|motif\s+[àa]\s+r[ée]p[ée]ter|[àa]\s+l['\u2019]int[ée]rieur\s+de\s+la\s+r[ée]p[ée]tition/i
 
+// Libellé de rang SEUL sur sa ligne (« Row 1 (RS): », « Rnd 20 (dec rnd): ») : le PDF met le texte du rang
+// sur la ligne suivante. On le recolle, sinon l'étape se coupe en un libellé vide + un texte sans rang.
+// Choix du point de recollage (25/12/2026) : ici, et non dans le reflow. Les lignes qui arrivent ici sont
+// celles du reflow (le libellé y est déjà seul, gras ou non selon le PDF), mais seul ce fichier connaît ROW_RE :
+// sans lui, « Note: » ou « Tip: » seuls seraient recollés eux aussi. Le reflow s'applique avant la segmentation
+// et à tous les PDF ; recoller là-bas changerait aussi le découpage en sections. Ici, rien d'autre ne bouge.
+const BARE_ROW_LABEL_RE = /^\s*(?:set\s*up\s+)?[\p{L}.]{1,8}\s*[\d,&\s–-]*(?:\([^)]{1,20}\))?\s*:\s*$/u
+function joinBareRowLabels(lines) {
+  const out = []
+  for (let i = 0; i < (lines || []).length; i++) {
+    const line = lines[i]
+    const next = lines[i + 1]
+    if (next && BARE_ROW_LABEL_RE.test(line.text) && ROW_RE.test(line.text.replace(/^\s*set\s*up\s+/i, '')) && !ROW_RE.test(next.text) && !BARE_ROW_LABEL_RE.test(next.text)) {
+      // Le gras ne reste que si les deux lignes le portent (emphasize enrobe l'étape entière).
+      out.push({ ...line, text: `${line.text.trim()} ${next.text.trim()}`, bold: !!(line.bold && next.bold) })
+      i++
+    } else out.push(line)
+  }
+  return out
+}
+
 export function linesToSteps(lines, { kind = 'pelote', n = 1 } = {}) {
-  return (lines || []).map((line) => {
+  return joinBareRowLabels(lines).map((line) => {
     const src = line.text
     const { t, c } = applySizeVectors(src, n)
     const et = emphasize(t, line.bold)

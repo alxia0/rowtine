@@ -20,6 +20,17 @@ describe('modèle d’outil', () => {
   it('normalizeTool : un câble n’a pas de taille', () => {
     expect(normalizeTool({ ...emptyTool('cable'), sizeMm: 4, lengthCm: 60 }).sizeMm).toBeNull()
   })
+  it('normalizeTool : cableJoin ne reste que sur un câble seul et dans la liste S, L, Mini', () => {
+    expect(emptyTool('cable').cableJoin).toBeNull()
+    for (const j of ['s', 'l', 'mini']) expect(normalizeTool({ ...emptyTool('cable'), lengthCm: 80, cableJoin: j }).cableJoin).toBe(j)
+    expect(normalizeTool({ ...emptyTool('cable'), cableJoin: 'xl' }).cableJoin).toBeNull()
+    expect(normalizeTool({ ...emptyTool('cable'), cableJoin: undefined }).cableJoin).toBeNull()
+    // Un changement de type efface le diamètre (jeu valide : la même fiche garde 's' tant qu'elle reste un câble).
+    const cable = { ...emptyTool('cable'), lengthCm: 80, cableJoin: 's' }
+    expect(normalizeTool(cable).cableJoin).toBe('s')
+    expect(normalizeTool({ ...cable, type: 'circular', sizeMm: 4 }).cableJoin).toBeNull()
+    expect(normalizeTool({ ...cable, type: 'interchangeable' }).cableJoin).toBeNull()
+  })
   it('normalizeTool : un kit garde ses tailles triées sans doublon et n’a pas de taille unique', () => {
     const t = normalizeTool({ ...emptyTool('interchangeable'), sizeMm: 4, kitSizes: [5, 3.5, 5, '4'] })
     expect(t.sizeMm).toBeNull()

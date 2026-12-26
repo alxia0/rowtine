@@ -21,7 +21,7 @@ const ABBR_DOT_END_RE = /(?:^|[\s(])(?:m|tric|end|env|ens|rép|aig|dern|sts?)\.\
 // Frontière de tête `(?<![\wÀ-ž])` et non `\b` : sans drapeau u, `\b` voit une lettre
 // accentuée comme un séparateur (« modèle » finissait sur « le », « Größe » sur « e »).
 // Le tiret garde `\b-` (mot coupé « Mo- » en fin de ligne).
-const DANGLING_RE = /(?:[,;]|(?<![\wÀ-ž])(?:de|du|des|d'|la|le|les|un|une|et|au|aux|of|the|and|or|to|in|on|for|with|og|i|med|på|til|af|und|zu|die|der|das|den|dem|ein|eine|einer|einem|einen|eines|mit|für|von|im|el|los|las|con|para|di|da|il|lo|per|van|het|een|op|voor|met|na|do|ja|att|för|som|eller)\s*|\b-\s*)$/i
+const DANGLING_RE = /(?:[,;]|(?<![\wÀ-ž])(?:de|du|des|d'|la|le|les|un|une|et|au|aux|of|the|and|or|to|in|on|for|with|og|i|med|på|til|af|und|zu|die|der|das|den|dem|ein|eine|einer|einem|einen|eines|mit|für|von|im|el|los|las|con|para|di|da|il|lo|per|van|het|een|op|voor|met|na|do|ja|att|för|som|eller)\s*|\b-\s*|\s\/\s*)$/i
 // « Change to Color »/« Change to Colour » (convention Hobbii anglaise) : cette phrase EXACTE
 // annonce TOUJOURS un nom de couleur propre qui suit, capitalisé — la règle de continuation par
 // minuscule (plus bas) ne peut donc jamais prendre le relais. Restreint à la PHRASE COMPLÈTE
@@ -107,6 +107,23 @@ const DANGLING_DASH_RE = /(?<=\S)\s[–—]\s*$/
 // sans suffixe collé au chiffre, un compte (« 2 rows below », définition d'abréviation de
 // lush-life-crochet-blanket-en) ne matche pas — contre-test en spec.
 const NEW_ITEM_RE = /^(?:[-•*›>«"(]|\d+[.)](?=\s|$)|(?:rangs?|rows?|rounds?|tours?|rnds?|r|rd|runde?n?|reihen?|omg(?:ang)?e?|vueltas?|giro|giri|toeren?|rz[ąę]d|krs|varv|kierros)\s*[:.-]?\s*\d|\d{1,3}\.\s*(?:reihen?|runde?n?|rd\.?)|\d+(?:st|nd|rd|th)\s*(?:rows?|rounds?)\b)/i
+// Item lettré « c. Libellé » (liste de mesures « a. », « b. », « c. » d'un tableau de tailles) : UNE lettre
+// minuscule, un point, une espace, une MAJUSCULE. Sans l'indicateur i (NEW_ITEM_RE l'a), pour que la
+// majuscule soit réellement exigée. Cas réel (Salty Days, 23/12) : « c. Sleeve length from underarm:
+// 47 cm / 18.5” all sizes. » suit une ligne finie par « “ » ; recollée à « b. », elle disparaissait du
+// tableau des tailles. Le banc a montré qu'une règle « lettre + point + majuscule » seule est un faux
+// positif massif : « m. » est l'abréviation française de « mailles » (« …monter 342 » + « m. Joindre
+// pour travailler en rond », « …2 par 2 » + « m. Au tour suivant ») et « p. » celle de l'allemand
+// (« p. Wiederholen ») ; la coupure de ligne tombe juste avant. Un item lettré n'est donc ouvert que
+// dans une LISTE : la ligne précédente (déjà recollée) commence elle-même par l'item lettré
+// immédiatement précédent (« b. … » puis « c. … »).
+const LETTER_ITEM_RE = /^([a-z])\.\s+[A-Z]/
+const LETTER_HEAD_RE = /^([a-z])\.\s/
+function opensLetterItem(p, nt) {
+  const m = LETTER_ITEM_RE.exec(nt)
+  const q = m && LETTER_HEAD_RE.exec(p)
+  return !!q && m[1].charCodeAt(0) === q[1].charCodeAt(0) + 1
+}
 // Ligne « clé = définition » (abréviation, légende) : jamais fusionnée avec la précédente.
 // Alt 1 : clé mono-token (comportement d'origine \S{1,12}, préservé tel quel).
 // Alt 2 : clé courte multi-tokens (« m env », « m end », « ch sp ») — chaque token
@@ -788,7 +805,7 @@ function shouldJoin(prevText, nextText, isGerman = false, nextNextText) {
   // phrase : la suite en minuscule qui n'est ni un nouvel élément ni une clé/valeur (mêmes
   // gardes de glossaire que le chemin minuscule générique plus bas : EN_DASH_KV_RE,
   // ASCII_DASH_KV_RE et isNumericAbbrKeyLine) continue.
-  if (ABBR_DOT_END_RE.test(p) && /^\p{Ll}/u.test(nt) && !NEW_ITEM_RE.test(nt) && !KV_RE.test(nt) && !EN_DASH_KV_RE.test(nt) && !ASCII_DASH_KV_RE.test(nt) && !isNumericAbbrKeyLine(nt)) return true
+  if (ABBR_DOT_END_RE.test(p) && /^\p{Ll}/u.test(nt) && !NEW_ITEM_RE.test(nt) && !opensLetterItem(p, nt) && !KV_RE.test(nt) && !EN_DASH_KV_RE.test(nt) && !ASCII_DASH_KV_RE.test(nt) && !isNumericAbbrKeyLine(nt)) return true
   if (TERMINAL_RE.test(p) && !(COLON_THEN_PAREN_RE.test(p) && nt.startsWith('('))) return false
   if (KV_RE.test(nt) && !kvShortCircuitsMinuscule(p, nt)) return false
   // Clé de glossaire à compte nu (« s 1 p », « 2 ms ens. ») — cf. commentaire d'
@@ -871,7 +888,7 @@ function shouldJoin(prevText, nextText, isGerman = false, nextNextText) {
   // unité ET avec une parenthèse encore ouverte : sinon « …20 cm » + « / 7 – 8” ease »
   // (Amelia Colourwork Vest) perdait subsizes et le tableau des mesures.
   if (/^\/\s*\d/.test(nt) && /\d\s*(?:m|g|yds?|cm|mm|oz|in)$/i.test(p) && hasOpenParen(p)) return true
-  if (NEW_ITEM_RE.test(nt)) return false
+  if (NEW_ITEM_RE.test(nt) || opensLetterItem(p, nt)) return false
   // Continuation numérique après un mot d'aiguille ou de mesure (cf. NEEDLE_WORD_END_RE/
   // MEASURE_WORD_END_RE ci-dessus).
   if (NEEDLE_WORD_END_RE.test(p) && NEEDLE_MM_HEAD_RE.test(nt) && wordCount(p) >= MIN_INSTRUCTION_WORDS) return true
@@ -977,7 +994,7 @@ export function reflowLines(lines, { para = false, isGerman = false } = {}) {
     const gap = prev && lastY != null ? lastY - (l.y ?? 0) : null
     const sameParagraph =
       para && gap != null && gap > 0 && gap <= 1.6 * (l.size || 10) &&
-      !NEW_ITEM_RE.test(l.text.trim()) && !KV_RE.test(l.text.trim())
+      !NEW_ITEM_RE.test(l.text.trim()) && !opensLetterItem(prev.text.trim(), l.text.trim()) && !KV_RE.test(l.text.trim())
     if (prev && isOpenUrlTail(prev.text, l.text)) {
       prev.text = `${prev.text.replace(/\s+$/, '')}${l.text.trim()}`
       prev.bold = prev.bold || l.bold

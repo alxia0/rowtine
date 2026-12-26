@@ -67,6 +67,19 @@ const toolsLoad = vi.fn()
 vi.mock('@/stores/tools', () => ({
   useToolsStore: () => ({ load: toolsLoad }),
 }))
+// Fournisseurs : `reloadStores` doit les recharger, sinon une vue déjà chargée garde l'état d'avant.
+// Liens fournisseur morts : détachés juste après l'écriture de la base (lot Fournisseurs).
+const detachDead = vi.fn()
+vi.mock('@/db/suppliers-reprise', () => ({ detachDeadSupplierLinks: (...a) => detachDead(...a) }))
+const suppliersLoad = vi.fn()
+// Événements : même exigence de rechargement que les fournisseurs.
+const eventsLoad = vi.fn()
+vi.mock('@/stores/events', () => ({
+  useEventsStore: () => ({ load: eventsLoad }),
+}))
+vi.mock('@/stores/suppliers', () => ({
+  useSuppliersStore: () => ({ load: suppliersLoad }),
+}))
 // `locale` simule la valeur RECHARGÉE par `settingsStore.load()` depuis la base
 // restaurée (lot 3 bloquants avant diffusion, 01/08) — statique ici (le mock
 // ne rejoue pas la réactivité de `load()`), suffisant pour prouver que `reloadStores`
@@ -170,6 +183,22 @@ describe('runRestore', () => {
     expect(writeSnapshotToDb).not.toHaveBeenCalled()
   })
 
+  it('détache les liens fournisseur morts APRÈS l\'écriture de la base et AVANT le rechargement des stores', async () => {
+    getBackupStorage.mockReturnValue({})
+    getBackupPermissionOk.mockResolvedValue(true)
+    hasBackup.mockResolvedValue(true)
+    readBackup.mockResolvedValue({ projects: [{ id: 1 }] })
+    const order = []
+    writeSnapshotToDb.mockImplementation(async () => { order.push('write') })
+    detachDead.mockImplementation(async () => { order.push('detach') })
+    suppliersLoad.mockImplementation(() => { order.push('reload') })
+    await runRestore()
+    expect(order.slice(0, 3)).toEqual(['write', 'detach', 'reload'])
+    suppliersLoad.mockReset()
+    eventsLoad.mockReset()
+    detachDead.mockReset()
+  })
+
   it('chemin nominal : lit l’arbo, écrit la base, recharge tous les stores globaux', async () => {
     const storage = {}
     getBackupStorage.mockReturnValue(storage)
@@ -195,6 +224,8 @@ describe('runRestore', () => {
     expect(yarnsLoad).toHaveBeenCalledTimes(1)
     expect(purchasesLoad).toHaveBeenCalledTimes(1)
     expect(toolsLoad).toHaveBeenCalledTimes(1)
+    expect(suppliersLoad).toHaveBeenCalledTimes(1)
+    expect(eventsLoad).toHaveBeenCalledTimes(1)
     expect(settingsLoad).toHaveBeenCalledTimes(1)
     expect(trashLoad).toHaveBeenCalledTimes(1)
     expect(activeSessionLoad).toHaveBeenCalledTimes(1)
@@ -939,6 +970,13 @@ describe('isDbEmpty', () => {
   it('faux dès qu’un outil existe (seul contenu de la base)', async () => {
     await db.tools.add({ type: 'standard', category: 'hook', sizeMm: 4, photos: [] })
     expect(await isDbEmpty()).toBe(false)
+  })
+
+  // `events` est remplacée à la restauration ; événements saisis à la main, aucune autre source.
+  it('isDbEmpty et isDbRestorable sont faux quand la base ne contient que des événements', async () => {
+    await db.events.add({ title: 'Voyage', note: '', startDay: '2026-08-01', endDay: '2026-08-10' })
+    expect(await isDbEmpty()).toBe(false)
+    expect(await isDbRestorable()).toBe(false)
   })
 
   // `activeDays` est remplacée à la restauration et survit à la suppression définitive d'un projet.

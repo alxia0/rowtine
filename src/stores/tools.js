@@ -4,7 +4,7 @@ import { ref } from 'vue'
 import { db, plain } from '@/db/db'
 import { createLoadGuard } from '@/stores/load-guard'
 import { sizesFor, sizeScaleFor } from '@/constants/needle-sizes'
-import { TOOL_TYPES, DPN_LENGTHS, TIP_LENGTHS } from '@/constants/tools'
+import { TOOL_TYPES, DPN_LENGTHS, TIP_LENGTHS, CABLE_JOINS } from '@/constants/tools'
 import { cablesOf } from '@/utils/tool-list'
 
 export function emptyTool(type = 'circular') {
@@ -19,6 +19,7 @@ export function emptyTool(type = 'circular') {
     handle: '',
     kitSizes: [],
     kitCables: [],
+    cableJoin: null, // diamètre de fixation d'un câble seul : 's' | 'l' | 'mini' | null
     tunisian: false, // kit de crochets : tunisiens interchangeables, avec câbles
     material: '',
     brand: '',
@@ -28,6 +29,7 @@ export function emptyTool(type = 'circular') {
     price: '',
     priceCurrency: '', // devise de ce prix ; vide = pas de prix, ou fiche d'avant (reprise au lancement)
     shop: '',
+    supplierId: null, // fournisseur (table suppliers) ; `shop` garde son nom (repli et export)
     storedIn: '',
     status: 'available',
     photos: [],
@@ -73,7 +75,7 @@ export function normalizeTool(tool) {
   // d'un jeu de DP ne devient pas la longueur des pointes d'un kit. « standard » est dans les
   // deux listes et reste donc d'un type à l'autre.
   const lengthKinds = def.length === 'dpn' ? DPN_LENGTHS : def.length === 'tip' ? TIP_LENGTHS : []
-  return {
+  const out = {
     ...tool,
     category: def.category,
     sizeMm: def.size === 'required' || def.size === 'optional' ? numOrNull(tool.sizeMm) : null,
@@ -85,9 +87,15 @@ export function normalizeTool(tool) {
     kitSizes: isKit ? kitSizesFor(tool, def) : [],
     // Les câbles gardent leurs doublons : deux câbles de 20 cm s'écrivent deux entrées { cm: 20, join }.
     // Un kit de crochets n'a de câbles que s'il est tunisien interchangeable.
+    // Diamètre de fixation : propre au câble saisi seul (un câble de kit le porte dans `kitCables`).
+    cableJoin: tool.type === 'cable' && CABLE_JOINS.includes(tool.cableJoin) ? tool.cableJoin : null,
     tunisian: def.tunisianFlag ? !!tool.tunisian : false,
     kitCables: isKit && (!def.tunisianFlag || tool.tunisian) ? cableObjects(tool.kitCables) : [],
   }
+  // `supplierDetached` (posée à la suppression d'une fiche fournisseur, cf. stores/suppliers.js)
+  // n'a de sens que sans lien : un outil relié de nouveau la perd.
+  if (out.supplierId != null) delete out.supplierDetached
+  return out
 }
 
 export const useToolsStore = defineStore('tools', () => {

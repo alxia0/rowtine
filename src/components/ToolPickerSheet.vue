@@ -4,7 +4,7 @@
 // derrière une case à cocher. Rien n'est écrit avant « Enregistrer » : le parent reçoit `save`
 // avec `{ toolIds, kitPicks }`. Un kit n'a jamais de case à lui (spec interne
 // tailles-prises-design.md) : il se déplie en ses tailles, et une taille cochée d'un kit à câbles
-// propose un câble. Seul un lien ancien au kit entier garde une case, pour être décoché. Fermeture légère, idiome de YarnSortDialog.vue : voile, Échap, bouton
+// propose un câble ; les câbles se cochent aussi seuls, sans taille. Seul un lien ancien au kit entier garde une case, pour être décoché. Fermeture légère, idiome de YarnSortDialog.vue : voile, Échap, bouton
 // Fermer ; le geste retour passe par le parent (handleBackPressed de la fiche projet).
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -47,7 +47,11 @@ const checked = ref(new Set())
 const picks = ref(new Map())
 // Kits liés en entier à l'ouverture (lien ancien) : seuls à garder une case « kit entier ».
 const legacyKits = ref(new Set())
+// Deux familles de clés, jamais mêlées : `Number(null)` vaut 0, une prise sans taille ne doit pas
+// passer par `pickKey` (elle deviendrait « taille 0 »). Câble seul : `id|cable|cm|diamètre`.
 const pickKey = (toolId, mm) => `${toolId}|${cents(Number(mm))}`
+const cableKey = (toolId, cm, join) => `${toolId}|cable|${cm}|${join ?? ''}`
+const keyOfPick = (p) => (p.sizeMm == null ? cableKey(p.toolId, p.cableCm, p.cableJoin) : pickKey(p.toolId, p.sizeMm))
 const closeBtn = ref(null)
 watch(
   () => props.open,
@@ -56,7 +60,7 @@ watch(
     checked.value = new Set(props.selected.map(Number))
     // Seules les prises encore valables des kits affichés sont cochées ; une prise périmée (taille
     // ou câble retiré du kit) part à l'enregistrement, celles d'un kit en corbeille passent par `hiddenPicks`.
-    picks.value = new Map(pruneKitPicks(props.selectedPicks, props.tools).map((p) => [pickKey(p.toolId, p.sizeMm), p]))
+    picks.value = new Map(pruneKitPicks(props.selectedPicks, props.tools).map((p) => [keyOfPick(p), p]))
     const kitIds = new Set(props.tools.filter(isKit).map((tool) => tool.id))
     legacyKits.value = new Set([...checked.value].filter((id) => kitIds.has(id)))
     await nextTick()
@@ -87,6 +91,14 @@ function setCable(tool, mm, value) {
   const cable = parseCableValue(value)
   picks.value = new Map(picks.value).set(key, { ...pick, cableCm: cable ? cable.cm : null, cableJoin: cable ? cable.join : null })
 }
+function toggleCable(tool, cm, join, on) {
+  const next = new Map(picks.value)
+  const key = cableKey(tool.id, cm, join)
+  if (on) next.set(key, { toolId: tool.id, sizeMm: null, cableCm: cm, cableJoin: join })
+  else next.delete(key)
+  picks.value = next
+}
+const isCablePicked = (tool, cm, join) => picks.value.has(cableKey(tool.id, cm, join))
 const isPicked = (tool, mm) => picks.value.has(pickKey(tool.id, mm))
 const cableOf = (tool, mm) => {
   const pick = picks.value.get(pickKey(tool.id, mm))
@@ -103,7 +115,7 @@ const groups = computed(() => {
           sizes: kitPickerSizes(tool, props.requestedMm, props.projects, props.projectId),
           cables: kitPickerCables(tool, props.projects, props.projectId).map(({ cm, join, value, takenBy }) => {
             const label = cableLabel({ cm, join }, t, num)
-            return { value, text: takenBy.length ? `${label} (${takenText(takenBy)})` : label }
+            return { cm, join, value, label, takenBy, text: takenBy.length ? `${label} (${takenText(takenBy)})` : label }
           }),
           taken: kitTakenLive(tool, props.projects),
         }
@@ -122,7 +134,14 @@ const groups = computed(() => {
 function save() {
   const items = groups.value.flatMap((g) => g.items)
   const ids = items.filter(({ tool }) => checked.value.has(tool.id) && (!isKit(tool) || legacyKits.value.has(tool.id))).map(({ tool }) => tool.id)
-  const kitPicks = items.flatMap(({ tool, kit }) => (kit ? kit.sizes.filter((s) => isPicked(tool, s.sizeMm)).map((s) => picks.value.get(pickKey(tool.id, s.sizeMm))) : []))
+  const kitPicks = items.flatMap(({ tool, kit }) =>
+    kit
+      ? [
+          ...kit.sizes.filter((s) => isPicked(tool, s.sizeMm)).map((s) => picks.value.get(pickKey(tool.id, s.sizeMm))),
+          ...kit.cables.filter((c) => isCablePicked(tool, c.cm, c.join)).map((c) => picks.value.get(cableKey(tool.id, c.cm, c.join))),
+        ]
+      : [],
+  )
   const shown = new Set(props.tools.map((tool) => tool.id))
   const hidden = props.selected.map(Number).filter((id) => !shown.has(id))
   const hiddenPicks = props.selectedPicks.filter((p) => !shown.has(Number(p.toolId)))
@@ -182,6 +201,16 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
                     </select>
                   </label>
                 </div>
+                <!-- Câbles du kit pris seuls, sans taille : une case par couple (longueur, diamètre). -->
+                <div v-if="kit.cables.length" class="tps__cables" data-test="tool-picker-kit-cables">
+                  <span class="tps__cables-k">{{ t('tools.picker.cables') }}</span>
+                  <div v-for="c in kit.cables" :key="c.value" class="tps__sub" data-test="tool-picker-kit-cable" :data-value="c.value">
+                    <AppCheckbox :model-value="isCablePicked(tool, c.cm, c.join)" @update:model-value="(on) => toggleCable(tool, c.cm, c.join, on)">
+                      <span class="tps__size">{{ c.label }}</span>
+                      <span v-if="c.takenBy.length" class="tps__taken">{{ takenText(c.takenBy) }}</span>
+                    </AppCheckbox>
+                  </div>
+                </div>
               </div>
               <AppCheckbox
                 v-else
@@ -219,6 +248,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 .tps__sub :deep(.chk__label) { display: flex; align-items: baseline; gap: var(--sp-2); flex: 1; min-width: 0; }
 .tps__size { flex-shrink: 0; font-weight: 600; }
 .tps__taken { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-55); font-size: 13px; }
+.tps__cables-k { display: block; margin: var(--sp-2) 0 var(--sp-1) var(--sp-4); font-size: 13px; font-weight: 700; color: var(--ink-55); }
 .tps__cable { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-2) calc(var(--sp-4) + var(--sp-2)); min-width: 0; }
 .tps__cable-k { flex-shrink: 0; font-size: 13px; color: var(--ink-55); }
 .tps__select { flex: 1; min-width: 0; min-height: 44px; }

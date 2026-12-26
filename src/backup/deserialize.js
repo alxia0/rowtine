@@ -242,6 +242,18 @@ export function deserializePurchases(json) {
   return asArray(json)
 }
 
+// Fournisseurs : le JSON parsé (fournisseurs.json) EST déjà le tableau d'entités, symétrique de
+// serializeSuppliers. Fichier absent → `[]` ; c'est `readBackup` qui distingue l'absence.
+export function deserializeSuppliers(json) {
+  return asArray(json)
+}
+
+// Événements du calendrier : le JSON parsé (evenements.json) EST déjà le tableau d'entités,
+// symétrique de serializeEvents. Fichier absent → `[]` ; c'est `readBackup` qui distingue l'absence.
+export function deserializeEvents(json) {
+  return asArray(json)
+}
+
 // Journal des jours actifs : le JSON parsé (jours-actifs.json) EST déjà le tableau de lignes
 // `{ day }` — registre plat, symétrique de serializeActiveDays. Fichier absent → `[]`, et non
 // une erreur : une sauvegarde antérieure au lot 2 doit se restaurer proprement.

@@ -11,6 +11,7 @@ import { HEAT_COLORS, monthGroups } from '@/utils/stats-grid'
 import { fmtDuration } from '@/stores/activeSession'
 import { formatLocalDate, localDayToDate } from '@/utils/date-format'
 import { weekdayNames } from '@/utils/time-periods'
+import AppIcon from '@/components/AppIcon.vue'
 
 const props = defineProps({
   grid: { type: Object, required: true },
@@ -20,6 +21,11 @@ const props = defineProps({
   // `topName`. Ce composant ne connaît que des jours et des chaînes à afficher, jamais le
   // store des projets : il reste un pur rendu de ce qu'on lui donne.
   dayProjects: { type: Object, default: () => ({}) },
+  // Événements du calendrier (voyage, déménagement...) : jour -> [{ id, title, note, startDay,
+  // endDay, isStart, isEnd }], déjà calculé par la vue parente (`eventsByDay`). Dessiné en bandes
+  // au bas des cases, détaillé dans la case sélectionnée. Sans cette prop (ou vide), le rendu
+  // des cases reste identique à celui d'avant.
+  events: { type: Object, default: () => ({}) },
   // ÉVO E (11/08) — premier jour de la semaine (convention `Date.getDay()` : 1 = lundi,
   // 0 = dimanche), réglé dans les Réglages. Reçu en PROP, comme `locale` : ce composant ne lit
   // jamais le store des réglages lui-même, il reste un pur rendu de ce qu'on lui donne. Défaut
@@ -32,6 +38,9 @@ const props = defineProps({
   // (teinte par défaut) : un appelant qui ne le passe pas garde le rendu d'avant ce lot.
   heatColors: { type: Object, default: () => HEAT_COLORS },
 })
+// `edit-event` (id) : toucher un événement du détail ; `add-event` (jour) : le bouton d'ajout.
+// Cette carte n'ouvre rien elle-même, la vue parente branche la feuille d'édition.
+const emit = defineEmits(['edit-event', 'add-event'])
 const { t } = useI18n()
 
 const scroller = useTemplateRef('scroller')
@@ -133,6 +142,28 @@ function cellPhrase(cell) {
 
 const tip = computed(() => (selected.value ? cellPhrase(selected.value) : ''))
 
+// ÉVÉNEMENTS (voyage, déménagement...). Au plus 3 bandes dessinées par case (la case ne fait que
+// 20 px) ; le NOMBRE exact passe toujours par le libellé accessible, jamais par la couleur seule.
+const MAX_BANDS = 3
+function eventsOf(day) {
+  return props.events[day] || []
+}
+function bandsOf(day) {
+  return eventsOf(day).slice(0, MAX_BANDS)
+}
+function cellLabel(cell) {
+  const list = eventsOf(cell.day)
+  const phrase = cellPhrase(cell)
+  if (!list.length) return phrase
+  return t('stats.heatmap.cellWithEvents', { phrase, events: t('stats.heatmap.eventsCount', { n: list.length }, list.length) })
+}
+const selectedEvents = computed(() => (selectedDay.value ? eventsOf(selectedDay.value) : []))
+// Période en mots, seulement quand elle dépasse un jour.
+function eventPeriod(e) {
+  if (e.startDay === e.endDay) return ''
+  return t('stats.heatmap.eventPeriod', { start: formatLocalDate(e.startDay, props.locale), end: formatLocalDate(e.endDay, props.locale) })
+}
+
 // ÉVO B (11/08) — appuyer une SECONDE fois sur la case déjà sélectionnée la DÉSÉLECTIONNE.
 // Décision : la case fonctionne comme les boutons de bascule
 // déjà présents sur cet écran (période, technique — `aria-pressed`), sauf qu'ici presser et
@@ -220,10 +251,23 @@ watch(() => props.grid, scrollToEnd)
                 :class="[`hm__cell--l${cell.level}`, { 'hm__cell--selected': isSelected(cell) }]"
                 :data-day="cell.day"
                 :data-level="String(cell.level)"
-                :aria-label="cellPhrase(cell)"
+                :aria-label="cellLabel(cell)"
                 :aria-current="isSelected(cell) ? 'date' : null"
                 @click="selectCell(cell)"
-              ></button>
+              >
+                <!-- Bandes d'événements : décoratives (le libellé de la case porte le nombre),
+                     positionnées en absolu DANS la case : aucune taille ne change, et la couleur
+                     de fond (le niveau) n'est jamais touchée. -->
+                <span
+                  v-for="(b, i) in bandsOf(cell.day)"
+                  :key="b.id"
+                  class="heat-event"
+                  :class="{ 'heat-event--start': b.isStart, 'heat-event--end': b.isEnd }"
+                  :style="{ bottom: i * 4 + 'px' }"
+                  data-test="heat-event"
+                  aria-hidden="true"
+                ></span>
+              </button>
             </template>
           </div>
         </div>
@@ -238,6 +282,23 @@ watch(() => props.grid, scrollToEnd)
     <ul v-if="projectRows.length" class="hm__day-projects" role="list" :aria-label="t('stats.heatmap.projectsLabel')">
       <li v-for="row in projectRows" :key="row.projectId" class="hm__day-project">{{ projectLine(row) }}</li>
     </ul>
+
+    <!-- Événements du jour sélectionné : chaque ligne est un bouton (modifier), puis l'ajout. -->
+    <div v-if="selectedDay" class="hm__events">
+      <ul v-if="selectedEvents.length" class="hm__event-list" role="list" data-test="heat-event-list" :aria-label="t('stats.heatmap.eventsLabel')">
+        <li v-for="e in selectedEvents" :key="e.id">
+          <button type="button" class="hm__event-btn" @click="emit('edit-event', e.id)">
+            <span class="hm__event-title">{{ e.title }}</span>
+            <span v-if="eventPeriod(e)" class="hm__event-period">{{ eventPeriod(e) }}</span>
+            <span v-if="e.note" class="hm__event-note">{{ e.note }}</span>
+          </button>
+        </li>
+      </ul>
+      <button type="button" class="hm__event-add" data-test="heat-event-add" @click="emit('add-event', selectedDay)">
+        <AppIcon name="plus" :size="14" />
+        <span>{{ t('stats.heatmap.eventAdd') }}</span>
+      </button>
+    </div>
 
     <div class="hm__legend" role="group" :aria-label="t('stats.heatmap.legendLabel')">
       <span class="hm__legend-word">{{ t('stats.heatmap.less') }}</span>
@@ -284,7 +345,16 @@ watch(() => props.grid, scrollToEnd)
    navigateur (jsdom ne calcule aucune disposition). L'étiquette, elle, peut déborder sans
    pousser personne — cf. `.hm__month` plus bas. */
 .hm__col { display: flex; flex-direction: column; gap: 2px; flex: 0 0 20px; width: 20px; }
-.hm__cell { width: 20px; height: 20px; border-radius: 4px; padding: 0; border: none; background: transparent; }
+.hm__cell { width: 20px; height: 20px; border-radius: 4px; padding: 0; border: none; background: transparent; position: relative; overflow: hidden; }
+
+/* Bande d'événement : au BAS de la case, en absolu (aucun pixel de plus à la case, aucune
+   couleur de fond touchée : le niveau d'intensité reste lisible au-dessus). Encre pleine avec un
+   filet de la couleur de page au-dessus : le même couple que l'anneau de sélection, dont l'un des
+   deux tranche toujours sur les cinq niveaux, en clair comme en sombre. Hauteur 3 px, pas de 4 px
+   entre bandes empilées (3 au plus, `bottom` posé en ligne). */
+.heat-event { position: absolute; left: 0; right: 0; height: 3px; background: var(--ink); box-shadow: 0 -1px 0 var(--bg); pointer-events: none; }
+.heat-event--start { border-top-left-radius: 2px; border-bottom-left-radius: 2px; left: 2px; }
+.heat-event--end { border-top-right-radius: 2px; border-bottom-right-radius: 2px; right: 2px; }
 
 /* ÉVO A — un rectangle par mois. Position ABSOLUE (hors du flux) : ni les cases ni les
    colonnes n'en tiennent compte pour leur propre taille/position (exigence de cible
@@ -356,6 +426,13 @@ html[data-theme='dark'] .hm__cell--l4 { background: var(--heat-d4); }
    horizontale de la grille (axes perpendiculaires, jamais le même geste). */
 .hm__day-projects { list-style: none; margin: var(--sp-2) 0 0; padding: 0; max-height: 108px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .hm__day-project { font-size: 12.5px; color: var(--ink-70); text-align: center; }
+.hm__events { margin-top: var(--sp-2); display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); }
+.hm__event-list { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 2px; }
+.hm__event-btn { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 100%; min-height: 44px; justify-content: center; padding: 4px 8px; border: none; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.hm__event-title { font-weight: 600; }
+.hm__event-period, .hm__event-note { font-size: 12px; color: var(--ink-70); }
+.hm__event-add { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.hm__event-btn:focus-visible, .hm__event-add:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .hm__legend { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: var(--sp-3); }
 .hm__legend-word { font-size: 11.5px; color: var(--ink-55); margin: 0 4px; }
 .hm__swatch { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }

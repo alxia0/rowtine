@@ -1302,7 +1302,7 @@ describe('mdlab reference — garde de forme (déf trop longue / finit par « : 
     expect(reader.reference.abbr['Taille S/M']).toBeUndefined()
   })
 
-  it('(e) deux phrases de prose de mise en route SANS clé/déf ni tiret (« Commencer en prenant… », « Pour la taille L/XL… ») survivent en note, sans devenir des abréviations, sans casser la vraie abréviation « ml » (retour Alexia, poncho — les phrases disparaissaient silencieusement, non routées par execAbbrLine ni formRejectedAbbrLine)', () => {
+  it('(e) deux phrases de prose de mise en route SANS clé/déf ni tiret (« Commencer en prenant… », « Pour la taille L/XL… ») survivent en note, sans devenir des abréviations, sans casser la vraie abréviation « ml » (retour Alexia, poncho — les phrases disparaissaient silencieusement, non routées par execAbbrLine)', () => {
     const PROSE1 = 'Commencer en prenant le fil au centre de la pelote, pour aller de l’intérieur vers l’extérieur.'
     const PROSE2 = 'Pour la taille L/XL continuer avec la seconde pelote depuis l’extérieur vers l’intérieur.'
     const sections = [{ ref: 'abbr', kind: 'pelote', lines: [
@@ -1332,22 +1332,22 @@ describe('mdlab reference — garde de forme (déf trop longue / finit par « : 
     expect(reader.reference.abbr.ml).toBe('maille en l’air')
   })
 
-  it('(e bis) non-régression : un fragment court nu (« env. 33 cm ») n’est PAS routé en note par ce nouveau chemin', () => {
+  it('(e bis) un fragment court nu (« env. 33 cm ») survit en note (aucune perte de texte)', () => {
     const sections = [{ ref: 'abbr', kind: 'pelote', lines: [
       { text: 'ml: maille en l’air', consumed: false },
       { text: 'env. 33 cm', consumed: false },
     ] }]
     const { notes } = extractReference(sections, { n: 1 })
-    expect(notes.join('\n')).not.toContain('env. 33 cm')
+    expect(notes).toEqual(['env. 33 cm'])
   })
 
-  it('(e ter) non-régression : un rang numéroté nu (« 12. Tricoter 6 mailles endroit » sans mot de rang) n’est PAS routé en note par ce nouveau chemin', () => {
+  it('(e ter) un rang numéroté nu (« 12. Tricoter 6 mailles endroit » sans mot de rang) survit en note (aucune perte de texte)', () => {
     const sections = [{ ref: 'abbr', kind: 'pelote', lines: [
       { text: 'ml: maille en l’air', consumed: false },
       { text: '12. Tricoter 6 mailles endroit', consumed: false },
     ] }]
     const { notes } = extractReference(sections, { n: 1 })
-    expect(notes.join('\n')).not.toContain('Tricoter 6 mailles endroit')
+    expect(notes).toEqual(['12. Tricoter 6 mailles endroit'])
   })
 
   it('(e quater) non-régression corpus (dino-pram-chain, decorative-pumpkins) : une abréviation « clé - déf » à tiret ASCII simple (≥4 mots, angle mort préexistant du glossaire, hors périmètre ici) n’est PAS routée en note', () => {
@@ -1361,17 +1361,17 @@ describe('mdlab reference — garde de forme (déf trop longue / finit par « : 
     expect(notes.join('\n')).not.toContain('Half double crochet')
   })
 
-  it('(e quinquies) non-régression corpus (penny-the-panda) : la queue orpheline d’une définition repliée par reflow, SANS ponctuation finale (« Maschen am Ende der Runde »), n’est PAS routée en note', () => {
+  it('(e quinquies) corpus (penny-the-panda) : la queue d’une définition repliée par reflow (« Maschen am Ende der Runde ») survit en note, sans devenir une abréviation', () => {
     const sections = [{ ref: 'abbr', kind: 'pelote', lines: [
       { text: 'ml: maille en l’air', consumed: false },
       { text: '(xx) = Klammern nach der Runde = Anzahl', consumed: false },
       { text: 'Maschen am Ende der Runde', consumed: false },
     ] }]
     const { notes } = extractReference(sections, { n: 1 })
-    expect(notes.join('\n')).not.toContain('Maschen am Ende der Runde')
+    expect(notes).toContain('Maschen am Ende der Runde')
   })
 
-  it('(f) Finding 1 (revue) : une phrase de prose à tiret ASCII en tête, à définition MULTI-PHRASES (glossaire-like faux via isNonGlossaryDef, comme le cousin ABBR_DASH_LINE_RE/formRejectedAbbrLine), survit en note plutôt que de disparaître', () => {
+  it('(f) Finding 1 (revue) : une phrase de prose à tiret ASCII en tête, à définition MULTI-PHRASES (glossaire-like faux via isNonGlossaryDef, comme le cousin ABBR_DASH_LINE_RE), survit en note plutôt que de disparaître', () => {
     const PROSE = 'Astuce - Bien serrer le premier rang. Cela donne un joli bord fini.'
     const sections = [{ ref: 'abbr', kind: 'pelote', lines: [
       { text: 'ml: maille en l’air', consumed: false },
@@ -1404,7 +1404,7 @@ describe('mdlab reference — garde de forme (déf trop longue / finit par « : 
     expect(notes.join('\n')).not.toContain('bien serrer le premier rang')
   })
 
-  it('(g) Finding 2 (revue) — limite assumée (Lot 2) : une phrase de mise en route SANS ponctuation finale n’est PAS récupérée (SENTENCE_END_RE reste un garde-fou porteur, cf. penny-the-panda ; comportement ACTUEL figé, PAS relâché ici)', () => {
+  it('(g) une phrase de mise en route SANS ponctuation finale survit en note (aucune perte de texte)', () => {
     const PROSE_SANS_PONCTUATION = 'Commencer en prenant le fil au centre de la pelote pour aller vers l’extérieur'
     const sections = [{ ref: 'abbr', kind: 'pelote', lines: [
       { text: 'ml: maille en l’air', consumed: false },
@@ -1412,7 +1412,7 @@ describe('mdlab reference — garde de forme (déf trop longue / finit par « : 
     ] }]
     const { reference, notes } = extractReference(sections, { n: 1 })
     expect(reference.abbr.ml).toBe('maille en l’air')
-    expect(notes.join('\n')).not.toContain('Commencer en prenant le fil')
+    expect(notes.join('\n')).toContain('Commencer en prenant le fil')
   })
 })
 
@@ -1930,37 +1930,39 @@ describe('mdlab segment — bandeaux de COUVERTURE/BOUTIQUE Hobbii absorbés (se
   })
 })
 
-describe('mdlab segment — guides en images « VEJLEDNING » (da) écartés (bruit)', () => {
+describe('mdlab segment — guides en images « VEJLEDNING » (da) et blocs de contact', () => {
   const B = (text, y, size = 11) => ({ text, y, size, bold: true })
 
-  // Un « VEJLEDNING - <élément> » (pas-à-pas PHOTO) redouble une vraie section
-  // déjà décrite ; ses légendes sont déversées en vrac (numéros dans le désordre,
-  // « Sådan. » répété) → bruit pur écarté par l'oracle (cf. babyfryd-sensory-cube).
-  it('classe « VEJLEDNING - FIRKANTER » (redouble « FIRKANTER - … ») en bruit', () => {
+  // Un pas-à-pas en photos redouble une section, avec d'autres mots : il reste (aucune perte de texte).
+  it.each(['VEJLEDNING - FIRKANTER', 'Billedvejledning'])('garde « %s », qui redouble une section', (title) => {
     const pages = [[
       B('FIRKANTER - LAV 6 STK', 800, 12), L('1. Med fv. A. Lav en mr.', 790, 11), L('2. Hækl fm.', 780, 11),
-      B('VEJLEDNING - FIRKANTER', 740, 12), L('1. Med fv. A. 2. Sådan.', 730, 11), L('3. Hækl 3 fm. 4. Sådan.', 720, 11),
+      B(title, 740, 12), L('Sy firkanterne sammen.', 730, 11), L('Sådan.', 720, 11),
     ]]
-    const secs = segmentSections(pages)
-    expect(secs.find((s) => s.title === 'VEJLEDNING - FIRKANTER').noise).toBe(true)
-    expect(secs.find((s) => s.title === 'FIRKANTER - LAV 6 STK').noise).toBeFalsy()
+    const kept = segmentSections(pages).filter((s) => !s.noise).flatMap((s) => [s.title, ...s.lines.map((l) => l.text)])
+    for (const t of [title, 'Sy firkanterne sammen.', 'Sådan.']) expect(kept).toContain(t)
   })
 
-  // Le sujet peut être un préfixe (« BAMSE » ⊂ « BAMSE - HOVED ») ou un sur-mot
-  // (« SPRUTTEARME » ⊃ « SPRUTTE ») d'une section antérieure : les deux redoublent.
-  it('classe « VEJLEDNING - BAMSE » (préfixe de « BAMSE - HOVED ») en bruit', () => {
-    const pages = [[
-      B('BAMSE - HOVED', 800, 12), L('1. Lav 1 mr.', 790, 11), L('2. Hækl 2 fm.', 780, 11),
-      B('VEJLEDNING - BAMSE', 740, 12), L('1. Sy. 2. Sådan.', 730, 11), L('3. Sådan.', 720, 11),
-    ]]
-    const secs = segmentSections(pages)
-    expect(secs.find((s) => s.title === 'VEJLEDNING - BAMSE').noise).toBe(true)
+  const shop = (...lines) => segmentSections([[
+    B('KROP', 800, 12), L('1. Lav 1 mr.', 790, 11), L('2. Hækl 2 fm.', 780, 11),
+    B('Spørgsmål', 740, 12), ...lines.map((t, i) => L(t, 730 - i * 10, 11)),
+  ]]).find((s) => /Spørgsmål/.test(s.title))
+  it('un bloc de contact reste écarté, même avec une adresse ou une mention légale chiffrée', () => {
+    expect(shop('Skriv til os.', 'kontakt24@example.com', '© 2024').noise).toBe(true)
   })
-
-  it('classe « Billedvejledning » nu (explicitement « en images ») en bruit', () => {
-    const pages = [[B('Billedvejledning', 800, 12), L('1. Sådan.', 790, 11), L('2. Sådan.', 780, 11)]]
-    const secs = segmentSections(pages)
-    expect(secs.find((s) => /Billedvejledning/.test(s.title)).noise).toBe(true)
+  it.each([
+    'Tlf. 12 34 56 78', 'Tél. : 01 23 45 67 89', '+45 12 34 56 78', 'Åbent 9:00-17:00', 'Ouvert de 9h à 17h30', 'Open 9 am - 5 pm',
+    'Kl. 9-17', '12 rue des Lilas', 'Uldgade 14 B', 'DK-2100 København', '75011 Paris',
+    '4 place du Marché', '12 place Bellecour', '7 PLACE DES FÊTES', '3 bis, avenue Foch', '12 Via Roma',
+  ])('téléphone, horaire ou adresse (« %s ») : le bloc de contact reste écarté', (t) => {
+    expect(shop('Skriv til os.', t).noise).toBe(true)
+  })
+  it.each(['Pose 4 place markers', '4 Place markers', '12 sts via the holder', 'Tlf. 12 34 56 78. Slå 12 masker op.', 'Tricoter 12 rangs', 'Lad det tørre i 2 h', '01 (02) 03 cm', 'Slå 120 masker op'])(
+    'une consigne chiffrée (« %s ») rend toujours le bloc au patron', (t) => {
+      expect(shop('Skriv til os.', t).noise).toBe(false)
+    })
+  it('des consignes avalées par un bloc de contact reviennent au patron', () => {
+    expect(shop('Skriv til os.', 'Strik til arbejdet måler 12 cm.').noise).toBe(false)
   })
 
   // Garde : une section « Vejledning » AUTOPORTANTE (instructions générales, sans
@@ -1969,17 +1971,6 @@ describe('mdlab segment — guides en images « VEJLEDNING » (da) écartés (br
     const pages = [[B('Vejledning', 800, 12), L('Strik saaledes hele vejen rundt.', 790, 11), L('Fortsaet.', 780, 11)]]
     const secs = segmentSections(pages)
     expect(secs.find((s) => s.title === 'Vejledning').noise).toBeFalsy()
-  })
-
-  // Garde : un « VEJLEDNING - <élément> » qui ne redouble AUCUNE section antérieure
-  // est conservé (on n'écarte que le pas-à-pas photo prouvé redondant).
-  it('NE classe PAS « VEJLEDNING - NOUVEAU » (aucun redoublement) en bruit', () => {
-    const pages = [[
-      B('BORDURE', 800, 12), L('Tour 1 : ms', 790, 11),
-      B('VEJLEDNING - HANK', 740, 12), L('Lav 15 lm.', 730, 11), L('Hækl fm.', 720, 11),
-    ]]
-    const secs = segmentSections(pages)
-    expect(secs.find((s) => s.title === 'VEJLEDNING - HANK').noise).toBeFalsy()
   })
 })
 
@@ -2429,5 +2420,18 @@ describe('mdlab segment — un corps de patron numéroté « nu » sous les abr�
     const instr = secs.find((s) => s.title === 'Instructions')
     expect(instr).toBeTruthy()
     expect(instr.lines.some((l) => l.text.startsWith('Tour 1'))).toBe(true)
+  })
+})
+
+describe('segmentSections : légende de diagramme « repeat »', () => {
+  it.each(['repeat', 'Rapport', 'répétition', 'Wiederholung'])('« %s » reste une ligne de la section, même en grand', (t) => {
+    const chart = (title, y) => [
+      { text: title, y, size: 9, bold: false }, L('= plain on the front, bumps on the back', y - 32, 8), L('work 4, then the 2 waiting loops', y - 84, 8),
+      { text: t, y: y - 104, size: 11.4, bold: false }, L('(right side)', y - 232, 8),
+    ]
+    const body = Array.from({ length: 12 }, (_, i) => L(`Rows ${i + 1}: Knit the 12 sts and turn.`, 700 - i * 12, 9))
+    const secs = segmentSections([body, [...chart('LEAF CHART FOR SIZES 2 AND 3', 574), ...chart('LEAF CHART FOR SIZES 5 AND 6', 291)]])
+    expect(secs.map((s) => s.title)).not.toContain(t)
+    expect(secs.flatMap((s) => s.lines.map((l) => l.text))).toContain(t)
   })
 })

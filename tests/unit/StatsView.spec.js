@@ -15,6 +15,7 @@ import StatsView from '@/views/StatsView.vue'
 import { useSessionsStore } from '@/stores/sessions'
 import { useProjectsStore } from '@/stores/projects'
 import { useSettingsStore } from '@/stores/settings'
+import { useEventsStore } from '@/stores/events'
 import EmptyStateArt from '@/components/EmptyStateArt.vue'
 import { makeTk } from './helpers/i18n-router'
 
@@ -43,7 +44,7 @@ function withToday() {
   return [todaySession(), ...PAST]
 }
 
-function mountStats(sessions, projects, { weekStart } = {}) {
+function mountStats(sessions, projects, { weekStart, events } = {}) {
   const pinia = createTestingPinia({ createSpy: vi.fn })
   // Configurer le mock AVANT le montage : onMounted() appelle allSessions() de façon synchrone
   // pendant mount(), donc un mock posé après serait ignoré (résout undefined).
@@ -54,6 +55,7 @@ function mountStats(sessions, projects, { weekStart } = {}) {
   if (projects) useProjectsStore(pinia).projects = projects
   // ÉVO E (11/08) — premier jour de la semaine. Non fourni → le store garde son défaut (1,
   // lundi) : les ~50 tests existants de ce fichier n'ont RIEN à changer.
+  if (events) useEventsStore(pinia).events = events
   if (weekStart !== undefined) {
     const settings = useSettingsStore(pinia)
     settings.weekStart = weekStart
@@ -699,5 +701,105 @@ describe('StatsView — deux onglets, Calendrier par défaut (tâche D, 11/08)',
     } finally {
       delete HTMLElement.prototype.scrollWidth
     }
+  })
+})
+
+
+describe('StatsView — événements du calendrier passés à la grille', () => {
+  const PROJECTS_MIXTES = [
+    { id: 1, name: 'Pull', technique: 'knitting' },
+    { id: 2, name: 'Écharpe', technique: 'crochet' },
+  ]
+  const SESSIONS_MIXTES = [
+    { projectId: 1, sectionId: 1, date: '2026-07-13T10:00:00', durationSec: 3600, rowsDone: 0 },
+    { projectId: 2, sectionId: 1, date: '2026-07-14T10:00:00', durationSec: 600, rowsDone: 0 },
+  ]
+  const EVENTS = [
+    { id: 1, title: 'Voyage', note: '', startDay: '2026-07-10', endDay: '2026-07-12' },
+    { id: 2, title: 'Déménagement', note: '', startDay: '2026-06-01', endDay: '2026-06-03' },
+    { id: 3, title: 'Hors fenêtre', note: '', startDay: '2020-01-01', endDay: '2020-01-02' },
+  ]
+  const heatEvents = (w) => w.findComponent({ name: 'StatsHeatmap' }).props('events')
+  // Sans séance l'écran est en état vide (ni grille ni tuiles) : on compare les valeurs calculées.
+  const figures = (w) => JSON.parse(JSON.stringify([w.vm.currentTotal, w.vm.jours, w.vm.serieEnCours, w.vm.serieFenetre]))
+
+  it('passe les événements de la fenêtre affichée, même avec le filtre technique actif', async () => {
+    const w = await mountAndLoad(SESSIONS_MIXTES, PROJECTS_MIXTES, { events: EVENTS })
+    expect(Object.keys(heatEvents(w)).sort()).toEqual([
+      '2026-06-01', '2026-06-02', '2026-06-03', '2026-07-10', '2026-07-11', '2026-07-12',
+    ])
+    await w.findAll('.toggle')[1].findAll('.toggle__opt')[2].trigger('click') // Crochet
+    expect(heatEvents(w)['2026-07-10'][0].title).toBe('Voyage') // aucune technique : inchangé
+    expect(heatEvents(w)['2026-06-01'][0].title).toBe('Déménagement')
+  })
+
+  it('cinq événements et aucune séance : totaux, jours actifs et série identiques à une base sans événement', async () => {
+    const cinq = [1, 2, 3, 4, 5].map((i) => ({ id: i, title: `E${i}`, note: '', startDay: `2026-07-0${i}`, endDay: `2026-07-0${i}` }))
+    const sans = await mountAndLoad([], [], {})
+    const avec = await mountAndLoad([], [], { events: cinq })
+    expect(Object.keys(avec.vm.dayEvents)).toHaveLength(5) // le câblage est bien actif
+    expect(Object.keys(sans.vm.dayEvents)).toHaveLength(0)
+    expect(figures(avec)).toEqual(figures(sans))
+  })
+
+  it('une case de la carte : « Ajouter un événement ce jour » ouvre la feuille pré-remplie, toucher un événement l\'ouvre en modification', async () => {
+    i18n.global.locale.value = 'fr'
+    const w = await mountAndLoad(SESSIONS_MIXTES, PROJECTS_MIXTES, { events: EVENTS })
+    expect(w.find('[data-test="event-sheet"]').exists()).toBe(false)
+    await w.find('[data-day="2026-07-08"]').trigger('click')
+    await w.find('[data-test="heat-event-add"]').trigger('click')
+    expect(w.get('[data-test="event-sheet"]').text()).toContain('Ajouter un événement')
+    expect(w.get('[data-test="event-start"]').element.value).toBe('2026-07-08')
+    await w.get('[data-test="event-close"]').trigger('click')
+    expect(w.find('[data-test="event-sheet"]').exists()).toBe(false)
+
+    await w.find('[data-day="2026-07-11"]').trigger('click')
+    await w.find('.hm__event-btn').trigger('click')
+    expect(w.get('[data-test="event-sheet"]').text()).toContain("Modifier l'événement")
+    expect(w.get('[data-test="event-title"]').element.value).toBe('Voyage')
+    expect(w.get('[data-test="event-end"]').element.value).toBe('2026-07-12')
+  })
+
+  it('avec de l\'activité : la liste « Tes événements » reste là, titre + période en mots, y compris pour un événement futur ou hors fenêtre, et ouvre la feuille pré-remplie', async () => {
+    i18n.global.locale.value = 'fr'
+    const FUTUR = { id: 4, title: 'Vacances', note: '', startDay: '2026-08-10', endDay: '2026-08-24' }
+    const w = await mountAndLoad(SESSIONS_MIXTES, PROJECTS_MIXTES, { events: [FUTUR, ...EVENTS] })
+    expect(w.findComponent(EmptyStateArt).exists()).toBe(false)
+    const list = w.get('[data-test="stats-event-list"]')
+    expect(list.attributes('aria-labelledby')).toBe('stats-event-list-title')
+    expect(w.get('#stats-event-list-title').text()).toBe('Tes événements')
+    const items = list.findAll('[data-test="stats-event-item"]')
+    expect(items.map((i) => i.element.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON', 'BUTTON'])
+    expect(items[0].text()).toContain('Vacances')
+    expect(items[0].text()).toMatch(/^Vacances\s*du 10\/08\/2026 au 24\/08\/2026$/)
+    expect(items[1].text()).toMatch(/^Voyage\s*du 10\/07\/2026 au 12\/07\/2026$/)
+    expect(items.map((i) => i.text()).join('|')).toContain('Hors fenêtre')
+    await items[0].trigger('click')
+    expect(w.get('[data-test="event-title"]').element.value).toBe('Vacances')
+    expect(w.get('[data-test="event-end"]').element.value).toBe('2026-08-24')
+  })
+
+  it('avec de l\'activité mais sans événement : aucune liste', async () => {
+    i18n.global.locale.value = 'fr'
+    const w = await mountAndLoad(SESSIONS_MIXTES, PROJECTS_MIXTES, {})
+    expect(w.find('[data-test="stats-event-list"]').exists()).toBe(false)
+  })
+
+  it('sans aucune activité : le bouton « Ajouter un événement » ouvre la feuille sur aujourd\'hui, et un événement existant reste modifiable', async () => {
+    i18n.global.locale.value = 'fr'
+    const vide = await mountAndLoad([], [], {})
+    expect(vide.findComponent(EmptyStateArt).exists()).toBe(true) // l'état vide reste tel quel
+    expect(vide.find('[data-test="stats-event-list"]').exists()).toBe(false)
+    expect(vide.get('[data-test="stats-add-event"]').text()).toBe('Ajouter un événement')
+    await vide.get('[data-test="stats-add-event"]').trigger('click')
+    expect(vide.get('[data-test="event-start"]').element.value).toBe('2026-07-15') // jour figé du fichier
+
+    const avec = await mountAndLoad([], [], { events: EVENTS })
+    expect(avec.findComponent(EmptyStateArt).exists()).toBe(true)
+    const items = avec.findAll('[data-test="stats-event-item"]')
+    expect(items.map((i) => i.get('.evt-list__name').text())).toEqual(['Voyage', 'Déménagement', 'Hors fenêtre'])
+    expect(avec.findAll('[data-test="stats-event-list"]')).toHaveLength(1)
+    await items[0].trigger('click')
+    expect(avec.get('[data-test="event-title"]').element.value).toBe('Voyage')
   })
 })

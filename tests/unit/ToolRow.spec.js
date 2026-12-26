@@ -137,6 +137,13 @@ describe('ToolRow', () => {
     const branded = mountRow({ tool: { ...emptyTool('cable'), lengthCm: 80, brand: 'ChiaoGoo' } })
     expect(branded.find('.trow__title').text()).toBe(`ChiaoGoo · ${t('tools.lengthCm', { cm: '80' })}`)
   })
+  it('câble seul avec diamètre : la longueur s’écrit avec cableLabel, sans diamètre elle reste inchangée', () => {
+    expect(mountRow({ tool: { ...emptyTool('cable'), lengthCm: 80, cableJoin: 's' } }).find('.trow__title').text()).toBe('80 cm S')
+    expect(mountRow({ tool: { ...emptyTool('cable'), lengthCm: 80, cableJoin: 'mini', brand: 'ChiaoGoo' } }).find('.trow__title').text()).toBe('ChiaoGoo · 80 cm Mini')
+    expect(mountRow({ tool: { ...emptyTool('cable'), lengthCm: 80, cableJoin: null } }).find('.trow__title').text()).toBe('80 cm')
+    // Un diamètre resté sur une fiche d'un autre type ne s'affiche pas.
+    expect(mountRow({ tool: { ...emptyTool('circular'), sizeMm: 4, lengthCm: 80, cableJoin: 'l' } }).text()).not.toContain('80 cm L')
+  })
   it('sans taille ni longueur : le nom du type en titre', () => {
     const w = mountRow({ tool: { ...emptyTool('other') } })
     expect(w.find('.trow__title').text()).toBe(t('tools.types.other'))
@@ -193,5 +200,16 @@ describe('ToolRow', () => {
     expect(mountRow({ tool: kit, pick: { sizeMm: 5, cableCm: null } }).find('.trow__title').text()).toBe('KnitPro Zing · 5 mm')
     const withJoin = mountRow({ tool: kit, pick: { sizeMm: 4, cableCm: 80, cableJoin: 'l' } })
     expect(withJoin.find('.trow__title').text()).toBe(`KnitPro Zing · ${t('tools.kitPick', { size: '4 mm', cable: '80 cm L' })}`)
+  })
+  it('prise sans taille (câble seul) : seul le câble est dit, jamais null ni 0 mm', () => {
+    const kit = { ...emptyTool('interchangeable'), kitSizes: [4, 5], kitCables: [{ cm: 80, join: 's' }], brand: 'ChiaoGoo' }
+    const w = mountRow({ tool: kit, pick: { sizeMm: null, cableCm: 80, cableJoin: 's' } })
+    expect(w.find('.trow__title').text()).toBe('ChiaoGoo · 80 cm S')
+    expect(w.text()).not.toMatch(/null|0 mm/)
+  })
+  it('prise sans taille : les tailles prises par d autres projets ne la rendent pas prise', () => {
+    const kit = { ...emptyTool('interchangeable'), kitSizes: [4, 5], kitCables: [{ cm: 80, join: 's' }] }
+    const w = mountRow({ tool: kit, pick: { sizeMm: null, cableCm: 80, cableJoin: 's' }, kitTaken: [{ sizeMm: 4, projectName: 'Pull' }] })
+    expect(stateOf(w).svg).toBe(iconSvg('state-free'))
   })
 })

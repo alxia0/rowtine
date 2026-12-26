@@ -3,20 +3,25 @@
 import { validateReader, isSingleSize } from '../reader'
 import { normalizeReaderForSave } from '../reader-edit'
 import { applyPairedDefaults } from '../section-copies'
-import { segmentSections, detectTitle, kindForTitle, GENERIC_COVER_TITLE_RE, sectionHasRowLine, ROW_START_RE } from './segment'
+import { segmentSections, detectTitle, kindForTitle, GENERIC_COVER_TITLE_RE, sectionHasRowLine, ROW_START_RE, isTitleLine, modalBodySize } from './segment'
 import { restoreSpacedTitle } from './spaced-title'
-import { detectSizeLabels, findSizeVectors, applySizeVectors } from './sizes'
+import { detectSizeLabels, findSizeVectors, applySizeVectors, isNumberRangeLine } from './sizes'
 import { linesToSteps, isRemarkLabel } from './steps'
 import { extractReference, execAbbrLine } from './reference'
 import { computeConfidence } from './confidence'
 import { computeBlocking, countMultiColPages } from './blocking'
-import { stripBoilerplate } from './boilerplate'
+import { stripBoilerplate, noiseKind } from './boilerplate'
 import { reflowLines } from './reflow'
 import { detectGerman } from './lang-detect'
 import { consumeEaseHintLine } from './ease'
 import { readColumnGlossary } from './glossary-columns'
 import { groupSymbolZoneSections } from './symbol-zone-sections'
-import { sectionScope, resolveSizeScope, spillIndex } from './size-scope'
+import { readSizeGrids } from './size-grid'
+import { castOnCount, PIECE_KINDS } from './chapters'
+import { sectionScope, resolveSizeScope, resolveChartScope, spillIndex } from './size-scope'
+import { attachScopeSections } from './scope-attach'
+import { joinSplitChartTitles, takeChartPages, insertChartPages } from './chart-headings'
+import { attachRowCounts, stripCountMarks } from './row-counts'
 import { W, WARNING_CODES } from '../pattern-md/warning-codes'
 
 // Rubrique de référence (sec.ref) → clé du libellé affiché (warnings.blockName.*). `techniques`
@@ -126,10 +131,24 @@ const STRUCTURED_FOR_CONFIDENCE = (st) => ROW_OR_REP(st) || (st.note && isRemark
 // pour coller au format des références (« Miss Beetle | Hobbii Design »). Renvoie null sinon.
 // Préfixes éditoriaux de conception, forme « <préfixe> : X » (multilingue) : anglais
 // « Design(er): », fr « Conception : », es « Diseño: », it « Progetto: », nl « Ontwerp: ».
-const DESIGN_PREFIX_COLON = 'design(?:er)?|conception|dise[ñn]o|progetto|ontwerp'
+const DESIGN_PREFIX_COLON = '(?:[a-z]+ and )?design(?:er)?|conception|dise[ñn]o|progetto|ontwerp|entwurf'
 // Forme « <verbe> <connecteur> X » (multilingue) : fr « Conçu par », es « Diseñado por »,
 // it « Progettato da », nl « Ontworpen door », de « Entworfen von », da/no « Designet af/av ».
-const DESIGN_PREFIX_BY = 'con[çc]u par|dise[ñn]ado por|progettato da|ontworpen door|entworfen von|designet a[fv]'
+const DESIGN_PREFIX_BY = 'designed by|design by|con[çc]u par|dise[ñn]ado por|progettato da|ontworpen door|entworfen von|designet a[fv]'
+// Libellé SEUL sur sa ligne (« Designer: »), le nom tenant sur la ligne suivante (page des crédits).
+const AUTHOR_LABEL_ONLY_RE = new RegExp('^(?:' + DESIGN_PREFIX_COLON + ')\\s*:\\s*$', 'i')
+// Nom de personne nu : 2 à 4 mots en majuscule initiale, sans chiffre ni ponctuation de phrase.
+const BARE_PERSON_NAME_RE = /^\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+){1,3}$/u
+// « Design: » peut aussi annoncer le point ou la partie qui suit (« Stockinette Stitch », « Back Panel »).
+const STITCH_WORD_RE =
+  /(?<!\p{L})(?:stitch|stockinette|garter|ribbing|jersey|points?|puntos?|masch(?:en?)|\p{L}*muster)(?!\p{L})|^(?:glatt|kraus)\s/iu
+// Pure. Renvoie l'auteur quand `line` est un libellé seul et `next` un nom nu, sinon null.
+export function parseAuthorLabelPair(line, next) {
+  if (!AUTHOR_LABEL_ONLY_RE.test(String(line ?? '').trim())) return null
+  const n = String(next ?? '').trim()
+  if (n.length > 40 || !BARE_PERSON_NAME_RE.test(n)) return null
+  return STITCH_WORD_RE.test(n) || kindForTitle(n) ? null : n
+}
 const DESIGN_STRIP_RE = new RegExp('^(?:' + DESIGN_PREFIX_COLON + ')\\s*:\\s*', 'i')
 const DESIGN_CAPTURE_RE = new RegExp(
   '^(?:(?:' + DESIGN_PREFIX_COLON + ')\\s*:\\s*|(?:' + DESIGN_PREFIX_BY + ')\\s+)(.{2,70})$',
@@ -210,6 +229,32 @@ function isGenericLegalPhrase(s) {
 const COPYRIGHT_NAME_RE =
   /^©(\p{Lu}[\p{L}'’-]+)\s+(\p{Lu}[\p{L}'’-]+)(?:\s+@?\p{L}[\p{L}\d_.]*)?(?:\s+\d{1,3})?\s*$/u
 
+// Titre de repli tiré du nom de fichier : séparateurs (_ . -) en espaces, suffixe de révision ou de
+// date retiré (« _Revised_October_6th », « _v2 », « _final », « _2024-03-12 »), mots TOUT EN
+// MAJUSCULES passés en initiale majuscule. Ne vide jamais le nom (un seul mot de révision est gardé).
+// Le moteur ne peut pas inventer une espace dans « cablesweater » : le mot reste tel quel.
+const REVISION_WORD_RE = /^(?:revised|revision|rev|updated|update|final|version|v\d+(?:\.\d+)*)$/i
+const DATE_WORD_RE = /^(?:\d+(?:st|nd|rd|th)?|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/i
+const YEAR_RE = /^(?:199\d|20\d\d)$/
+export function cleanFileNameTitle(fileName) {
+  const raw = String(fileName || 'Patron').replace(/\.pdf$/i, '').replace(/[_.-]+/g, ' ').trim()
+  let words = raw.split(/\s+/).filter(Boolean)
+  const cut = words.findIndex((w, i) => i > 0 && REVISION_WORD_RE.test(w))
+  if (cut > 0) words = words.slice(0, cut)
+  // Les nombres de fin ne partent qu'avec un mois ou une année : seuls, c'est le numéro du patron
+  // (« drops-231-12 », « Bonnet_3 »).
+  let end = words.length
+  while (end > 1 && DATE_WORD_RE.test(words[end - 1])) end -= 1
+  if (words.slice(end).some((w) => /^\p{L}/u.test(w) || YEAR_RE.test(w))) words = words.slice(0, end)
+  const out = words
+    .map((w) => (w.length > 1 && w === w.toUpperCase() && /\p{L}/u.test(w) ? w[0] + w.slice(1).toLowerCase() : w))
+    .join(' ')
+  return out || 'Patron'
+}
+
+// Premier mot d'une phrase de prose après « Designed by » (« by hand », « by the author »…).
+const PROSE_FIRST_WORD_RE = /^(?:hands?|the|an?|our|this|these|my|me|us|you|scratch|mano|manos|main|mains|hand|handarbeit|nosotros|nous|uns|wir)$/i
+
 export function parseAuthorLine(text) {
   const t = String(text ?? '')
   const pipe = /^(.{2,70}?)\s*\|\s*Hobbii Design\s*$/i.exec(t)
@@ -217,6 +262,26 @@ export function parseAuthorLine(text) {
   const colon = DESIGN_CAPTURE_RE.exec(t)
   if (colon) {
     let x = colon[1].trim()
+    // « Designed by X for Hobbii - Copyright © 2018 … », « Design by X - Studio LLC- 2026 » : pied
+    // de page, la queue (« for … », tiret, ©, « Copyright ») n'est pas le nom. Forme anglaise
+    // « by » seulement (les autres libellés gardent leur comportement).
+    if (/^design(?:ed)? by\s/i.test(t)) {
+      x = x.replace(/\s+(?:for\s.*|[-–—|]\s.*|©.*|copyright.*)$/i, '').trim()
+      // Marque d'éditeur seule (« Hobbii », « Hobbii.com ») : pied de page, pas un auteur.
+      if (x.length < 2 || /^hobbii(?:\.\w+)?$/i.test(x)) return null
+      // Prose (« Designed by hand, this sweater is knit … ») plutôt qu'un crédit : refusée si le
+      // premier mot est en minuscule ou un mot de prose courant (liste fermée en/fr/de/es), ou si
+      // la phrase se termine par un point après plus de 6 mots. Sinon on garde le crédit, coupé à
+      // la première virgule (« Jean-Pierre Smith, Knitwear Studio » -> « Jean-Pierre Smith »).
+      x = x.replace(/\s*,.*$/, '').trim()
+      const tokens = x.split(/\s+/)
+      const first = tokens[0] || ''
+      const nameTokens = tokens.filter((w) => !/^(?:&|and|et|und|y|e|de|la|le|del|van|von|der|den|du|di|da|dos|ten|ter)$/.test(w))
+      if (
+        !x || /^\p{Ll}/u.test(first) || PROSE_FIRST_WORD_RE.test(first) ||
+        nameTokens.length > 8 || (/\.$/.test(x) && tokens.length > 6)
+      ) return null
+    }
     // Fo2 : « Design: X | Garland, Autumn 2024 » → « | … » est une COLLECTION/saison,
     // pas un co-auteur. Signal SÛR = année 4 chiffres (les saisons Sommer/Winter/Summer
     // sont des patronymes → risque d'amputer un vrai auteur, écartées). On ne retire la
@@ -257,6 +322,60 @@ export function parseAuthorLine(text) {
   return null
 }
 
+// L'auteur retenu dit-il tout ce que dit sa ligne ? « Design: Ana Lind | Autumn 2024 » non : la
+// saison n'est nulle part ailleurs, la ligne part en note.
+function authorCoversLine(text, author) {
+  const words = (t) => String(t).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []
+  const known = new Set(words(author))
+  const label = new RegExp('^(?:(?:' + DESIGN_PREFIX_COLON + ')\\s*:|(?:' + DESIGN_PREFIX_BY + ')\\s)', 'i')
+  return words(String(text).trim().replace(label, '')).every((w) => known.has(w))
+}
+
+// Un titre qui change de fil au milieu du travail (« Passer au fil B », « With red yarn ») ou qui le
+// nomme seul (« Fil A », légende de diagramme) est lu comme une rubrique Fil : la consigne partait dans
+// la fiche, et les rangs qui la suivent dans une section « Instructions » à part. Elle redevient une
+// ligne de la section de travail en cours, suivie de ses rangs. Le vrai bloc Fil n'est pas concerné : il
+// donne une quantité, ou vient avant toute section de travail.
+const YARN_CHANGE_TITLE_RE = /^(?:(?:avec|with|using|mit|med|met|con|passer|passare|pasar|changer|change|switch|cambiar|cambiare|wechseln|skift|byt|bytt|wissel)\s.*|\p{L}+\s+\p{Lu})$/iu
+const YARN_QUANTITY_RE = /\d\s*(?:g|gr|oz|pelotes?|skeins?|balls?)\b/i
+function yarnChangesToWork(sections) {
+  const out = []
+  for (const sec of sections) {
+    const prev = out[out.length - 1]
+    // Rangs que la segmentation a ouverts dans une section sans titre imprimé, faute de travail en cours.
+    if (prev?.yarnChange && !sec.ref && !sec.intro && !sec.titleLine && sec.title === 'Instructions') {
+      prev.lines.push(...sec.lines)
+      continue
+    }
+    const inWork = out.some((s) => !s.ref && !s.intro && !s.noise && s.kind !== 'pelote')
+    const title = String(sec.title || '').trim()
+    if (sec.ref !== 'fil' || !sec.titleLine || !inWork || !YARN_CHANGE_TITLE_RE.test(title) ||
+      sec.lines.some((l) => YARN_QUANTITY_RE.test(l.text))) { out.push(sec); continue }
+    const lines = sec.lines[0]?.text.trim().replace(/\s*:$/, '') === title ? sec.lines : [{ ...sec.titleLine, text: title }, ...sec.lines]
+    if (prev.ref || prev.intro || prev.noise) out.push({ ...sec, ref: null, kind: 'autre', yarnChange: true, lines: lines.slice(1) })
+    else { prev.lines.push(...lines); prev.yarnChange = true }
+  }
+  for (const s of out) if (s.yarnChange && s.kind === 'pelote' && sectionHasRowLine(s)) s.kind = 'autre'
+  return out
+}
+
+// Le titre d'un bloc de référence ou d'introduction est remplacé par celui de l'app (« Échantillon »,
+// « Présentation »). S'il dit autre chose que le nom du bloc (« Échantillon, avec un léger étirement »,
+// « TAILLES XS-L », « JOINT INVISIBLE À L'AIGUILLE (JI) »), il reste en première ligne du bloc. Signe
+// retenu : une virgule, une parenthèse, un chiffre, une taille, une lettre seule à la fin (« Passer au
+// fil B ») ou au moins cinq mots.
+const QUALIFIED_TITLE_RE = /[,()\d]|(?<!\p{L})(?:XS|XL|XXL|XXXL)(?!\p{L})|\s(?![SML]$)\p{Lu}$/u
+function keepQualifiedTitles(sections) {
+  for (const sec of sections) {
+    const title = String(sec.title || '').trim()
+    if (!(sec.ref || sec.intro) || !sec.titleLine || sec.titleLine.shopHead) continue
+    if (['techniques', 'tips'].includes(sec.ref)) continue // ces blocs gardent leur titre
+    if (!QUALIFIED_TITLE_RE.test(title) && title.split(/\s+/).length < 5) continue
+    if (sec.lines.some((l) => l === sec.titleLine || l.text.includes(title))) continue
+    sec.lines.unshift({ ...sec.titleLine, text: title })
+  }
+}
+
 // Fusionne les sections d'introduction de tête (« info », préambule) en UNE section
 // « Présentation » faite de notes : c'est la forme que patternToMd resérialise en
 // texte libre d'intro. Une section intro = une note (texte recollé).
@@ -295,7 +414,7 @@ function consolidateIntro(work, extraNotes = [], n = 1) {
     .flatMap((sec) => sec.lines.map((l) => noteFromText(l.text, { bold: l.bold, n })))
     .filter(Boolean)
   // Retour Alexia (poncho) — lignes non-glossaire rejetées d'une section abbr sur-étendue
-  // (extractReference, cf. formRejectedAbbrLine) : la section abbr elle-même est écartée
+  // (extractReference, routage de la section abbr) : la section abbr elle-même est écartée
   // du travail juste au-dessus (filter (s) => !s.ref), donc ces lignes disparaîtraient
   // avec elle sans ce raccord. Elles rejoignent la Présentation (visible AVANT le rang 1,
   // la section est toujours en tête de `work` via l'unshift ci-dessous).
@@ -307,135 +426,63 @@ function consolidateIntro(work, extraNotes = [], n = 1) {
   return work
 }
 
-// Une section vide (0 ligne, 0 prestep) est LE PLUS SOUVENT un artefact de mise en page
-// bénin : un titre détecté à tort capture 0 ligne parce que la ligne suivante est ELLE
-// AUSSI un titre, et l'immense majorité du temps ce titre-fantôme est du bruit de page
-// (bandeau hashtags réseaux sociaux, code de taille « S (M) L », libellé générique
-// « CORPS »/« Modèle »/« Opskrift », métadonnées « R0416 »/« Intermédiaire 3 »…) que
-// l'oracle de référence écarte lui aussi — le jeter en silence (comportement d'origine) est
-// CORRECT dans ce cas, mesuré sur les 25 réfs du gate (aucun de ces titres n'apparaît
-// dans une référence). Un seul motif fait exception, prouvé sur un vrai PDF (patron
-// espagnol Cotton Candy Dot) : un titre qui porte une VRAIE instruction entre
-// parenthèses sur un mot-clé de section de travail reconnu (« MANGA (HAZ DOS) » =
-// « MANCHE (FAIRE 2) », il faut faire 2 manches). isRescuableTitle capture CE motif
-// précis (parenthèse + kindForTitle connu) — délibérément étroit : élargi à toute
-// section vide titrée (sans ce garde), le gate régresse (mesuré : moyenne 0,6052 →
-// 0,5988, tous les titres fusionnés en trop étant du bruit de page, cf. ci-dessus).
-function isRescuableTitle(title) {
-  return /\(.*\)/.test(title) && !!kindForTitle(title)
-}
-
-// Titre VIDE d'une partie de main (lot gants et moufles) : « mitts » ou « pouce » font d'un
-// sous-titre de couverture ou d'un titre chapeau (« Lace mitts », « Thumb gusset ») un titre
-// de partie. Vide, il disparaissait alors que son texte survivait avant ce lot. Gardé en
-// remarque, comme les autres titres rescapés.
-const RESCUED_HAND_KINDS = new Set(['main', 'pouce', 'doigts'])
-
-// Un arbitrage (vague 7, tranché le 03/09, option 1 « élargir le sauvetage ») : la
-// garde ci-dessus (parenthèse + kind reconnu) laisse perdre du contenu réel sur 3
-// patrons mesurés de la campagne — bird-nest-es (la page GUÍA quasi entière : « GUÍA »,
-// « Foto 1 Foto 2 », « Foto 5 Foto 6 », « Foto 7 Foto 8 » jetés alors que le corps
-// renvoie aux « mira la foto N »), frostwork-shawl-fr (items « 7. T10AV » / « 8. T10AR »
-// de la légende du diagramme, tricotés dans le corps), hooked-on-you-scarf-es (« Lado
-// anverso », légende jumelle de « Lado reverso » gardée). Ces titres sont des LÉGENDES :
-// la section est vide parce que son contenu est fait d'IMAGES ou que l'item suivant est
-// lui-même un titre — PAS parce que le titre est du bruit de page. Le sauvetage élargi
-// reste CONDITIONNÉ aux formes de légende suivantes, vérifiées contre l'inventaire
-// complet des sections vides des 26 témoins du banc (bandeaux hashtags ×12, codes de
-// taille « S (M) L », libellés génériques « Pattern »/« Modèle »/« Opskrift »,
-// métadonnées de couverture « R0416 »/« Intermédiaire 3 », noms d'auteurs et
-// politesses de fin de document : tous re-vérifiés JETÉS) :
-//  a) item de légende numéroté : chiffre + séparateur en tête (« 7. T10AV ») ;
-//  b) légende de photo numérotée (« Foto 1 Foto 2 ») À CONDITION qu'une section VOISINE
-//     porte aussi un titre de légende photo : les légendes de photos viennent par
-//     pages/runs entiers (la page GUÍA de bird-nest), jamais seules — la condition
-//     écarte le « Photo 1 Photo 2 Photo 3 » isolé de soft-twist, que la référence du
-//     banc ne contient pas ;
-//  c) en-tête nu de page photo-tuto (« GUÍA » es, « Guide » fr/en, « Guida » it) —
-//     liste fermée ; l'équivalent danois « Billedvejledning » reste du bruit traité en
-//     amont (PICTURE_GUIDE_RE, segment.js), jamais concerné ici ;
-//  d) jumeau d'une section GARDÉE : même premier mot (≥ 3 lettres, comparaison
-//     STRICTEMENT égale, même discipline que la numérotation A1 — « Pattern » vide
-//     n'est PAS le jumeau de « PATTERN » gardé, mia-cardigan) ; « Lado anverso » a pour
-//     jumeau gardé « Lado reverso ».
-const LEGEND_ITEM_TITLE_RE = /^\d+\s*[.)-]/
-const PHOTO_CAPTION_TITLE_RE =
-  /(?:^|\s)(?:fotos?|photos?|bild(?:er)?|billede(?:r)?|afbeelding(?:en)?|figuur|fig(?:uras?|ures?|\.)|im[aá]genes?|images?|immagini?)\s*[.:]?\s*\d/i
-const GUIDE_HEADING_TITLE_RE = /^(?:gu[ií]a|guide|guida)$/i
-// Ligne de tableau de légende : deux cellules ou plus très écartées (plus de WIDE_CELL_GAP points
-// entre deux morceaux de texte), comme « K | Pattern rep » (spring-spirits-kerchief-ru, p3).
-// Un titre ordinaire tient en un seul bloc de texte.
-const WIDE_CELL_GAP = 60
-const LEGEND_HEAD_TITLE_RE = /^(?:symbols?|symbol key|key|legend|l[ée]gende|symboles?|zeichen|s[ií]mbolos?)$/i
-function isTableRowTitle(sec) {
-  const xs = (sec.titleLine?.parts || []).filter((p) => String(p.text || '').trim()).map((p) => p.x)
-  return xs.some((x, k) => k > 0 && x - xs[k - 1] > WIDE_CELL_GAP)
-}
-
-function isLegendTitleRescuable(sec, i, work) {
-  const title = String(sec.title || '').trim()
-  if (LEGEND_ITEM_TITLE_RE.test(title)) return true
-  const prev = work[i - 1]
-  const next = work[i + 1]
-  // Tableau de légende des symboles (spring-spirits-kerchief-ru, p3) : un intitulé « Symbols »
-  // vide, suivi de lignes de tableau vides (deux cellules écartées, « K | Pattern rep »). Le
-  // tout est rescapé ensemble, jamais une ligne à deux cellules seule (mesuré : environ 430 PDF touchés,
-  // des tableaux de mesures sans rapport).
-  const isEmptySec = (s) => !!s && !(s.presteps?.length || s.lines.length || s.keepTitle)
-  const isLegendHead = (s) => LEGEND_HEAD_TITLE_RE.test(String(s?.title || '').trim())
-  if (isEmptySec(sec) && isLegendHead(sec) && isEmptySec(next) && isTableRowTitle(next)) return true
-  if (isEmptySec(sec) && isTableRowTitle(sec)) {
-    let j = i - 1
-    while (j >= 0 && isEmptySec(work[j]) && isTableRowTitle(work[j])) j--
-    if (j >= 0 && isEmptySec(work[j]) && isLegendHead(work[j]) && work[j].page === sec.page) return true
-  }
-  const isCaption = (s) => !!s && PHOTO_CAPTION_TITLE_RE.test(String(s.title || '').trim())
-  if (PHOTO_CAPTION_TITLE_RE.test(title) && (isCaption(prev) || isCaption(next))) return true
-  if (GUIDE_HEADING_TITLE_RE.test(title)) return true
-  const firstWord = (t) => (String(t || '').match(/\p{L}{3,}/u) || [''])[0]
-  const fw = firstWord(title)
-  if (!fw) return false
-  const kept = (s) => !!(s.presteps?.length || s.lines.length)
-  // Parcourt, dans un sens, la suite de sections vides de même premier mot jusqu'à la première
-  // section gardée : jumeau si elle a le même premier mot. Arrêt dès qu'un premier mot diffère
-  // (une suite « Chart-E », « Chart-D », « Chart-D left » vides se rattache à « Chart-D right »).
-  const twinTowards = (step) => {
-    for (let j = i + step; j >= 0 && j < work.length; j += step) {
-      const s = work[j]
-      if (firstWord(s.title) !== fw) return false
-      if (kept(s)) return true
-    }
-    return false
-  }
-  return twinTowards(-1) || twinTowards(1)
-}
-
-// Filet de récupération : une section vide au titre rescapable (isRescuableTitle, ou
-// isLegendTitleRescuable pour les légendes — un arbitrage) ne doit pas disparaître en
-// silence — le filtre final de buildReaderFromPages jetterait la section ENTIÈRE, titre
-// compris, vraie perte d'info. On fusionne son titre comme remarque
-// `{ t: '**<titre>**', note: true }` (même format que les notes de consolidateIntro
-// ci-dessus) en TÊTE des steps de la section SUIVANTE ; à défaut de suivante (dernière
-// section), en FIN des steps de la PRÉCÉDENTE. Une section vide non rescapable (titre
-// vide, ou titre de bruit de page) garde le sort d'origine : jamais gardée, jamais
-// fusionnée — seule change la trajectoire des titres rescapables.
-function mergeEmptyTitledSections(work, { n }) {
+// Une section titrée restée VIDE ne disparaît pas : son titre est du texte du patron (« Diagramme C »,
+// « Bon à savoir », « XS = 41 rangs », « Bakside »). Il devient une remarque `{ t: '**<titre>**', note: true }`
+// (même format que les notes de consolidateIntro ci-dessus) en TÊTE des steps de la section SUIVANTE ; à
+// défaut de suivante, en FIN des steps de la PRÉCÉDENTE. Restent écartés : le titre d'un bloc boutique ou
+// réseaux dont le contenu a été retiré (`shopHead`, boilerplate.js), un titre déjà porté par la fiche
+// (`known` : nom du patron, auteur), une suite de glyphes sans mot ni chiffre (« ¶ o o ») et la mention de couverture « Patron de tricot ». `rescued` reçoit ces remarques : elles ne comptent pas dans la confiance.
+const SITE_ONLY_RE = /^(?:https?:\/\/)?(?:www\.)?(?:[a-z0-9-]+\.)+(?:com|net|org|eu|fr|de|dk|es|it|nl|no|se|fi|pl|ch|be|at|uk|ca)\/?$/i
+function mergeEmptyTitledSections(work, { n, known = [], rescued, dropped, sizeLabels = [] }) {
   const isEmpty = (s) => !(s.presteps?.length || s.lines.length || s.keepTitle)
   const stepsOf = (s) => s.presteps || linesToSteps(s.lines, { kind: s.kind, n })
+  const fold = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const knownTexts = new Set(known.map(fold).filter(Boolean))
+  const isCoverLabel = (sec, title) => {
+    const words = title.split(/\s+/)
+    return sec.page === 0 && words.length <= 3 && words.some((w) => GENERIC_COVER_TITLE_RE.test(w))
+  }
+  const isText = (title) => {
+    const chars = title.match(/[\p{L}\p{N}]/gu) || []
+    return chars.length === 1 || new Set(chars).size > 1
+  }
+  // « www.exemple.fr », « Page 2 sur 4 » : un pied de page, pas un titre du patron. Une adresse avec un
+  // chemin (vidéo d'une technique) reste.
+  const isFooter = (title) => noiseKind(title) || SITE_ONLY_RE.test(title)
+  // Un vrai nom de partie (« Pouce ») au-dessus d'un lien vidéo de la boutique reste un titre du patron.
+  const isShopHead = (sec, title) => !!sec.titleLine?.shopHead && !kindForTitle(title)
+  // Un titre de PARTIE (« BACK YOKE », grande police) suivi sans rien entre les deux d'un sous-titre plus petit de
+  // la même page, sans type ni portée de taille (« SECTION 1 ») : la partie est vide, mais c'est elle qui nomme ce
+  // qui suit. Elle donne son titre à la section suivante, dont l'ancien titre devient la première remarque.
+  const sizeOf = (s) => s.titleLine?.size
+  const namesNext = (parent, next) =>
+    PIECE_KINDS.has(parent.kind) && parent.page === next.page && !next.ref && !next.noise && !next.titleLine?.openSizes &&
+    Number.isFinite(sizeOf(parent)) && Number.isFinite(sizeOf(next)) && sizeOf(next) < sizeOf(parent) - 0.5 &&
+    !PIECE_KINDS.has(next.kind) && !kindForTitle(next.title) && resolveSizeScope(next.title, sizeLabels).status === 'none'
   const out = []
   let pendingNotes = []
-  for (let i = 0; i < work.length; i++) {
-    const sec = work[i]
+  let parent = null // { sec, note } : la dernière section vide, si elle peut nommer la suivante
+  for (const sec of work) {
     const title = (sec.title || '').trim()
     if (isEmpty(sec)) {
-      if (
-        title &&
-        (isRescuableTitle(title) || RESCUED_HAND_KINDS.has(kindForTitle(title)) || isLegendTitleRescuable(sec, i, work))
-      ) {
-        pendingNotes.push({ t: `**${title}**`, note: true })
-      }
-      continue // vide non rescapable : ni gardée ni fusionnée, comme avant ce correctif
+      parent = null
+      if (isText(title) && !isFooter(title) && !isShopHead(sec, title) && !knownTexts.has(fold(title)) && !isCoverLabel(sec, title)) {
+        const note = { t: `**${title}**`, note: true }
+        rescued?.add(note)
+        pendingNotes.push(note)
+        parent = { sec, note }
+      } else if (isFooter(title) || isShopHead(sec, title)) dropped[noiseKind(title) || 'commercial'] += 1
+      continue
     }
+    if (parent && namesNext(parent.sec, sec)) {
+      const own = { t: `**${title}**`, note: true }
+      rescued?.add(own)
+      pendingNotes = [...pendingNotes.filter((x) => x !== parent.note), own]
+      sec.title = parent.sec.title
+      sec.kind = parent.sec.kind
+      sec.titleLine = parent.sec.titleLine
+    }
+    parent = null
     if (pendingNotes.length) {
       sec.presteps = [...pendingNotes, ...stepsOf(sec)]
       pendingNotes = []
@@ -489,10 +536,30 @@ export function numberDuplicateSectionTitles(sections) {
   return list
 }
 
+const isNumberedLabels = (labels) => labels.length > 1 && labels.every((l, i) => l === String(i + 1))
+
+// Le tableau de mesures (size-grid.js) qui porte les tailles du patron, undefined si aucun.
+// 1. Mêmes libellés que ceux détectés, ou même compte que le repli T1..Tn.
+// 2. À défaut, un tableau plus large qui les contient : en-tête coupé en deux, « XS S M » lu sur
+//    « XS … XL ». Seulement si le corps ne chiffre pas le compte détecté (`hasVectors`) : avec
+//    « 26 (28) 32 (36) », quatre tailles sont établies, un tableau standard de cinq ne les change pas.
+// 3. Aucune taille détectée : des lettres (S, M, L) suffisent, mais « 1 2 3 » peut numéroter des bandes ou
+//    des carrés ; il faut un mot de taille ou une légende (`named`), ou un vecteur du même compte.
+function pickSizeGrid(tables, { labels, from }, hasVectors) {
+  if (from === 'none') return tables.find((t) => !isNumberedLabels(t.labels) || t.named || hasVectors(t.labels.length))
+  if (from === 'modal') return tables.find((t) => t.labels.length === labels.length)
+  const wanted = labels.map((l) => String(l).toUpperCase())
+  const holds = (t) => wanted.every((l) => t.labels.some((g) => g.toUpperCase() === l))
+  const exact = tables.find((t) => t.labels.length === wanted.length && holds(t))
+  return exact || (hasVectors(wanted.length) ? undefined : tables.find(holds))
+}
+
 // `symbolZones` : zones de police de symboles [{ page (1..n), x0, y0, x1, y1 }] (points PDF, y vers
 // le haut), une par page au plus. Chacune devient une section de diagramme (symbol-zone-sections.js),
 // rendue dans `symbolZoneSections` [{ page (1..n), id, titles }] pour y ranger l'image de la zone.
-export function buildReaderFromPages(pages, { fileName = '', onMerge = null, docMetaTitle = '', symbolZones = [] } = {}) {
+// `hiddenTextItems` : textes jamais peints écartés à l'extraction (hidden-text.js), rendu dans stats.
+export function buildReaderFromPages(pages, { fileName = '', onMerge = null, docMetaTitle = '', symbolZones = [], hiddenTextItems = 0 } = {}) {
+  pages = attachRowCounts(joinSplitChartTitles(pages), { mark: true })
   // Auteur (avant nettoyage) : certains pieds de page portent le nom de la designer
   // sur une ligne qui est ELLE-MÊME du bruit d'édition légitime (mention copyright,
   // répétée sur toutes les pages) — bug PDF réel « Metorit - Asymmetrical Shawl »
@@ -510,13 +577,73 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
     const a = parseAuthorLine(l.text)
     if (a) { author = a; break }
   }
+  // Libellé seul + nom sur la ligne suivante (« Designer: » / « Ana Lind »),
+  // lu sur les 3 premières pages (page des crédits, après la couverture et le sommaire).
+  if (!author) {
+    for (const page of (pages || []).slice(0, 3)) {
+      for (let i = 0; i < page.length - 1 && !author; i += 1) author = parseAuthorLabelPair(page[i].text, page[i + 1].text) || ''
+      if (author) break
+    }
+  }
 
   // Ligne réduite à un « & » seul (liaison entre deux pictogrammes d'un tableau de légende, dont le
   // texte reste en plus de l'image rendue) : sans sens dans un patron, retirée. Seule la ligne
   // ENTIÈRE est visée : « k2tog & p1 » garde son « & ». Posée ici, avant la segmentation, pour ne
   // pas créer d'étape vide. Le moteur ne sait pas retirer le texte sous une région vectorielle
   // (fixé avant extractVectorRegions) : c'est un correctif ciblé, pas cette retenue générale.
-  let cleanPages = stripBoilerplate(pages).map((page) => page.filter((l) => !/^\s*&\s*$/.test(l.text)))
+  // Tableaux de mesures coupés par la lecture en colonnes, lus par géométrie sur les pages BRUTES : leurs
+  // valeurs courtes (« 64 cm », « 66 cm ») passeraient sinon pour des légendes de photo répétées
+  // (cas réel). Leurs lignes sont donc gardées par stripBoilerplate, puis retirées plus bas si le
+  // tableau est repris dans les Tailles.
+  const sizeGrids = readSizeGrids(pages)
+  // Titre du document calculé AVANT la segmentation (detectTitle est pure sur les pages
+  // brutes, jamais mutées) : segmentSections en a besoin pour épargner de la rétrogradation
+  // les mini-sections dont le titre est un fragment du titre (cas réel R0398, cf. segment.js),
+  // stripBoilerplate pour retirer les têtes de page qui le répètent, et il est réutilisé plus bas pour
+  // pattern.name et la dédup des sections de couverture.
+  const docTitle = detectTitle(pages, { metaTitle: docMetaTitle })
+  const stripTrace = {}
+  let cleanPages = stripBoilerplate(pages, { keep: sizeGrids.lines, trace: stripTrace, docTitle }).map((page) => page.filter((l) => !/^\s*&\s*$/.test(l.text)))
+  // Auteur donné par un libellé seul + nom sur la ligne suivante : les DEUX lignes sont retirées
+  // des pages AVANT la segmentation (sinon le libellé ouvre une fausse section « Editor and
+  // designer ») et deviennent une note. Seule la première paire qui a donné l'auteur est concernée.
+  const preNotes = []
+  if (author) {
+    let removed = false
+    cleanPages = cleanPages.map((page, p) => {
+      if (removed || p > 2) return page
+      const i = page.findIndex((l, k) => k < page.length - 1 && parseAuthorLabelPair(l.text, page[k + 1].text) === author)
+      if (i < 0) return page
+      removed = true
+      preNotes.push(`${page[i].text.trim()} ${page[i + 1].text.trim()}`)
+      return page.filter((_, k) => k !== i && k !== i + 1)
+    })
+  }
+  // Les tailles du patron sont connues AVANT la segmentation : un titre « Sizes XL, 2XL… »
+  // qui n'en cite qu'une partie ouvre des instructions (cf. isPartialSizeTitle).
+  // Détection faite UNE seule fois, ici, et réutilisée plus bas (pour le reader).
+  const sizeInfo = detectSizeLabels(cleanPages)
+  // Les lignes d'un tableau de mesures repris quittent les pages, ses rangées rejoignent le tableau des
+  // tailles (preSizeTable). Avant la copie des lignes juste dessous : elles sont reconnues par identité.
+  const hasVectors = (n) =>
+    cleanPages.flat().some((l) => !sizeGrids.lines.has(l) && findSizeVectors(l.text).some((v) => v.values.length === n))
+  // Un seul jeu de tailles par patron : le tableau choisi le fixe, un tableau d'autres tailles
+  // (bonnet en 3 tailles après un pull en 5) reste en texte, sinon ses valeurs changeraient de taille.
+  const sizeGrid = pickSizeGrid(sizeGrids.tables, sizeInfo, hasVectors)
+  const usableGrids = sizeGrids.tables.filter((t) => sizeGrid && t.labels.join('|') === sizeGrid.labels.join('|'))
+  const preSizeTable = usableGrids.flatMap((t) => t.rows)
+  if (sizeGrid) sizeInfo.labels = sizeGrid.labels
+  const usedLines = new Set(usableGrids.flatMap((t) => [...t.lines]))
+  // « SIZE 1-7 » sur la COUVERTURE : gardé en note, il n'ouvre pas de section. Ailleurs, la même ligne est
+  // un titre qui referme une partie réservée à une taille (« Size 4 only »… puis « Sizes 1-4 ») : elle
+  // reste. Couverture = première page, avant le premier rang et le premier titre par taille.
+  const coverEnd = (cleanPages[0] || []).findIndex((l) =>
+    ROW_START_RE.test(l.text) || resolveSizeScope(l.text, sizeInfo.labels).status === 'scoped')
+  const namesSizes = (l, i, p) =>
+    p === 0 && (coverEnd < 0 || i < coverEnd) &&
+    isNumberedLabels(sizeInfo.labels) && isNumberRangeLine(l.text, sizeInfo.labels.length)
+  preNotes.push(...(cleanPages[0] || []).filter((l, i) => !usedLines.has(l) && namesSizes(l, i, 0)).map((l) => l.text.trim()))
+  cleanPages = cleanPages.map((page, p) => page.filter((l, i) => !usedLines.has(l) && !namesSizes(l, i, p)))
   // Zones de police de symboles (Creamohne p5 à p7) : index de page 0..n-1. Les lignes de ces
   // pages sont COPIÉES avec leur page (`zonePage`) : la copie survit à la segmentation et au
   // reflow, et les pages d'entrée ne sont pas modifiées (l'appelant les relit pour les images).
@@ -528,20 +655,22 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
     const zonePages = new Set(zones.map((z) => z.page))
     cleanPages = cleanPages.map((page, p) => (zonePages.has(p) ? page.map((l) => ({ ...l, zonePage: p })) : page))
   }
+  // Pages « Size 3 – back panel » : une section de diagramme par titre (chart-headings.js).
+  const bodySize = modalBodySize(cleanPages.flat())
+  const chartPages = takeChartPages(cleanPages, sizeInfo.labels, {
+    zonePages: new Set(zones.map((z) => z.page)),
+    isRow: (text) => ROW_START_RE.test(text),
+    isTitle: (line) => isTitleLine(line, bodySize),
+    isForAll: (text) => findSizeVectors(text).some((v) => v.values.length === sizeInfo.labels.length),
+    rawPages: pages,
+  })
+  cleanPages = chartPages.pages
   const isGerman = detectGerman(cleanPages)
-  // Titre du document calculé AVANT la segmentation (detectTitle est pure sur les pages
-  // brutes, jamais mutées) : segmentSections en a besoin pour épargner de la rétrogradation
-  // les mini-sections dont le titre est un fragment du titre (cas réel R0398, cf. segment.js),
-  // et il est réutilisé plus bas pour pattern.name et la dédup des sections de couverture.
-  const docTitle = detectTitle(pages, { metaTitle: docMetaTitle })
-  // Les tailles du patron sont connues AVANT la segmentation : un titre « Sizes XL, 2XL… »
-  // qui n'en cite qu'une partie ouvre des instructions (cf. isPartialSizeTitle).
-  // Détection faite UNE seule fois, ici, et réutilisée plus bas (pour le reader).
-  const sizeInfo = detectSizeLabels(cleanPages)
-  const sections = groupSymbolZoneSections(
+  let sections = insertChartPages(groupSymbolZoneSections(
     segmentSections(cleanPages, { isGerman, onMerge, sizeLabels: sizeInfo.labels, docTitle }),
     zones,
-  )
+    { sizeLabels: sizeInfo.labels },
+  ), chartPages.blocks)
 
   // Auteur : ligne « X | Hobbii Design » ou « Design : X » sur les 2 premières pages.
   // Détecté et retiré ICI, AVANT reflowLines juste en dessous : reflowLines COPIE
@@ -565,14 +694,18 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
     // Auteur déjà trouvé sur les pages brutes (ligne retirée depuis par stripBoilerplate) :
     // une AUTRE ligne « Conception : … » plus loin n'est pas l'auteur (souvent une consigne),
     // elle ne l'écrase pas et reste dans le corps.
-    if (a && (!author || a === author)) { author = a; l.consumed = true; break }
+    if (a && (!author || a === author)) {
+      author = a
+      l.consumed = true
+      if (!authorCoversLine(l.text, author)) preNotes.push(l.text.trim())
+      break
+    }
   }
   // Glossaire mis en page en deux colonnes SANS séparateur (Hobbii/Go handmade) : lu ICI,
   // avant le reflow de la l.226 — celui-ci agglutine les entrées courtes en un seul
   // paragraphe et détruit la structure clé/définition. Portée stricte :
   // les seules sections déjà reconnues comme rubrique d'abréviations.
   const preAbbr = []
-  const preNotes = []
   for (const sec of sections) {
     if (sec.ref !== 'abbr') continue
     const g = readColumnGlossary(sec.lines)
@@ -604,6 +737,11 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
     for (const l of g.consumed) l.consumed = true
   }
   for (const sec of sections) sec.lines = sec.lines.filter((l) => !l.consumed)
+  sections = yarnChangesToWork(sections)
+  keepQualifiedTitles(sections)
+  // Blocs de contact (« Service client ») écartés plus bas : titre et lignes comptés dans la trace.
+  const { noiseLinesDropped } = stripTrace
+  for (const sec of sections) if (sec.noise) noiseLinesDropped.contact += sec.lines.length + (sec.titleLine ? 1 : 0)
 
   for (const sec of sections) sec.lines = reflowLines(sec.lines, { para: sec.intro, isGerman })
   // Consommée ICI, APRÈS reflow et AVANT extractReference() (cf. ease.js pour le détail) :
@@ -624,7 +762,7 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
   const sizeLabels = sizeInfo.labels.length ? sizeInfo.labels : ['Taille unique']
   const n = sizeLabels.length
 
-  const { reference, sizeSub, notes } = extractReference(sections, { n, sizeLabels, preAbbr, preNotes })
+  const { reference, sizeSub, notes } = extractReference(sections, { n, sizeLabels, preAbbr, preNotes, preSizeTable })
 
   // Filtre séparé (nécessaire même après celui du bloc auteur ci-dessus) : extractReference
   // consomme ses propres lignes (abréviations, étiquettes, glanage aiguilles/fil/échantillon,
@@ -767,17 +905,30 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
     // Jamais perdre un titre de diagramme (Knits-to-Wear « CHART A3 PART 1 » : un seul numéro
     // d'axe sous le titre) : une section vidée PAR le nettoyage reste, sans étape, comme avant.
     if (hadLines && !sec.lines.length) sec.keepTitle = true
+    // Diagramme par taille sans légende : la section attend son image (index.js). Tailles illisibles :
+    // elle reste aussi, avec l'avertissement de portée.
+    if (sec.titleLine?.openSizes || ['scoped', 'unresolved'].includes(resolveChartScope(sec.title, sizeLabels).status)) sec.keepTitle = true
   }
 
   const workAll = consolidateIntro(sections.filter((s) => !s.ref && !s.noise), notes, n)
-  const work = mergeEmptyTitledSections(workAll, { n }).filter(
+  const rescuedTitles = new WeakSet()
+  const merged = mergeEmptyTitledSections(workAll, { n, known: [docTitle, author], rescued: rescuedTitles, dropped: noiseLinesDropped, sizeLabels }).filter(
     (s) => s.presteps?.length || s.lines.length || s.keepTitle,
   )
+  // Étiquettes de portée (« Only sizes S and L: », « All sizes: », « SECTION 3: ») : la suite de la partie qui précède,
+  // pas des sections (scope-attach.js).
+  const { sections: work, warnings: attachWarnings } = attachScopeSections(merged, {
+    sizeLabels,
+    stepsOf: (s) => s.presteps || linesToSteps(s.lines, { kind: s.kind, n }),
+    rescued: rescuedTitles,
+    bodySize,
+  })
 
   const stats = { sectionsTotal: 0, sectionsKnown: 0, totalLines: 0, structuredLines: 0, vectorsSeen: 0, vectorsOk: 0, bySection: {} }
   // Portée par taille (spec 2026-12-18), lue dans le titre BRUT (avant numérotation « (n) »).
-  const scopeWarnings = []
   const SCOPE_CODES = { unresolved: WARNING_CODES.IMPORT_SCOPE_UNRESOLVED, overflow: WARNING_CODES.IMPORT_SCOPE_OVERFLOW, check: WARNING_CODES.IMPORT_SCOPE_CHECK }
+  // Étiquettes rattachées à leur partie dont la portée n'a pas pu être lue : le titre reste en remarque, on le dit.
+  const scopeWarnings = attachWarnings.map((w) => W(WARNING_CODES.IMPORT_SCOPE_UNRESOLVED, { section: w.section }))
   const stepsBySection = work.map((sec) => sec.presteps || linesToSteps(sec.lines, { kind: sec.kind, n }))
   // Dernier bloc d'une suite par taille (Croissant « Size 5XL ») : rien ne le ferme, il avale le
   // bloc commun qui suit. Ce bloc commence au premier nombre donné à une autre taille ; il repasse
@@ -801,7 +952,7 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
     const structuredForConfidence = steps.filter(STRUCTURED_FOR_CONFIDENCE).length
     stats.sectionsTotal += 1
     if (kindForTitle(sec.title)) stats.sectionsKnown += 1
-    stats.totalLines += steps.length
+    stats.totalLines += steps.filter((st) => !rescuedTitles.has(st)).length
     stats.structuredLines += structuredForConfidence
     for (const line of sec.lines) {
       for (const v of findSizeVectors(line.text)) {
@@ -809,7 +960,8 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
         if (v.values.length === n) stats.vectorsOk += 1
       }
     }
-    const scope = sectionScope(sec.title, steps, sizeLabels, sec.kind)
+    // `openSizes` : liste de tailles coupée, incomplète (chart-headings.js).
+    const scope = sec.titleLine?.openSizes ? { warning: 'unresolved' } : sectionScope(sec.title, steps, sizeLabels, sec.kind)
     if (scope.warning) {
       scopeWarnings.push(W(SCOPE_CODES[scope.warning], { section: sec.title, sizes: resolveSizeScope(sec.title, sizeLabels).sizes?.join(', ') }))
     }
@@ -818,21 +970,22 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
 
   // Normalisation identique à la sauvegarde de l'éditeur : ids, compaction {{i}}, longueurs n.
   const reader = normalizeReaderForSave(
-    {
+    stripCountMarks({
       sizeLabels,
       sizeSub: sizeSub && sizeSub.values.length === n ? sizeSub.values : [],
       sizeSubLabel: sizeSub && sizeSub.values.length === n ? sizeSub.label : '',
       easeHint,
       sections: readerSections,
       reference,
-    },
+    }),
     sizeLabels,
   )
   const warnings = validateReader(reader)
   readerSections.forEach((s, i) => {
     const steps = reader.sections[i]?.steps || []
     const structuredForConfidence = steps.filter(STRUCTURED_FOR_CONFIDENCE).length
-    stats.bySection[reader.sections[i]?.id || `sec${i}`] = steps.length ? Math.round((structuredForConfidence / steps.length) * 100) : 0
+    const counted = steps.length - s.steps.filter((st) => rescuedTitles.has(st)).length
+    stats.bySection[reader.sections[i]?.id || `sec${i}`] = counted ? Math.round((structuredForConfidence / counted) * 100) : 0
   })
   // L'avertissement est poussé AVANT le calcul : il compte dans `validScore` (le score global
   // baisse), et `workInReference` plafonne en plus le niveau à « medium ».
@@ -842,10 +995,29 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
   const confidence = computeConfidence({ stats, warnings, workInReference: workInRefCounts.size > 0 })
   // APRÈS le calcul : ne rien réserver est la prudence voulue, pas un défaut de lecture.
   warnings.push(...scopeWarnings)
+  // Rangs restés dans une entrée du chapitre Techniques (chapters.js) : souvent légitimes (un point
+  // expliqué en deux rangs), donc sans effet sur la confiance, mais pas cochables : on le dit.
+  for (const sec of sections) {
+    if (!sec.chapterEntry || sec.ref !== 'techniques') continue
+    // Un vrai montage (dix mailles ou plus) compte aussi : « Front neck decreases » suivi de « Cast on
+    // 120 stitches » est une partie du patron prise pour une technique.
+    const count = sec.lines.filter((l) => ROW_START_RE.test(String(l.text || '')) || castOnCount(l.text) >= 10).length
+    if (count) warnings.push(W(WARNING_CODES.IMPORT_ROWS_IN_TECHNIQUE, { section: sec.title, count }))
+  }
+  // Tableau de mesures reconnu mais pas sûr (unités mélangées, valeur manquante, tailles qui ne sont pas
+  // celles du patron) : son texte est resté tel quel, on le dit. Après le calcul, comme ci-dessus.
+  const refusedPages = sizeGrids.tables.filter((t) => !usableGrids.includes(t)).map((t) => t.page + 1)
+  for (const page of [...new Set([...sizeGrids.unreadPages, ...refusedPages])].sort((a, b) => a - b)) warnings.push(W(WARNING_CODES.IMPORT_SIZE_TABLE_UNREAD, { page }))
   stats.multiColPages = countMultiColPages(pages)
+  stats.hiddenTextItems = hiddenTextItems
+  // Trace d'un sommaire écarté : combien de lignes sont parties (0 = aucun sommaire).
+  stats.tocLinesDropped = stripTrace.tocLinesDropped
+  // Étiquettes de schéma écartées (figure-labels.js) : jamais perdues sans trace.
+  stats.figureLabelsDropped = stripTrace.figureLabelsDropped
+  stats.noiseLinesDropped = noiseLinesDropped
   const blocking = computeBlocking(pages)
 
-  const base = (fileName || 'Patron').replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim()
+  const base = cleanFileNameTitle(fileName)
   const pattern = {
     name: docTitle || base,
     type: 'knitting',
@@ -870,9 +1042,31 @@ export function buildReaderFromPages(pages, { fileName = '', onMerge = null, doc
     const id = reader.sections[i]?.id
     if (sec.symbolZone && id) symbolZoneSections.push({ page: sec.symbolZone.page + 1, id, titles: sec.symbolZone.titles })
   })
+  // Diagrammes réservés à des tailles : où est leur titre, pour y ranger leur image (index.js).
+  const chartSections = []
+  work.forEach((sec, i) => {
+    const { id, sizes } = reader.sections[i] || {}
+    if (sec.kind === 'diagramme' && sizes && sec.titleLine) {
+      chartSections.push({ page: sec.page + 1, y: sec.titleLine.y ?? 0, title: String(sec.titleLine.text).trim(), id })
+    }
+  })
   numberDuplicateSectionTitles(reader.sections)
   // Défaut à 2 exemplaires (manche/membre/oreille seuls, trio chaussette) : après la
   // normalisation, qui conserve `copies`; le reader est déjà partagé avec pattern.reader.
   reader.sections = applyPairedDefaults(reader.sections)
-  return { pattern, reader, warnings, confidence, stats, blocking, symbolZoneSections }
+  // Débuts des sous-titres de chapitre (chapters.js) : leurs photos vont en galerie (associate.js).
+  const chapterStarts = sections.filter((s) => s.chapterEntry).map((s) => ({ page: s.page, y: s.titleLine?.y ?? 0 }))
+  // Et leurs fins : où commence chaque partie, par son id. Le texte du titre ne suffit pas, il manque
+  // quand le tricot reprend par un rang et il ne se retrouve plus quand il est renuméroté (« (2) »).
+  const chapterEnds = []
+  work.forEach((sec, i) => {
+    const id = reader.sections[i]?.id
+    const from = sec.chapterEnd || sec.titleLine
+    if (chapterStarts.length && !sec.chapterEntry && from && id) chapterEnds.push({ page: sec.page, y: from.y ?? 0, id })
+  })
+  // Place du titre de chaque section dans le PDF : une légende de même texte plus loin n'est pas ce titre.
+  const sectionStarts = work.flatMap((sec, i) =>
+    sec.titleLine && reader.sections[i]?.id ? [{ page: sec.page, y: sec.titleLine.y ?? 0, id: reader.sections[i].id }] : [])
+  // Ces textes sont comparés plus loin aux lignes sans séparateur : ils le perdent aussi.
+  return { pattern, reader, warnings: stripCountMarks(warnings), confidence, stats, blocking, symbolZoneSections: stripCountMarks(symbolZoneSections), chartSections: stripCountMarks(chartSections), chapterStarts, chapterEnds, sectionStarts }
 }

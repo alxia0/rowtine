@@ -152,25 +152,32 @@ describe('yarnExportTable', () => {
 describe('yarnExportTable, favori et note', () => {
   it('les deux colonnes closent l’en-tête, après « Échantillons »', () => {
     const { head } = yarnExportTable([laineComplete], { t, linesFor })
-    expect(head.slice(-3)).toEqual([
+    // Fournisseur (lot du 22/12) vient après, pour la même raison : on n'a déplacé rien d'autre.
+    expect(head.slice(-4, -1)).toEqual([
       t('settings.export.yarn.swatches'), t('settings.export.yarn.favorite'), t('settings.export.yarn.rating'),
     ])
   })
 
   it('une laine favorite et notée sort « oui » et sa note', () => {
     const { rows } = yarnExportTable([{ ...laineComplete, favorite: true, rating: 4 }], { t, linesFor })
-    expect(rows[0].slice(-2)).toEqual([t('settings.export.yarn.favoriteYes'), 4])
+    const { head } = yarnExportTable([laineComplete], { t, linesFor })
+    const c = head.indexOf(t('settings.export.yarn.favorite'))
+    expect(rows[0].slice(c, c + 2)).toEqual([t('settings.export.yarn.favoriteYes'), 4])
   })
 
   it('une fiche d’avant, sans les champs, sort « non » et une note vide', () => {
     const { head, rows } = yarnExportTable([laineMinimale], { t, linesFor })
-    expect(rows[0].slice(-2)).toEqual([t('settings.export.yarn.favoriteNo'), ''])
+    const c = head.indexOf(t('settings.export.yarn.favorite'))
+    expect(rows[0].slice(c, c + 2)).toEqual([t('settings.export.yarn.favoriteNo'), ''])
     expect(rows[0]).toHaveLength(head.length)
   })
 
   it('une note illisible sort vide, jamais une valeur inventée', () => {
-    const { rows } = yarnExportTable([{ ...laineMinimale, rating: 9 }, { ...laineMinimale, rating: 'abc' }], { t, linesFor })
-    expect(rows[0].at(-1)).toBe('')
-    expect(rows[1].at(-1)).toBe('')
+    const { head, rows } = yarnExportTable([{ ...laineMinimale, rating: 9 }, { ...laineMinimale, rating: 'abc' }], { t, linesFor })
+    // Colonne retrouvée par son en-tête : la dernière colonne est « Fournisseur », pas la note.
+    const col = head.indexOf(t('settings.export.yarn.rating'))
+    expect(col).toBeGreaterThan(-1)
+    expect(rows[0][col]).toBe('')
+    expect(rows[1][col]).toBe('')
   })
 })

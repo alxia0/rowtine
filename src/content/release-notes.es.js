@@ -10,6 +10,16 @@
 // espagnole, même réserve que les traductions d'interface des 29/07 et 31/07.
 export const RELEASE_NOTES_ES = [
   {
+    version: '1.6.0',
+    notes: [
+      "Nueva pestaña «Proveedores» en Gastos: tus tiendas con dirección, teléfono, sitio web, correo y notas. Los formularios de lana y de herramientas los proponen en una lista.",
+      "Puedes marcar eventos en el calendario de Estadísticas (vacaciones, mudanza, enfermedad, feria), de un día o de un periodo. También aparecen en las estadísticas de los proyectos afectados.",
+      "El stock de lana recuerda el orden elegido.",
+      "Cables: puedes marcar el cable de un juego sin tomar un número de aguja, y anotar el diámetro de conexión (Mini, S, L) de un cable añadido suelto.",
+      "La importación de PDF ha mejorado mucho: páginas a dos columnas, diagramas recuperados y mejor colocados, partes propias de algunas tallas e imágenes de portada que salían en blanco.",
+    ],
+  },
+  {
     version: '1.5.3',
     notes: [
       'Los guantes y las manoplas se reconocen al importar: puño, mano, pulgar y dedos empiezan con dos copias, y el lector recorre toda la mano 1 y después toda la mano 2. También puedes elegir estos tipos de parte en el editor.',

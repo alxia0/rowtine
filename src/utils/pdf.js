@@ -8,9 +8,10 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { pageToLines } from './pdf-import/blocks'
 import { readPageText } from './pdf-import/symbol-font'
+import { TEXT_ONLY_MAX_IMAGE_SIZE } from './pdf-import/hidden-text'
 import { filterGalleryImages } from './pdf-import/gallery'
 import { averageHash } from './pdf-import/dup-images'
-import { REGION_MAX, REGION_HARD_MAX, mergeExtraRegions, clusterPathBoxes, splitRegionGuarded, classifyGridStrict, classifyRasterGrid } from './pdf-import/vector-regions'
+import { REGION_MAX, REGION_HARD_MAX, mergeExtraRegions, clusterPathBoxes, cutAboveHeadings, splitRegionGuarded, classifyGridStrict, classifyRasterGrid } from './pdf-import/vector-regions'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -20,8 +21,11 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 const MAX_IMAGE_SIZE = 8192 * 8192
 
 // Seul point d'ouverture d'un PDF : toute option de sûreté vit ici, une fois.
-function openPdf(data) {
-  return pdfjs.getDocument({ data, maxImageSize: MAX_IMAGE_SIZE })
+// `wasmUrl` : décodeurs JPEG 2000 et JBIG2 (vite-pdfjs-wasm.js), sans quoi ces images ne sont
+// pas décodées et la page sort blanche. Adresse absolue : le worker l'importe aussi.
+function openPdf(data, maxImageSize = MAX_IMAGE_SIZE) {
+  const wasmUrl = new URL(`${import.meta.env.BASE_URL}pdfjs-wasm/`, document.baseURI).href
+  return pdfjs.getDocument({ data, maxImageSize, wasmUrl })
 }
 
 // Libère un document ouvert par `getDocument` : sans cela pdf.js garde le PDF entier dans son
@@ -40,9 +44,12 @@ async function releasePdf(task) {
 // Le texte d'une police de symboles (diagramme écrit en texte) est retiré des lignes ; si
 // `symbolZones` (tableau fourni par l'appelant) est donné, il reçoit { page, x0, y0, x1, y1 }
 // (points PDF, y vers le haut) pour chaque page à zone, `page` étant le numéro réel du PDF.
-export async function extractPages(file, onPage, { pageNumbers, symbolZones } = {}) {
+// Le texte jamais peint (hidden-text.js) est retiré aussi ; `textStats` (objet fourni par
+// l'appelant) en reçoit le compte dans `hiddenTextItems`, et dans `rtlPages` les numéros réels des
+// pages dont un axe de mailles est numéroté de droite à gauche.
+export async function extractPages(file, onPage, { pageNumbers, symbolZones, textStats } = {}) {
   const data = await file.arrayBuffer()
-  const task = openPdf(data)
+  const task = openPdf(data, TEXT_ONLY_MAX_IMAGE_SIZE)
   try {
     const doc = await task.promise
     const list = selectedPageNumbers(doc.numPages, pageNumbers)
@@ -50,7 +57,9 @@ export async function extractPages(file, onPage, { pageNumbers, symbolZones } = 
     const cache = new Map()
     for (let i = 0; i < list.length; i++) {
       const page = await doc.getPage(list[i])
-      const { items, styles, zone } = await readPageText(page, cache)
+      const { items, styles, zone, hidden, rtlAxis } = await readPageText(page, cache)
+      if (textStats) textStats.hiddenTextItems = (textStats.hiddenTextItems || 0) + hidden
+      if (textStats && rtlAxis) (textStats.rtlPages ||= []).push(list[i])
       if (zone && symbolZones) symbolZones.push({ page: list[i], ...zone })
       pages.push(pageToLines(items, styles, { pageWidth: page.view?.[2] || 595 }))
       onPage?.(i + 1, list.length)
@@ -488,6 +497,18 @@ export function resolveImageObj(page, name, timeoutMs = 4000) {
   })
 }
 
+// Un masque de transparence (ombre, halo) se dessine dans un groupe « smask » : ses images ne
+// sont pas montrées telles quelles sur la page, et sortiraient en blocs noirs dans la galerie.
+// Renvoie un suivi à nourrir de chaque opération, vrai tant qu'un tel groupe est ouvert.
+function softMaskTracker() {
+  const groups = []
+  return (fn, args) => {
+    if (fn === pdfjs.OPS.beginGroup) groups.push(!!args?.[0]?.smask)
+    else if (fn === pdfjs.OPS.endGroup) groups.pop()
+    return groups.includes(true)
+  }
+}
+
 // Extrait les images embarquées d'un PDF → [{ src, page, w, h }] filtré/dédupliqué/plafonné.
 // Best-effort : toute erreur (worker, décodage) est absorbée, on renvoie ce qu'on a.
 export async function extractImages(file) {
@@ -506,8 +527,10 @@ export async function extractImages(file) {
         continue
       }
       const seenOnPage = new Set()
+      const inSoftMask = softMaskTracker()
       for (let i = 0; i < ops.fnArray.length; i++) {
         const fn = ops.fnArray[i]
+        if (inSoftMask(fn, ops.argsArray[i])) continue
         if (fn !== pdfjs.OPS.paintImageXObject && fn !== pdfjs.OPS.paintInlineImageXObject) continue
         const name = ops.argsArray[i]?.[0]
         if (typeof name !== 'string' || seenOnPage.has(name)) continue
@@ -553,8 +576,10 @@ export async function extractImagesWithPos(file, onPage, { pageNumbers } = {}) {
       let ctm = [1, 0, 0, 1, 0, 0]
       const stack = []
       const seenOnPage = new Set()
+      const inSoftMask = softMaskTracker()
       for (let i = 0; i < ops.fnArray.length; i++) {
         const fn = ops.fnArray[i]
+        if (inSoftMask(fn, ops.argsArray[i])) continue
         if (fn === pdfjs.OPS.save) {
           stack.push(ctm)
           continue
@@ -787,7 +812,7 @@ export async function extractVectorRegions(file, onPage, opts = {}) {
       }
     }).filter((r) => r.src)
   }
-  const { pageNumbers, extraRegions = [], ...clusterOpts } = opts
+  const { pageNumbers, extraRegions = [], headings = [], ...clusterOpts } = opts
   let task
   try {
     const data = await file.arrayBuffer()
@@ -853,7 +878,12 @@ export async function extractVectorRegions(file, onPage, opts = {}) {
           }
           // Petite région (mini-tableau) : rastérisée telle quelle. Le découpage par gouttières
           // et la classification de grille (regMin 10 lignes) sont calibrés pour de grandes grilles.
-          const blocks = r.small ? [regionPx] : splitRegionGuarded(measureData, rendered.width, regionPx, PXOPTS)
+          // Titres de diagrammes par taille (`headings`, points PDF) : une région qui en couvre plusieurs
+          // est d'abord coupée entre deux diagrammes (chart-headings.js), une image par titre.
+          const tops = headings.filter((h) => h.page === pageNo).map((h) => rendered.viewport.convertToViewportPoint(h.x ?? cx0, h.y + h.size))
+            .filter(([hx, hy]) => hx <= regionPx.x1 && hy > regionPx.y0 && hy < regionPx.y1).map(([, hy]) => Math.floor(hy))
+          const pieces = cutAboveHeadings(rendered.data, rendered.width, regionPx, tops, { minGap: PXOPTS.gapMin / 3 })
+          const blocks = r.small ? pieces : pieces.flatMap((piece) => splitRegionGuarded(measureData, rendered.width, piece, PXOPTS))
           for (const cell of blocks) {
             // Pixels → points page (convention y = bord HAUT).
             const [px0, py0] = rendered.viewport.convertToPdfPoint(cell.x0, cell.y1) // bas-gauche
@@ -884,6 +914,8 @@ export async function extractVectorRegions(file, onPage, opts = {}) {
               ...(pageDims[r.page] ? { pageW: Math.round(pageDims[r.page].w * PT2CSS), pageH: Math.round(pageDims[r.page].h * PT2CSS) } : {}),
               // Zone de police de symboles : son image va dans la section de zone de sa page (associate.js).
               ...(r.symbolFont ? { symbolFont: true } : {}),
+              // Région qui encadre une image de grille : départagées par reconcileFramedCharts.
+              ...(r.frames ? { frames: r.frames } : {}),
             })
           }
         } catch { /* région illisible : ignorée */ }

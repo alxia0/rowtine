@@ -8,7 +8,7 @@
 //   'scoped'      `sizes` = libellés du patron visés, dans l'ordre du patron ;
 //   'unresolved'  il parle de tailles, mais au moins un jeton n'est pas lisible.
 
-const SIZE_WORD = String.raw`(?:sizes?|tailles?|gr(?:ö|o|oe)(?:ß|ss)en?|tallas?|taglia|taglie|maten|maat)`
+export const SIZE_WORD = String.raw`(?:sizes?|tailles?|gr(?:ö|o|oe)(?:ß|ss)en?|tallas?|taglia|taglie|maten|maat)`
 const ONLY_WORD = String.raw`(?:only|uniquement|seulement|nur|solo|s[óo]lo|alleen)`
 const SIZE_TITLE_RE = new RegExp(String.raw`^(?:${ONLY_WORD}\s+)?${SIZE_WORD}(?![\p{L}])\s*(.*)$`, 'iu')
 const ALL_SIZES_RE = /^(?:all sizes|toutes les tailles|alle gr(?:ö|o|oe)(?:ß|ss)en|todas las tallas|alle maten|tutte le taglie)\b/i
@@ -100,9 +100,83 @@ export function resolveSizeScope(title, sizeLabels) {
   return { status: 'scoped', sizes: indexes.map((i) => sizeLabels[i]) }
 }
 
-// Diagramme « CHART A SIZES XL-5XL -PART 1 » (Croissant) : la portée est au milieu du titre.
-const CHART_PREFIX_RE = new RegExp(String.raw`^(?:chart|diagram|diagramm|diagramme|grille)\s+\S{1,4}\s+(?=${SIZE_WORD}(?![\p{L}]))`, 'iu')
+// Étiquette de portée posée en tête d'un bloc de rangs, au milieu d'une partie (« Only sizes S and L: »,
+// « All sizes: », « All other sizes: », « Continue as follows (all sizes): », « SECTION 3: »). Ce n'est pas
+// un nouvel élément du vêtement : la suite du MÊME élément pour certaines tailles. assemble.js la rattache à
+// la partie qui précède (scope-attach.js). Rend { type, sizes? } :
+//   'none'        pas une étiquette ;
+//   'section'     un numéro d'étape du patron (« SECTION 3 ») ;
+//   'scoped'      « seulement » certaines tailles, `sizes` = libellés du patron visés ;
+//   'all'         toutes les tailles (« All sizes », « Continue as follows (all sizes) ») ;
+//   'other'       « All other sizes » : le complément des étiquettes précédentes de la partie ;
+//   'unresolved'  elle parle de tailles « seulement », mais un jeton n'est pas lisible.
+// Sans mot « seulement » (« Size S », « Taille XS »), c'est un titre de bloc par taille, jamais une étiquette.
+const SECTION_LABEL_RE = /^(?:section|abschnitt|secci[óo]n|sezione)\s+\d{1,2}$/i
+const OTHER_SIZES_RE = new RegExp(
+  String.raw`^(?:all\s+(?:the\s+)?(?:other|remaining)\s+sizes|toutes\s+les\s+autres\s+tailles|alle\s+(?:anderen|[üu]brigen|restlichen)\s+gr(?:ö|o|oe)(?:ß|ss)en|todas\s+las\s+dem[aá]s\s+tallas|alle\s+overige\s+maten)(?![\p{L}])`,
+  'iu',
+)
+const ALL_SIZES_PAREN_RE = /\(\s*(?:all sizes|toutes les tailles|alle gr(?:ö|o|oe)(?:ß|ss)en|todas las tallas|alle maten|tutte le taglie)\s*\)$/i
+export function resolveScopeLabel(title, sizeLabels) {
+  const text = String(title ?? '').trim().replace(/\s*[:.]+$/, '')
+  // Patron à une seule taille : rien à rattacher, le découpage ne change pas.
+  if (!Array.isArray(sizeLabels) || sizeLabels.length < 2) return { type: 'none' }
+  if (SECTION_LABEL_RE.test(text)) return { type: 'section' }
+  if (OTHER_SIZES_RE.test(text)) return { type: 'other' }
+  if (ALL_SIZES_PAREN_RE.test(text)) return { type: 'all' }
+  const scope = resolveSizeScope(text, sizeLabels)
+  const hasOnly = new RegExp(String.raw`(?<![\p{L}])${ONLY_WORD}(?![\p{L}])`, 'iu').test(text)
+  if (scope.status === 'all') return ALL_SIZES_RE.test(text) || hasOnly ? { type: 'all' } : { type: 'none' }
+  if (!hasOnly) return { type: 'none' }
+  if (scope.status === 'scoped') return { type: 'scoped', sizes: scope.sizes }
+  return scope.status === 'unresolved' ? { type: 'unresolved' } : { type: 'none' }
+}
+
+// Titre de DIAGRAMME : la portée peut être au milieu (« CHART A SIZES XL-5XL -PART 1 », « Cable
+// chart for sizes 2, 3 and 4 ») ou en tête, suivie de ce que montre le diagramme (« Size 3 – back
+// panel », « Size 3 cable chart »).
+const CHART_WORD = String.raw`(?:charts?|diagram|diagramm|diagrammes?|grilles?|strickschrift|gr[áa]ficos?|esquemas?)`
+const CHART_WORD_RE = new RegExp(String.raw`(?<![\p{L}])${CHART_WORD}(?![\p{L}])`, 'iu')
+const LINK_WORD = String.raw`(?:for|pour|f(?:ü|u|ue)r|para|la|les|the|die)`
+const CHART_PREFIX_RE = new RegExp(String.raw`^((?:\S+\s+){0,6}?\S+?)[\s:,(–—-]+(?:${LINK_WORD}\s+)*(?=${SIZE_WORD}(?![\p{L}]))`, 'iu')
+// « Chart for needle size 4 » parle de l'aiguille.
+const TOOL_WORD_RE = /(?<![\p{L}])(?:needles?|hooks?|crochet|aiguilles?|nadel\p{L}*|agujas?|ganchillo)$/iu
 const PART_SUFFIX_RE = /\s*[-–—]?\s*(?:part|partie|teil|parte|deel)\s*\d{1,2}$/i
+const CHART_TAIL_RE = new RegExp(String.raw`\s+${CHART_WORD}(?:\s+\S{1,2})?$`, 'iu')
+const TAIL_WORDS = 3 // mots admis entre la taille et « chart » (« Size 3 left front chart »)
+const DESCRIPTION_RE = /\s*[–—:]\s*|\s+-\s+|\s*,\s+/gu
+
+export const hasChartWord = (text) => CHART_WORD_RE.test(String(text ?? ''))
+
+// Même réponse que resolveSizeScope, plus `described` : vrai si la portée est en tête et suivie
+// d'une description (« Size 3 – back panel »), forme qui n'est un titre de diagramme que si la page
+// en porte un (chart-headings.js).
+export function resolveChartScope(title, sizeLabels) {
+  let text = String(title ?? '').trim().replace(PART_SUFFIX_RE, '').replace(/^\((.*)\)$/, '$1')
+  const prefix = CHART_PREFIX_RE.exec(text)
+  if (prefix && CHART_WORD_RE.test(prefix[1])) {
+    if (TOOL_WORD_RE.test(prefix[1])) return { status: 'none' }
+    text = text.slice(prefix[0].length).replace(/\)$/, '')
+  } else if (CHART_TAIL_RE.test(text)) {
+    text = text.replace(CHART_TAIL_RE, '')
+    for (let k = 0, short = text; k < TAIL_WORDS && /\s\p{L}+$/u.test(short); k++) {
+      if (resolveSizeScope(short, sizeLabels).status === 'scoped') break
+      short = short.replace(/\s+\p{L}+$/u, '')
+      if (resolveSizeScope(short, sizeLabels).status === 'scoped') text = short
+    }
+  }
+  const whole = resolveSizeScope(text, sizeLabels)
+  if (whole.status !== 'unresolved') return whole
+  // La description ne contient ni chiffre ni taille : « S – XL » et « Size 3 – 4 years » restent
+  // des listes de tailles, jamais « S » suivi d'une description.
+  for (const m of text.matchAll(DESCRIPTION_RE)) {
+    const tail = text.slice(m.index + m[0].length)
+    if (/\d/.test(tail) || !/\p{L}{3}/u.test(tail) || tail.split(/[\s,]+/).some((tk) => labelIndex(sizeLabels, tk) >= 0)) continue
+    const head = resolveSizeScope(text.slice(0, m.index), sizeLabels)
+    if (head.status === 'scoped') return { ...head, described: true }
+  }
+  return whole
+}
 
 // Index de la première étape qui donne un NOMBRE à une taille hors de `sizes` ; -1 si aucune.
 export function spillIndex(steps, sizes, sizeLabels) {
@@ -122,9 +196,11 @@ export function spillIndex(steps, sizes, sizeLabels) {
 // posée ; au-delà : posée, et signalée pour vérification.
 export function sectionScope(title, steps, sizeLabels, kind) {
   const text = String(title ?? '').trim()
-  if (kind === 'diagramme' && CHART_PREFIX_RE.test(text)) {
-    // Légende sans rangs : ni garde-fou de débordement, ni alerte sur un titre illisible.
-    const chart = resolveSizeScope(text.replace(CHART_PREFIX_RE, '').replace(PART_SUFFIX_RE, ''), sizeLabels)
+  if (kind === 'diagramme') {
+    // Légende sans rangs : pas de garde-fou de débordement. Un titre qui parle de tailles sans
+    // qu'on les retrouve laisse le diagramme visible pour toutes, et on le dit.
+    const chart = resolveChartScope(text, sizeLabels)
+    if (chart.status === 'unresolved') return { warning: 'unresolved' }
     return chart.status === 'scoped' ? { sizes: chart.sizes } : {}
   }
   const scope = resolveSizeScope(title, sizeLabels)

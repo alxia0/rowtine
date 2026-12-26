@@ -54,7 +54,7 @@ function trashIds(rows) {
 }
 
 export async function collectBackupData() {
-  const [projectRows, patternRows, yarns, independentCounters, settingRows, trashRows, purchases, activeDays, tools] =
+  const [projectRows, patternRows, yarns, independentCounters, settingRows, trashRows, purchases, activeDays, tools, suppliers, events] =
     await Promise.all([
       db.projects.toArray(),
       db.patterns.toArray(),
@@ -65,6 +65,8 @@ export async function collectBackupData() {
       db.purchases.toArray(),
       db.activeDays.toArray(), // journal des jours actifs (lot 2) : table globale, registre plat
       db.tools.toArray(), // stock d'outils : table globale, photos externalisées dans Outils/
+      db.suppliers.toArray(), // fournisseurs : table globale, registre plat
+      db.events.toArray(), // événements du calendrier : table globale, saisie à la main, hors corbeille
     ])
 
   // `set` seulement si absente : reproduit exactement la sémantique « premier
@@ -106,5 +108,5 @@ export async function collectBackupData() {
   // conservé sur disque par la réconciliation de `backupAll`, via `keepIds`) — cf.
   // `corbeille.json` (orchestrator.js) et `readBackup` (restore.js).
 
-  return { projects, libraryPatterns, yarns, tools, purchases, activeDays, independentCounters, settings, keepIds, trashIds: trash }
+  return { projects, libraryPatterns, yarns, tools, suppliers, events, purchases, activeDays, independentCounters, settings, keepIds, trashIds: trash }
 }

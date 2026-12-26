@@ -76,6 +76,7 @@ const IDENTICAL_VALUE_ALLOWED = {
     'project.stats.progressValue', // "{pct} %" — pur gabarit (chiffre + symbole %), rien de linguistique ; en.json seul s'en écarte (pas d'espace avant %, convention anglophone)
     'stats.heatmap.cell', // "{date} — {duration}, {count}" — pur gabarit (tiret cadratin + virgule), rien de linguistique : {duration} et {count} portent déjà la traduction (fmtDuration + stats.heatmap.sessions)
     'stats.heatmap.projectLine', // "{name} — {duration}" — MÊME motif que stats.heatmap.cell juste au-dessus : {name} et {duration} portent déjà toute la traduction (11/08)
+    'stats.heatmap.cellWithEvents', // "{phrase}, {events}" : pur gabarit, {phrase} et {events} portent déjà la traduction
     // Stock d'outils (14/11) : gabarits de taille et de longueur, chiffre + symbole SI, et
     // « US » est le nom du barème, jamais traduit.
     'tools.sizeMm', // "{mm} mm"
@@ -222,6 +223,7 @@ const IDENTICAL_VALUE_ALLOWED = {
     'project.stats.technique', // "Technique"
     'tools.fields.type', // "Type" : mot identique en français et en anglais ("Typ" en allemand, "Tipo" en espagnol)
     'tools.fields.notes', // "Notes" : idem ("Notizen" en allemand, "Notas" en espagnol)
+    'suppliers.notes', // "Notes" : fiche fournisseur, même cognat fr/en
     'tools.materials.aluminium', // "aluminium" : orthographe britannique de en.json ("colour"), "Aluminium" en allemand, "aluminio" en espagnol
   ],
 
@@ -229,6 +231,7 @@ const IDENTICAL_VALUE_ALLOWED = {
   // entrée vérifiée une par une contre le français ET l'anglais avant
   // classement ; aucune n'est une traduction sautée.
   de: [
+    'suppliers.address', // "Adresse" : fiche fournisseur, même mot en allemand
     'project.sizesPlaceholder', // "S, M, L" — notation de taille imposée telle quelle (règle 5), identique aussi en allemand
     'session.pause', // "Pause" — mot allemand identique par coïncidence, pas un anglicisme
     'pattern.categories.accessories', // "Accessoires" — emprunt courant de la mode/du tricot allemand, identique au français (pas à l'anglais "Accessories")

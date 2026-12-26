@@ -157,7 +157,7 @@ describe('itemsToLines — dé-colonnage N colonnes (PT1)', () => {
     ])
   })
 
-  it('bascule en tableau (isGridToken) une page de jetons de grille numérique, pas de prose', () => {
+  it('lit ligne par ligne (isGridToken) une page de jetons de grille numérique, pas de prose', () => {
     // 4 colonnes réelles x=20/110/200/380, 12 cellules : x=20 = étiquettes (texte réel),
     // x=110/200/380 = jetons de grille numérique (fractions "56/14"/"9/10/9", suffixes
     // "0x"/"1x"/"2x") — ni isChartLabel ni isGlyphOnly ne les filtrent (slash et "x" hors
@@ -165,6 +165,9 @@ describe('itemsToLines — dé-colonnage N colonnes (PT1)', () => {
     // sans ce garde-fou de contenu, et lirait colonne entière par colonne entière
     // (charabia, reproduit sur le PDF réel socks-with-diamond-pattern-r0398-fr, cf. spec
     // cas A).
+    // Depuis f27665fd (tableau des pointures REGIA), un tel tableau se lit en mono-colonne : chaque
+    // rang garde toutes ses valeurs. L'attendu d'avant (« 0x », « 1x », « 2x » détachés à la fin)
+    // était la coupure en deux moitiés que ce commit corrige.
     const items = [
       at('Montage', 20, 300), at('56/14', 110, 300), at('9/10/9', 200, 300), at('0x', 380, 300),
       at('Mailles', 20, 280), at('60/15', 110, 280), at('10/10/10', 200, 280), at('1x', 380, 280),
@@ -172,8 +175,7 @@ describe('itemsToLines — dé-colonnage N colonnes (PT1)', () => {
     ]
     const lines = itemsToLines(items, {}, { pageWidth: 561 })
     expect(lines.map((l) => l.text)).toEqual([
-      'Montage 56/14 9/10/9', 'Mailles 60/15 10/10/10', 'Longueur 64/16 10/12/10',
-      '0x', '1x', '2x',
+      'Montage 56/14 9/10/9 0x', 'Mailles 60/15 10/10/10 1x', 'Longueur 64/16 10/12/10 2x',
     ])
     expect(lines.every((l) => !l.multiCol)).toBe(true)
   })
@@ -2231,5 +2233,85 @@ describe('itemsToLines — grille de légendes numérotées en deux colonnes', (
     for (let i = 0; i < 6; i++) items.push(it_(37, 700 - i * 15, `${i + 1}. left side text`), it_(320, 700 - i * 15, `${i + 7}. right side text`))
     const out = texts(items)
     expect(out.indexOf('2. left side text')).toBeLessThan(out.indexOf('7. right side text'))
+  })
+})
+
+// pdf.js émet parfois un élément VIDE (largeur 0) à l'abscisse du libellé suivant. Il faisait
+// croire que la cellule de gauche allait jusque-là : les deux étiquettes d'un schéma se collaient.
+describe('itemsToLines : élément vide entre deux étiquettes éloignées', () => {
+  const at = (str, x, width) => ({ str, transform: [10, 0, 0, 10, x, 300], height: 10, width, fontName: 'f1' })
+  it('« Left side » et « Right side » restent séparés par une espace', () => {
+    const lines = itemsToLines([at('', 368, 0), at('Right side', 368, 47), at('Left side', 21, 40)])
+    expect(lines.map((l) => l.text)).toEqual(['Left side Right side'])
+    expect(lines[0].parts.some((p) => p.x === null)).toBe(true)
+  })
+  it('garde-fou : une vraie espace large entre deux morceaux les garde dans la même cellule', () => {
+    const lines = itemsToLines([at('Cast on', 40, 40), at(' ', 80, 30), at('12 sts', 110, 30)])
+    expect(lines.map((l) => l.text)).toEqual(['Cast on 12 sts'])
+    expect(lines[0].parts.some((p) => p.x === null)).toBe(false)
+  })
+})
+
+// Un titre en grand corps qui déborde jusqu'à la colonne de droite bouchait le couloir :
+// la page était lue en un seul flux, les deux colonnes cousues rangée par rangée.
+describe('itemsToLines : grand titre qui déborde sur le couloir des colonnes', () => {
+  const at = (str, x, y, width, size = 9) => ({ str, transform: [size, 0, 0, size, x, y], height: size, width, fontName: 'f1' })
+  const page = { pageWidth: 442 }
+
+  it('lit la colonne gauche entière puis la colonne droite', () => {
+    const items = [at('Running head', 56, 640, 80), at('Grand titre inventé', 56, 500, 171, 20)]
+    for (let i = 0; i < 20; i++) items.push(at(`gauche ligne ${i}`, 56, 480 - 12 * i, 150))
+    for (let i = 0; i < 4; i++) items.push(at(`droite ligne ${i}`, 227, 480 - 12 * i, 150))
+    items.push(at('7', 56, 20, 5))
+    items.sort((a, b) => b.transform[5] - a.transform[5] || a.transform[4] - b.transform[4])
+    const out = itemsToLines(items, {}, page).map((l) => l.text)
+    expect(out.filter((t) => /gauche/.test(t) && /droite/.test(t))).toEqual([])
+    expect(out.indexOf('gauche ligne 19')).toBeLessThan(out.indexOf('droite ligne 0'))
+    expect(out.indexOf('Grand titre inventé')).toBeLessThan(out.indexOf('gauche ligne 0'))
+  })
+
+  it('garde en une colonne un titre pleine page au-dessus d’un texte à une seule colonne', () => {
+    const items = [at('Running head', 56, 640, 80), at('Titre inventé sur toute la largeur', 56, 500, 330, 20)]
+    for (let i = 0; i < 3; i++) items.push(at(`debut ${i}`, 56, 480 - 12 * i, 100), at(`fin ${i}`, 230, 480 - 12 * i, 150))
+    // Lignes au corps courant qui traversent le couloir : une seule colonne.
+    for (let i = 3; i < 19; i++) items.push(at(`phrase ${i}`, 56, 480 - 12 * i, 200))
+    items.push(at('7', 56, 20, 5))
+    const out = itemsToLines(items, {}, page).map((l) => l.text)
+    expect(out.slice(1, 4)).toEqual(['Titre inventé sur toute la largeur', 'debut 0 fin 0', 'debut 1 fin 1'])
+  })
+
+  // Cinq grandes lignes ne sont plus un titre mais un contenu (encadré, définition en
+  // grand) : la lecture ne change pas.
+  it('ne retire pas de l’occupation un bloc entier de grandes lignes', () => {
+    const items = [at('Running head', 56, 640, 80)]
+    for (let i = 0; i < 5; i++) items.push(at(`encadré ${i}`, 56, 590 - 20 * i, 171, 20))
+    for (let i = 0; i < 20; i++) items.push(at(`gauche ligne ${i}`, 56, 480 - 12 * i, 150))
+    for (let i = 0; i < 4; i++) items.push(at(`droite ligne ${i}`, 227, 480 - 12 * i, 150))
+    items.push(at('7', 56, 20, 5))
+    items.sort((a, b) => b.transform[5] - a.transform[5] || a.transform[4] - b.transform[4])
+    const out = itemsToLines(items, {}, page).map((l) => l.text)
+    expect(out).toContain('gauche ligne 0 droite ligne 0')
+  })
+
+  it('tient trois grandes lignes en travers du couloir pour du contenu, pas pour un titre', () => {
+    const items = [at('Running head', 56, 640, 80)]
+    for (let i = 0; i < 3; i++) items.push(at(`encadré ${i}`, 56, 560 - 20 * i, 171, 20))
+    for (let i = 0; i < 20; i++) items.push(at(`gauche ligne ${i}`, 56, 480 - 12 * i, 150))
+    for (let i = 0; i < 4; i++) items.push(at(`droite ligne ${i}`, 227, 480 - 12 * i, 150))
+    items.push(at('7', 56, 20, 5))
+    items.sort((a, b) => b.transform[5] - a.transform[5] || a.transform[4] - b.transform[4])
+    const out = itemsToLines(items, {}, page).map((l) => l.text)
+    expect(out).toContain('gauche ligne 0 droite ligne 0')
+  })
+
+  it('mesure le corps courant sur le texte, pas sur les chiffres minuscules d’un diagramme', () => {
+    const items = [at('Running head', 56, 640, 80), at('Grand titre inventé', 56, 500, 171, 20)]
+    for (let i = 0; i < 20; i++) items.push(at(`gauche ligne ${i}`, 56, 480 - 12 * i, 150))
+    for (let i = 0; i < 4; i++) items.push(at(`droite ligne ${i}`, 227, 480 - 60 * i, 150))
+    for (let i = 0; i < 40; i++) items.push(at(`${i}`, 60 + 30 * (i % 5), 130 - 12 * Math.floor(i / 5), 6, 4))
+    items.push(at('7', 56, 20, 5))
+    items.sort((a, b) => b.transform[5] - a.transform[5] || a.transform[4] - b.transform[4])
+    const out = itemsToLines(items, {}, page).map((l) => l.text)
+    expect(out.filter((t) => /gauche/.test(t) && /droite/.test(t))).toEqual([])
   })
 })

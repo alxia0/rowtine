@@ -21,13 +21,15 @@ import { isLibraryPattern } from '@/utils/pattern-price'
 export const MANIFEST_PATH = 'sauvegarde.json'
 
 async function localCounts() {
-  const [projets, patrons, laines, outils] = await Promise.all([
+  const [projets, patrons, laines, outils, fournisseurs, evenements] = await Promise.all([
     db.projects.count(),
     db.patterns.filter(isLibraryPattern).count(),
     db.yarns.count(),
     db.tools.count(),
+    db.suppliers.count(),
+    db.events.count(),
   ])
-  return { projets, patrons, laines, outils }
+  return { projets, patrons, laines, outils, fournisseurs, evenements }
 }
 
 export async function buildManifest() {

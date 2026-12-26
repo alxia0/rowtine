@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // Mock pdfjs : une page avec save → transform(échelle+position) → paint → restore.
 const { OPS, page1 } = vi.hoisted(() => {
-  const OPS = { save: 10, restore: 11, transform: 12, paintImageXObject: 85, paintInlineImageXObject: 86 }
+  const OPS = { save: 10, restore: 11, transform: 12, paintImageXObject: 85, paintInlineImageXObject: 86, beginGroup: 76, endGroup: 77 }
   const fakeImg = { width: 400, height: 300, bitmap: { close() {} } }
   const page1 = {
     getOperatorList: vi.fn().mockResolvedValue({
@@ -66,6 +66,20 @@ describe('extractImagesWithPos', () => {
     // le candidat reporte la taille AFFICHÉE (187×187), pas l'intrinsèque (2048×2048)
     expect(out[0].w).toBe(187)
     expect(out[0].h).toBe(187)
+  })
+
+  it('ignore les images d’un masque de transparence, garde les autres', async () => {
+    const sizes = { photo: 401, masque: 402, imbrique: 403, apres: 404 }
+    const get = page1.objs.get.getMockImplementation()
+    page1.objs.get.mockImplementation((id, cb) => cb({ width: sizes[id], height: 300, bitmap: { close() {} } }))
+    page1.getOperatorList.mockResolvedValueOnce({
+      fnArray: [12, 76, 85, 77, 76, 85, 76, 85, 77, 77, 85, 85],
+      argsArray: [[200, 0, 0, 150, 50, 600], [{}], ['photo'], [], [{ smask: {} }], ['masque'], [{}], ['imbrique'], [], [], ['apres'], ['masque']],
+    })
+    globalThis.__decodeStub = (img) => `data:image/png;base64,IMG${img.width}`
+    const out = await extractImagesWithPos({ arrayBuffer: async () => new ArrayBuffer(8) })
+    page1.objs.get.mockImplementation(get)
+    expect(out.map((i) => i.src.split('IMG')[1]).sort()).toEqual(['401', '402', '404'])
   })
 
   it('renvoie [] si l’extraction jette (best-effort)', async () => {

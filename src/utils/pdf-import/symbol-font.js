@@ -1,5 +1,6 @@
 // Détection pure d'une police de symboles sur une page PDF (diagrammes écrits en texte).
 // Aucun import pdfjs ni Vue : le module est aussi chargé côté Node.
+import { splitHiddenText } from './hidden-text.js'
 
 // Seuils sur une page : au moins 150 glyphes de la police de symboles, et au moins 40 %
 // de tous les glyphes de la page.
@@ -65,13 +66,54 @@ function looksLikeGlyph(str) {
   return t.length <= 3 || t.split(/\s+/).every((tok) => tok.length <= 2)
 }
 
+// Signes ASCII qui codent une case de grille quand la police de symboles les redessine. Exclus : la
+// ponctuation qui s'aligne aussi dans un vrai texte (points de conduite, tirets et filets, « * * * »,
+// virgule, deux-points, point-virgule).
+const GRID_GLYPH_RE = /^[!"#$%&'()+/<=>?@[\\\]^`{|}~]$/
+// Part minimale des glyphes de grille dans le texte d'une police pour la tenir pour une police de
+// grille : un signe isolé d'une police de texte (« = » d'une légende) n'y suffit pas.
+const GRID_FONT_SHARE = 0.5
+
+// Glyphes d'un item fait seulement de signes de grille isolés (« ! ! " & », ou « ! » seul) ; [] sinon.
+function gridGlyphs(str) {
+  const toks = typeof str === 'string' ? str.trim().split(/\s+/) : []
+  return toks.every((t) => GRID_GLYPH_RE.test(t)) ? toks : []
+}
+
+// Détection par la composition du texte, sans nom de police : renvoie l'ensemble des items-glyphes
+// d'une grille écrite en ponctuation, ou null si la page n'en porte pas. Mêmes seuils que par le nom
+// (MIN_GLYPHS, MIN_SHARE), comptés sans les blancs, et au moins deux signes différents (un filet
+// « = = = = » n'est pas une grille). Un mot écrit dans la même police n'est jamais dans l'ensemble.
+// Filet de sécurité pour un nom de police neutre ou jamais résolu : aucun PDF du corpus n'en a besoin
+// (les grilles en ponctuation y sont toutes en StitchFiddle, reconnue par son nom).
+function gridItemsByComposition(items) {
+  const fonts = new Map() // fontName -> { chars, glyphs, items }
+  let total = 0
+  for (const it of items) {
+    if (!it || typeof it.str !== 'string' || !it.str.trim()) continue
+    if (!fonts.has(it.fontName)) fonts.set(it.fontName, { chars: 0, glyphs: [], items: [] })
+    const font = fonts.get(it.fontName)
+    const chars = it.str.replace(/\s/g, '').length
+    font.chars += chars
+    total += chars
+    const glyphs = gridGlyphs(it.str)
+    if (!glyphs.length) continue
+    font.glyphs.push(...glyphs)
+    font.items.push(it)
+  }
+  const gridFonts = [...fonts.values()].filter((f) => f.glyphs.length / f.chars >= GRID_FONT_SHARE)
+  const glyphs = gridFonts.flatMap((f) => f.glyphs)
+  if (glyphs.length < MIN_GLYPHS || glyphs.length / total < MIN_SHARE || new Set(glyphs).size < 2) return null
+  return new Set(gridFonts.flatMap((f) => f.items))
+}
+
 // Chiffres et espaces seulement (au moins un chiffre, vérifié à part).
 const NUMERIC_LABEL_RE = /^[\d\s]+$/
 
 // Sépare les items d'une page : renvoie null si aucune police de symboles ne passe les
-// deux seuils, sinon { box, rest } avec box en points PDF (y vers le haut) englobant tous
-// les items des polices retirées, marge BOX_PAD comprise, plus les étiquettes numériques
-// collées au diagramme, et rest = les autres items.
+// deux seuils, ni par son nom ni par la composition du texte (gridItemsByComposition), sinon
+// { box, rest } avec box en points PDF (y vers le haut) englobant tous les items retirés, marge
+// BOX_PAD comprise, plus les étiquettes numériques collées au diagramme, et rest = les autres items.
 export function splitSymbolFont(items, nameOf) {
   const counts = new Map()
   let total = 0
@@ -90,7 +132,10 @@ export function splitSymbolFont(items, nameOf) {
       symbolGlyphs += n
     }
   }
-  if (symbolGlyphs < MIN_GLYPHS || symbolGlyphs / total < MIN_SHARE) return null
+  const byName = symbolGlyphs >= MIN_GLYPHS && symbolGlyphs / total >= MIN_SHARE
+  const gridItems = gridItemsByComposition(items)
+  if (!byName && !gridItems) return null
+  const isSymbol = (it) => (byName && symbolFonts.has(it.fontName)) || !!gridItems?.has(it)
 
   let x0 = Infinity
   let y0 = Infinity
@@ -98,7 +143,7 @@ export function splitSymbolFont(items, nameOf) {
   let y1 = -Infinity
   const others = []
   for (const it of items) {
-    if (!symbolFonts.has(it.fontName)) {
+    if (!isSymbol(it)) {
       others.push(it)
       continue
     }
@@ -161,6 +206,31 @@ export function stripSymbolFontItems(items, nameOf) {
   return kept.length === items.length ? items : kept
 }
 
+const MIN_AXIS = 5
+// Vrai si un axe numéroté décroît de gauche à droite (« 12 11 10 … 1 ») : la maille 1 est à droite,
+// le diagramme se lit de droite à gauche. `items` : textes d'une page tels que pdf.js les rend,
+// avant le retrait des numéros d'une police de symboles. Un axe croissant ne conclut rien (il
+// ressemble à une ligne de tableau).
+export function hasRtlAxis(items) {
+  const rows = new Map()
+  for (const it of items || []) {
+    const str = typeof it?.str === 'string' ? it.str.trim() : ''
+    if (!/^\d{1,3}(?:\s+\d{1,3})*$/.test(str) || Math.abs(it.transform?.[1] || 0) > 0.01) continue
+    const y = Math.round(it.transform[5])
+    if (!rows.has(y)) rows.set(y, [])
+    str.split(/\s+/).forEach((n, k) => rows.get(y).push({ x: it.transform[4] + k * 0.01, n: Number(n) }))
+  }
+  for (const row of rows.values()) {
+    row.sort((a, b) => a.x - b.x)
+    let run = 1
+    for (let i = 1; i < row.length; i++) {
+      run = row[i - 1].n - row[i].n === 1 ? run + 1 : 1
+      if (run >= MIN_AXIS) return true
+    }
+  }
+  return false
+}
+
 // Attend (au plus FONT_WAIT_MS) la résolution d'une police encore en chargement, par la forme
 // à rappel de commonObjs.get. Renvoie '' si le délai s'écoule. Aucun minuteur ne reste pendant.
 function waitFont(page, n) {
@@ -207,16 +277,19 @@ async function resolveFontNames(page, fontNames, cache) {
   )
 }
 
-// Lit le texte d'une page et en retire la police de symboles éventuelle.
-// Renvoie { items, styles, zone } : zone = boîte des symboles (points PDF) ou null. Sans zone,
-// items peut quand même avoir perdu des glyphes de police de tricot sous le seuil
-// (stripSymbolFontItems, Creamohne p4) ; sinon ce sont tous les items d'origine. Ne lève que si
-// getTextContent lui-même échoue.
+// Lit le texte d'une page et en retire le texte jamais peint (hidden-text.js), puis la police de
+// symboles éventuelle. Le texte jamais peint part en premier : il fausserait la part et la boîte de
+// la zone. Renvoie { items, styles, zone, hidden, rtlAxis } : hidden = nombre d'items jamais peints ;
+// zone = boîte des symboles (points PDF) ou null ; rtlAxis = axe de mailles numéroté de droite à
+// gauche, lu avant le retrait des numéros. Sans zone, items peut quand même avoir perdu des glyphes
+// de police de tricot sous le seuil (stripSymbolFontItems, Creamohne p4) ; sinon ce sont tous les
+// items d'origine. Ne lève que si getTextContent lui-même échoue.
 export async function readPageText(page, cache) {
   const content = await page.getTextContent()
-  const items = content.items
+  let items = content.items
   const styles = content.styles
-  const fallback = { items, styles, zone: null }
+  let hidden = 0
+  let rtlAxis = false
   try {
     const glyphs = new Map()
     for (const it of items) {
@@ -226,16 +299,22 @@ export async function readPageText(page, cache) {
     // Toutes les polices de la page : le nom réel de chacune est résolu (une fois par document,
     // grâce au cache) pour retirer aussi une police de symboles sous le seuil de zone.
     const candidates = [...glyphs.keys()]
-    if (!candidates.length) return fallback
+    if (!candidates.length) return { items, styles, zone: null, hidden }
+    // Avant hidden-text, qui a besoin des polices chargées.
     await resolveFontNames(page, candidates, cache)
+    ;({ items, hidden } = await splitHiddenText(page, items))
+    rtlAxis = hasRtlAxis(items)
     const nameOf = (f) => cache.get(f) || ''
     const split = splitSymbolFont(items, nameOf)
     if (!split) {
-      const stripped = stripSymbolFontItems(items, nameOf)
-      return stripped === items ? fallback : { items: stripped, styles, zone: null }
+      return { items: stripSymbolFontItems(items, nameOf), styles, zone: null, hidden, rtlAxis }
     }
-    return { items: split.rest, styles, zone: split.box }
+    // Zone trouvée par composition : une police de tricot sous le seuil peut rester dans le texte.
+    return { items: stripSymbolFontItems(split.rest, nameOf), styles, zone: split.box, hidden, rtlAxis }
   } catch {
-    return fallback
+    return { items, styles, zone: null, hidden, rtlAxis }
+  } finally {
+    // La liste des opérations a décodé les images de la page : les rendre avant la page suivante.
+    page.cleanup?.()
   }
 }

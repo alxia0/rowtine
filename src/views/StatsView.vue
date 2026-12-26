@@ -7,9 +7,13 @@ import { useI18n } from 'vue-i18n'
 import AppHeader from '@/components/AppHeader.vue'
 import EmptyStateArt from '@/components/EmptyStateArt.vue'
 import StatsHeatmap from '@/components/StatsHeatmap.vue'
+import EventSheet from '@/components/EventSheet.vue'
+import AppIcon from '@/components/AppIcon.vue'
 import { useSessionsStore } from '@/stores/sessions'
 import { useProjectsStore } from '@/stores/projects'
 import { useSettingsStore } from '@/stores/settings'
+import { useEventsStore } from '@/stores/events'
+import { eventsByDay, gridDayBounds } from '@/utils/events'
 import { allActiveDays } from '@/db/active-days'
 import { aggregateByPeriod, ymdLocal, weekdayNames as pureWeekdayNames } from '@/utils/time-periods'
 import { formatLocalDate, formatDayMonth } from '@/utils/date-format'
@@ -185,6 +189,31 @@ const topName = computed(() => projectsStore.projects.find((p) => p.id === top.v
 // Construit pour TOUS les jours de `filtered.value` en un seul passage (même ordre de grandeur
 // que `byDay` ci-dessus) : bien moins coûteux que de recalculer à chaque clic sur une case, et
 // ça garde la sélection ENTIÈREMENT locale à StatsHeatmap (pas d'aller-retour d'événement).
+// Événements du calendrier sur les jours AFFICHÉS par la grille. Ne dépend NI du filtre technique
+// NI des sessions (un voyage n'a pas de technique) et n'entre dans aucun total : voir
+// `daySet`, qui ne les lit jamais.
+const eventsStore = useEventsStore()
+if (!eventsStore.loaded) eventsStore.load()
+const dayEvents = computed(() => {
+  const b = gridDayBounds(grid.value)
+  return b ? eventsByDay(eventsStore.events, b.firstDay, b.lastDay) : {}
+})
+// Feuille d'événement : `{ event, day }` ouverte, ou null. Atteignable depuis une case de la carte
+// (modifier / ajouter ce jour) ET depuis le bouton « Ajouter un événement », y compris sans aucune
+// activité (la carte n'existe pas alors : le bouton est hors du `v-if="hasAnyActivity"`).
+const eventSheet = ref(null)
+function openAddEvent(day) {
+  eventSheet.value = { event: null, day: day || ymdLocal(new Date()) }
+}
+// Période en mots : un jour seul donne sa date, une période « du X au Y » (même clé que le détail de la carte).
+function eventPeriodText(e) {
+  if (e.startDay === e.endDay) return formatLocalDate(e.startDay, locale.value)
+  return t('stats.heatmap.eventPeriod', { start: formatLocalDate(e.startDay, locale.value), end: formatLocalDate(e.endDay, locale.value) })
+}
+function openEditEvent(id) {
+  const event = eventsStore.events.find((e) => e.id === id)
+  if (event) eventSheet.value = { event, day: '' }
+}
 const dayProjects = computed(() => {
   const raw = sessionsByDayAndProject(filtered.value)
   const out = {}
@@ -329,6 +358,9 @@ function wdPct(seconds) {
       </button>
     </div>
     <p class="range">{{ rangeLabel }}</p>
+    <button class="btn btn--block evt-add" type="button" data-test="stats-add-event" @click="openAddEvent()">
+      <AppIcon name="plus" :size="17" /> {{ t('stats.addEvent') }}
+    </button>
 
     <template v-if="hasAnyActivity">
       <section class="current">
@@ -363,7 +395,7 @@ function wdPct(seconds) {
            pas forcément changé pendant l'absence. Démonter/remonter revient exactement au premier
            montage : `onMounted` s'y rejoue et ré-ancre correctement à chaque retour sur l'onglet. -->
       <div v-if="activeTab === 'calendar'" id="stats-panel-calendar" role="tabpanel" aria-labelledby="stats-tab-calendar">
-        <StatsHeatmap :grid="grid" :locale="locale" :day-projects="dayProjects" :first-day="firstDay" :heat-colors="heatColors" />
+        <StatsHeatmap :grid="grid" :locale="locale" :day-projects="dayProjects" :events="dayEvents" :first-day="firstDay" :heat-colors="heatColors" @edit-event="openEditEvent" @add-event="openAddEvent" />
 
         <div class="stats-grid">
           <div class="stat" data-stat="total">
@@ -450,11 +482,32 @@ function wdPct(seconds) {
       </div>
     </template>
 
-    <EmptyStateArt v-else :size="120">
-      {{ t('stats.empty') }}
-      <template #hint>{{ t('stats.emptyHint') }}</template>
-    </EmptyStateArt>
+    <template v-else>
+      <EmptyStateArt :size="120">
+        {{ t('stats.empty') }}
+        <template #hint>{{ t('stats.emptyHint') }}</template>
+      </EmptyStateArt>
+    </template>
+
+    <!-- Liste permanente des événements (avec ou sans activité) : un événement futur, ou plus ancien
+         que la fenêtre de la carte, n'a aucune case atteignable ; cette liste est son seul accès
+         pour le modifier ou le supprimer. Ordre du store : début le plus récent d'abord. -->
+    <section v-if="eventsStore.events.length" class="evt-list" aria-labelledby="stats-event-list-title" data-test="stats-event-list">
+      <h2 id="stats-event-list-title" class="evt-list__title">{{ t('events.listLabel') }}</h2>
+      <button v-for="e in eventsStore.events" :key="e.id" class="btn btn--block evt-list__item" type="button" data-test="stats-event-item" @click="openEditEvent(e.id)">
+        <span class="evt-list__name">{{ e.title }}</span>
+        <span class="evt-list__period">{{ eventPeriodText(e) }}</span>
+      </button>
+    </section>
   </main>
+  <EventSheet
+    v-if="eventSheet"
+    :event="eventSheet.event"
+    :initial-day="eventSheet.day"
+    @saved="eventSheet = null"
+    @deleted="eventSheet = null"
+    @close="eventSheet = null"
+  />
 </div>
 </template>
 
@@ -473,6 +526,12 @@ function wdPct(seconds) {
    `capitalize` mettrait une majuscule à CHAQUE mot (« Du 18/05/2026 Au 11/08/2026 ») : on ne veut
    que l'initiale. */
 .range::first-letter { text-transform: uppercase; }
+.evt-add { margin-top: var(--sp-3); }
+.evt-list { margin-top: var(--sp-4); }
+.evt-list__title { font-size: 14px; font-weight: 600; color: var(--ink-70); margin: 0 0 var(--sp-2); }
+.evt-list__item + .evt-list__item { margin-top: var(--sp-2); }
+.evt-list__item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.evt-list__period { font-size: 13px; color: var(--ink-70); }
 
 .current {
   margin-top: var(--sp-4);

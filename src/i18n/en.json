@@ -83,6 +83,7 @@
     "onPeriod": "Over the period",
     "empty": "No activity recorded yet.",
     "emptyHint": "Check off a row, move a project counter forward, or start the timer while following a pattern: your progress will show up here.",
+    "addEvent": "Add an event",
     "weekOf": "week of {date}",
     "heatmap": {
       "less": "less",
@@ -100,7 +101,12 @@
       "projectsLabel": "Projects that day",
       "projectLine": "{name} — {duration}",
       "projectLineNoTime": "{name} — no time measured",
-      "projectDeleted": "Deleted project"
+      "projectDeleted": "Deleted project",
+      "eventsCount": "{n} events | {n} event | {n} events",
+      "cellWithEvents": "{phrase}, {events}",
+      "eventsLabel": "Events that day",
+      "eventPeriod": "from {start} to {end}",
+      "eventAdd": "Add an event on this day"
     },
     "tiles": {
       "total": "Total time",
@@ -1062,7 +1068,8 @@
         "favorite": "Favourite",
         "rating": "Rating",
         "favoriteYes": "yes",
-        "favoriteNo": "no"
+        "favoriteNo": "no",
+        "supplier": "Supplier"
       },
       "project": {
         "name": "Name",
@@ -1552,6 +1559,10 @@
     "import": { "scopeUnresolved": "Section “{section}”: its title mentions sizes Rowtine cannot find in this pattern. It stays visible for every size.",
       "scopeOverflow": "Section “{section}”: its title keeps it for sizes {sizes}, but it holds numbers for every size. It stays visible for all of them: check where it ends.",
       "scopeCheck": "Section “{section}”: kept for sizes {sizes}, but it also holds numbers for other sizes. Check where it ends.",
+      "chartSeveralSizes": "Page {page}: one drawing holds several charts by size (“{titles}”) and could not be split. It stays visible for every size: follow the one for yours.",
+      "chartNoImage": "Page {page}: no picture could be matched to the chart “{titles}”. Look for it among the pattern's other charts and pictures, or in the original pattern.",
+      "sizeTableUnread": "Page {page}: a table of measurements by size could not be read reliably (mixed units, a missing value or sizes other than the pattern's). Its text is kept as is: check it in the original pattern.",
+      "rowsInTechnique": "The technique “{section}” contains {count} line(s) to work (rows or a cast-on) that are not in the steps: check in the original pattern that they don't belong there.",
       "workInReference": "The {block} block contains {count} line(s) of instructions that are not in the steps: check them in the original pattern." },
     "blockName": {
       "abbr": "Abbreviations",
@@ -1649,6 +1660,9 @@
   },
   "expenses": {
     "title": "Expenses",
+    "tabExpenses": "Expenses",
+    "tabSuppliers": "Suppliers",
+    "tabsLabel": "Expenses or suppliers",
     "empty": "No purchase recorded yet.",
     "emptyHint": "Add a purchase from a yarn's page: it will show up here, sorted by year.",
     "unknownDate": "Unknown date",
@@ -1821,6 +1835,7 @@
       "others": "Other tools",
       "takenBy": "taken: {name}",
       "cable": "Cable",
+      "cables": "Cables",
       "noCable": "no cable",
       "cableFor": "Cable for {size}",
       "wholeKit": "Whole set (earlier link)"
@@ -1902,5 +1917,61 @@
     "selectNone": "Deselect all",
     "cancelSelection": "Cancel",
     "selectPhoto": "Select photo {n}"
+  },
+  "supplierSelect": {
+    "label": "Supplier",
+    "none": "No supplier",
+    "other": "Other…",
+    "custom": "Type the supplier name"
+  },
+  "suppliers": {
+    "emptyText": "No suppliers yet.",
+    "emptyHint": "Add a shop here, or pick \"Other…\" in the Supplier field of a yarn or tool: the record is created for you.",
+    "add": "Add a supplier",
+    "usageYarns": "{n} yarn | {n} yarns",
+    "usageTools": "{n} tool | {n} tools",
+    "usageNone": "No linked items",
+    "newTitle": "New supplier",
+    "editTitle": "Supplier",
+    "name": "Name",
+    "address": "Address",
+    "phone": "Phone",
+    "website": "Website",
+    "email": "Email",
+    "notes": "Notes",
+    "nameRequired": "The name is required.",
+    "taken": "A supplier already has this name.",
+    "openWebsite": "Open the website",
+    "openAddress": "See the address on a map",
+    "call": "Call",
+    "writeTo": "Write",
+    "saved": "Supplier saved.",
+    "deleted": "Supplier deleted.",
+    "deleteTitle": "Delete this supplier?",
+    "deleteMessage": "The record will be deleted. The name stays written on {items}, which will no longer be linked to a record. | The record will be deleted. The name stays written on {items}, which will no longer be linked to a record.",
+    "usageTrashed": "{n} item in the trash | {n} items in the trash",
+    "deleteMessageNone": "The record will be deleted. No yarn or tool is linked to it."
+  },
+  "events": {
+    "addTitle": "Add an event",
+    "editTitle": "Edit the event",
+    "titleLabel": "Title",
+    "noteLabel": "Note (optional)",
+    "period": "A period",
+    "dateLabel": "Day",
+    "startLabel": "Start date",
+    "endLabel": "End date",
+    "delete": "Delete the event",
+    "errors": {
+      "title": "Give the event a title.",
+      "order": "The end date cannot come before the start date.",
+      "day": "This date is not valid. Pick a day between 1900 and {year}."
+    },
+    "confirmTitle": "Delete this event?",
+    "confirmMessage": "\"{title}\" will be removed from the calendar. Your sessions are not affected.",
+    "confirmOk": "Delete",
+    "listLabel": "Your events",
+    "saveFailed": "The event could not be saved.",
+    "goneEvent": "This event no longer exists. Close this window: nothing was saved."
   }
 }

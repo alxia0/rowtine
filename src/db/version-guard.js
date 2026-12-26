@@ -3,9 +3,10 @@
 // sécurité, autre défaut) : fonctions pures, dépendances injectables pour la
 // testabilité, un point d'entrée unique appelé depuis router/index.js.
 //
-// État actuel (14/11/2026) : db.js déclare la v1 fusionnée (13/08/2026, onze tables) PUIS une
-// db.version(2) (la table `tools`, douze tables au total) ; le code attend donc 20 côté
-// IndexedDB (Dexie multiplie le numéro par 10). La prochaine version sera db.version(3).
+// État actuel (14/11/2026) : db.js déclare la v1 fusionnée (13/08/2026, onze tables), une
+// db.version(2) (la table `tools`) PUIS une db.version(3) (la table `suppliers`) PUIS une db.version(4)
+// (la table `events`, quatorze tables au total) ; le code attend donc 40 côté IndexedDB (Dexie
+// multiplie le numéro par 10). La prochaine version sera db.version(5).
 // Pourquoi ce cas existe (établi en phase 1 du chantier de ménage, 13/08/2026) :
 // db.js avait alors PERDU ses anciennes versions 2 et 3 (fusionnées dans la v1). Un appareil
 // déjà passé par le code précédent portait donc une base IndexedDB à 30 là où le code

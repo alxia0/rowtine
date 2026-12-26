@@ -11,11 +11,12 @@
 // session, sans aucun autre endroit pour le recharger.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AppHeader from '@/components/AppHeader.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyStateArt from '@/components/EmptyStateArt.vue'
 import BackToTop from '@/components/BackToTop.vue'
+import SupplierList from '@/components/SupplierList.vue'
 import { usePurchasesStore } from '@/stores/purchases'
 import { useYarnsStore } from '@/stores/yarns'
 import { usePatternsStore } from '@/stores/patterns'
@@ -33,11 +34,23 @@ import { formatDecimalText, parseDecimal } from '@/utils/decimal'
 
 const { t, locale } = useI18n()
 const router = useRouter()
+const route = useRoute()
 const purchasesStore = usePurchasesStore()
 const yarnsStore = useYarnsStore()
 const patternsStore = usePatternsStore()
 const toolsStore = useToolsStore()
 const snackbar = useSnackbarStore()
+
+// Deux sous-onglets : les dépenses et la liste des fournisseurs. L'onglet actif vit dans la route
+// (`?onglet=fournisseurs`) : le retour depuis une fiche fournisseur retombe sur le bon onglet.
+// `replace` : changer d'onglet n'empile pas d'entrée d'historique. Balisage et style recopiés de
+// StatsView.vue (non extraits : StatsView garde ses ids `stats-tab-*` et son style local).
+const TABS = ['expenses', 'suppliers']
+const activeTab = computed(() => (route?.query?.onglet === 'fournisseurs' ? 'suppliers' : 'expenses'))
+function selectTab(tb) {
+  if (tb === activeTab.value) return
+  router.replace({ name: 'expenses', query: tb === 'suppliers' ? { onglet: 'fournisseurs' } : {} })
+}
 
 onMounted(() => {
   if (!purchasesStore.loaded) purchasesStore.load()
@@ -216,6 +229,29 @@ function openMade(line) {
 <div>
   <AppHeader :title="t('expenses.title')" back />
   <main class="screen">
+    <!-- Visibles même sans aucune dépense : l'état vide ne doit pas cacher l'accès aux fournisseurs. -->
+    <div class="tabs" role="tablist" :aria-label="t('expenses.tabsLabel')">
+      <button
+        v-for="tb in TABS"
+        :id="`expenses-tab-${tb}`"
+        :key="tb"
+        type="button"
+        class="tab"
+        :class="{ 'tab--on': activeTab === tb }"
+        role="tab"
+        :aria-selected="activeTab === tb"
+        :aria-controls="`expenses-panel-${tb}`"
+        :data-test="`expenses-tab-${tb}`"
+        @click="selectTab(tb)"
+      >
+        {{ t(tb === 'suppliers' ? 'expenses.tabSuppliers' : 'expenses.tabExpenses') }}
+      </button>
+    </div>
+
+    <div v-if="activeTab === 'suppliers'" id="expenses-panel-suppliers" class="exp__panel" role="tabpanel" aria-labelledby="expenses-tab-suppliers">
+      <SupplierList />
+    </div>
+    <div v-else id="expenses-panel-expenses" role="tabpanel" aria-labelledby="expenses-tab-expenses">
     <template v-if="lines.length">
       <!-- Sélecteur visible dès qu'il y a du contenu (retour d'usage, 01/08 : « je ne vois
            pas le menu Année sur l'écran Dépenses ») — donc pas de v-if propre à ce bloc : la
@@ -354,6 +390,7 @@ function openMade(line) {
       {{ t('expenses.empty') }}
       <template #hint>{{ t('expenses.emptyHint') }}</template>
     </EmptyStateArt>
+    </div>
   </main>
   <!-- Écran à défilement de page (document) : pas de cible, même câblage que les 4 autres
        écrans longs (stock, biblio, fiche patron, fiche projet). -->
@@ -362,6 +399,10 @@ function openMade(line) {
 </template>
 
 <style scoped>
+.tabs { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.tab { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--tile); color: var(--ink-55); font-weight: 600; font-size: 13.5px; padding: 10px 12px; border-radius: var(--r-pill); box-shadow: var(--clay-sm); text-align: center; }
+.tab--on { background: var(--brand-grad); color: var(--on-accent); border-color: transparent; }
+.exp__panel { margin-top: var(--sp-2); }
 .exp__filter {
   display: flex;
   flex-wrap: wrap;

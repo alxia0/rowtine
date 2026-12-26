@@ -95,6 +95,9 @@ const router = createRouter({
     { path: '/counters', name: 'counters', component: () => import('../views/IndependentCounterView.vue') },
     { path: '/stats', name: 'stats', component: () => import('../views/StatsView.vue') },
     { path: '/expenses', name: 'expenses', component: () => import('../views/ExpensesView.vue') },
+    // Fiche fournisseur : hors menu, on y arrive par le sous-onglet « Fournisseurs » de Dépenses.
+    { path: '/suppliers/new', name: 'supplier-new', component: () => import('../views/SupplierEditView.vue') },
+    { path: '/suppliers/:id/edit', name: 'supplier-edit', component: () => import('../views/SupplierEditView.vue') },
     { path: '/sessions', name: 'sessions', component: () => import('../views/SessionsView.vue') },
   ],
 })

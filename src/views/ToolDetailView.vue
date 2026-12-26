@@ -22,7 +22,7 @@ import { formatLocalDate } from '@/utils/date-format'
 import { formatDecimalText, parseDecimal } from '@/utils/decimal'
 import { TOOL_TYPES, TOOL_STATE_ICONS } from '@/constants/tools'
 import { sizeScaleFor, sizeEquivalents } from '@/constants/needle-sizes'
-import { toolSizes, sizeTemplateKey, cents, cableCountLabel, cableValue } from '@/utils/tool-list'
+import { toolSizes, sizeTemplateKey, cents, cableCountLabel, cableValue, cableLabel } from '@/utils/tool-list'
 import { projectsUsingTool, kitPicksOf, kitTakenLive, kitCableUse, inUseProjectName, toolState } from '@/utils/tool-links'
 
 // Fiche détail plein écran d'un outil (spec interne,
@@ -139,7 +139,7 @@ const rows = computed(() => {
   push('tools.fields.type', typeLabel.value)
   if (def.value.size !== 'kit' && has(x.sizeMm)) push('tools.fields.size', sizeText(Number(x.sizeMm)))
   const lengthKey = def.value.length === 'tip' ? 'tools.fields.tipLength' : 'tools.fields.length'
-  if (has(x.lengthCm)) push(lengthKey, t('tools.lengthCm', { cm: num(x.lengthCm) }))
+  if (has(x.lengthCm)) push(lengthKey, x.type === 'cable' ? cableLabel({ cm: x.lengthCm, join: x.cableJoin ?? null }, t, num) : t('tools.lengthCm', { cm: num(x.lengthCm) }))
   else if (x.lengthKind) push(lengthKey, t(`tools.lengthKinds.${x.lengthKind}`))
   push('tools.fields.dpnCount', x.dpnCount)
   push('tools.fields.tunisianKind', x.tunisianKind ? t(`tools.tunisianKinds.${x.tunisianKind}`) : '')
@@ -152,7 +152,7 @@ const rows = computed(() => {
   // Une saisie illisible comme nombre reste affichée telle quelle (jamais perdre d'info).
   const priceOk = has(x.price) && Number.isFinite(parseDecimal(x.price))
   push('tools.fields.price', priceOk ? formatAmount(x.price, { locale: locale.value }) : x.price, priceCurrencyOf(x, settings.currency))
-  push('tools.fields.shop', x.shop)
+  push('supplierSelect.label', x.shop) // même libellé que le formulaire (« Fournisseur »)
   push('tools.fields.storedIn', x.storedIn)
   if (stateRow.value) out.push({ labelKey: 'tools.fields.status', value: stateRow.value.text, state: stateRow.value })
   push('tools.fields.notes', x.notes)

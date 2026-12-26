@@ -90,6 +90,14 @@ describe('ThirdPartyLicensesView', () => {
     }
   })
 
+  // Même trou que les polices : du code tiers compilé, que node_modules ne déclare pas à part.
+  it('cite les décodeurs d’images embarqués, avec leur texte de licence', () => {
+    const texte = (nom) => licenses.find((p) => p.name === nom)?.licenseText ?? ''
+    expect(texte('OpenJPEG (décodeur JPEG 2000)')).toContain('Universite catholique de Louvain')
+    expect(texte('PDFium JBIG2 (décodeur JBIG2)')).toContain('The PDFium Authors')
+    expect(licenses.map((p) => p.name).join()).not.toMatch(/qcms/i)
+  })
+
   it('garde la flèche retour (sous-écran atteint depuis À propos)', () => {
     const wrapper = mountLicenses()
     expect(wrapper.getComponent(AppHeader).props('back')).toBe(true)

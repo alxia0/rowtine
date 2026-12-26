@@ -36,6 +36,51 @@ function iou(a, b) {
   return ua > 0 ? inter / ua : 0
 }
 
+// Diagramme dessiné autour d'une image de grille : la région vectorielle contient l'image (à `tol`
+// près) et la dépasse de plus de `over` d'un côté au moins (numéros de rang, légende, pictogrammes).
+const FRAME_TOL = 4
+const FRAME_OVER = 36
+const contains = (a, b, tol) => a.x0 - b.x0 <= tol && a.y0 - b.y0 <= tol && b.x1 - a.x1 <= tol && b.y1 - a.y1 <= tol
+const centerIn = (a, b) => {
+  const x = (b.x0 + b.x1) / 2
+  const y = (b.y0 + b.y1) / 2
+  return x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1
+}
+
+// L'image que la région encadre, ou null : la région est alors un doublon de l'image, comme avant.
+// Une seule image en cause, classée grille ; deux images de grille dans le même cadre : null, la
+// région ne pourrait en remplacer qu'une.
+function framedRaster(region, rasters, dups) {
+  const [box] = dups
+  if (dups.length !== 1 || box.kind !== 'grid' || !contains(region, box, FRAME_TOL)) return null
+  if (Math.max(box.x0 - region.x0, region.x1 - box.x1, box.y0 - region.y0, region.y1 - box.y1) <= FRAME_OVER) return null
+  return rasters.filter((r) => r.kind === 'grid' && centerIn(region, r)).length === 1 ? box : null
+}
+
+// Après le rendu : une région encadrante ne remplace l'image que si l'un de ses blocs est une grille
+// qui la contient toute. Sinon tous ses blocs sont écartés et l'image reste, comme avant : jamais
+// deux fois le même diagramme, jamais aucun. `boxes.frames` désigne la boîte passée en `rasterBoxes`,
+// qui porte son image dans `image`. Blocs en points (y = bord haut), w/h en px CSS.
+export function reconcileFramedCharts(images, regions) {
+  const px = 72 / 96
+  const covers = (r, box) => r.kind === 'grid' && r.page === box.page &&
+    contains({ x0: r.x, y0: r.y - r.h * px, x1: r.x + r.w * px, y1: r.y }, box, FRAME_TOL)
+  const replaced = new Set(regions.filter((r) => r.frames && covers(r, r.frames)).map((r) => r.frames))
+  const dropped = new Set([...replaced].map((box) => box.image))
+  return {
+    images: images.filter((im) => !dropped.has(im)),
+    regions: regions.filter((r) => !r.frames || replaced.has(r.frames)).map((r) => {
+      if (!r.frames) return r
+      const { frames, ...rest } = r
+      // La grille qui contient l'image se range là où elle était : la région, elle, commence plus haut
+      // (titre, légende) et passerait devant le titre qui les précède. `framedBy` : l'image à
+      // remettre si la grille ne trouve aucune section.
+      const block = { ...rest, framedBy: frames.image }
+      return covers(r, frames) ? { ...block, anchorY: Math.min(rest.y, frames.image.y) } : block
+    }),
+  }
+}
+
 // Deux boîtes sont « proches » si elles se chevauchent ou sont distantes de < gap sur les
 // deux axes (marge de gap ajoutée autour de chaque boîte).
 function near(a, b, gap) {
@@ -170,14 +215,18 @@ export function capClusters(clustered, { max = REGION_MAX, hardMax = REGION_HARD
 // Recouvrement mesuré boîte par boîte, sans union : la fusion suppose au plus une zone de
 // symboles par page (splitSymbolFont rend une seule boîte par page).
 export function mergeExtraRegions(clustered, extra, max, capOpts = {}) {
-  const kept0 = clustered.slice(0, max)
+  // Une région qui encadre une image (`frames`) peut être écartée après le rendu : elle n'écarte
+  // aucune zone et ne compte pas dans le plafond.
+  const counted = clustered.filter((c) => !c.frames)
+  const kept0 = counted.slice(0, max)
   const zones = (extra || [])
     .filter((z) => !coveredByAny(z, kept0))
     .map((z) => ({ ...z, small: true, symbolFont: true }))
   // Second sens (`coveredByAny(z, [c])`) : un cluster du palier de queue englobe une zone gardée.
   // Les zones sous les `max` premiers clusters sont déjà écartées, ce test ne les concerne pas.
   const marked = clustered.map((c) => (coveredByAny(c, zones) || zones.some((z) => coveredByAny(z, [c])) ? { ...c, gridOnly: true } : c))
-  const clustersKept = capClusters(marked, { max, hardMax: max, ...capOpts })
+  const capped = new Set(capClusters(marked.filter((c) => !c.frames), { max, hardMax: max, ...capOpts }))
+  const clustersKept = marked.filter((c) => c.frames || capped.has(c))
   return [...zones, ...clustersKept]
 }
 
@@ -239,8 +288,10 @@ export function clusterPathBoxes(boxes, opts = {}) {
       }
       if ((c.count || 0) < o.minPaths) { o.onReject?.(region, 'density'); continue }
       const raster = (o.rasterBoxes || []).filter((r) => r.page === c.page)
-      if (raster.some((r) => iou(c, r) >= o.dedupIoU)) { o.onReject?.(region, 'raster-dup'); continue }
-      regions.push(small ? { ...region, small: true } : region)
+      const dups = raster.filter((r) => iou(c, r) >= o.dedupIoU)
+      const frames = dups.length ? framedRaster(c, raster, dups) : null
+      if (dups.length && !frames) { o.onReject?.(region, 'raster-dup'); continue }
+      regions.push({ ...region, ...(small ? { small: true } : {}), ...(frames ? { frames } : {}) })
     }
   }
   return regions
@@ -349,6 +400,32 @@ function mergeAxis(data, width, bbox, axis, opts) {
   }
   blocks.push({ ...cur, grid: curGrid })
   return blocks
+}
+
+// Coupe une région entre deux diagrammes titrés. `tops` : haut (pixels) de chaque titre situé dans la
+// région. La coupe tombe au milieu de la bande blanche la plus proche AU-DESSUS du titre suivant, et
+// non au ras du titre : les numéros d'axe d'un diagramme montent souvent plus haut que son titre.
+// Sans bande d'au moins `minGap` pixels entre deux titres, pas de coupe à cet endroit.
+export function cutAboveHeadings(data, width, region, tops, { minGap = 16, inkThreshold = 200 } = {}) {
+  const sorted = [...new Set(tops)].sort((a, b) => a - b)
+  if (sorted.length < 2) return [region]
+  const profile = computeInkProfile(data, width, region, 'y', { inkThreshold, step: 1 })
+  const out = []
+  let y0 = region.y0
+  for (let i = 1; i < sorted.length; i++) {
+    let blank = 0
+    for (let y = sorted[i]; y > Math.max(y0, sorted[i - 1]); y--) {
+      if (!profile[y - region.y0]) { blank++; continue }
+      if (blank >= minGap) {
+        const cut = y + Math.ceil(blank / 2)
+        out.push({ ...region, y0, y1: cut })
+        y0 = cut
+        break
+      }
+      blank = 0
+    }
+  }
+  return [...out, { ...region, y0 }]
 }
 
 // Sépare une région : gouttières Y (bandes pleine largeur), puis X dans chaque bande-grille.

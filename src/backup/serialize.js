@@ -381,6 +381,18 @@ export function serializePurchases(purchases) {
   return { path: 'achats.json', data: JSON.stringify(purchases, null, 2), encoding: 'utf8' }
 }
 
+// Fournisseurs (boutiques) : registre plat, aucun fichier annexe, hors corbeille. Les laines et
+// outils y renvoient par `supplierId` (champ conservé tel quel par leurs sérialiseurs).
+export function serializeSuppliers(suppliers) {
+  return { path: 'fournisseurs.json', data: JSON.stringify(suppliers, null, 2), encoding: 'utf8' }
+}
+
+// Événements du calendrier : registre plat, aucun fichier annexe, hors corbeille et hors export
+// `.rowtine`. Saisis à la main : ce fichier est leur seule copie hors de la base.
+export function serializeEvents(events) {
+  return { path: 'evenements.json', data: JSON.stringify(events, null, 2), encoding: 'utf8' }
+}
+
 // Journal des jours actifs : registre plat d'une ligne par jour, aucun
 // fichier annexe. Table GLOBALE (pas rattachée à un projet) ⇒ son propre fichier à la racine,
 // exactement comme `achats.json` de la v2. C'est le SEUL endroit où l'historique des jours de

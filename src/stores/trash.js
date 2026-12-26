@@ -76,7 +76,7 @@ export const useTrashStore = defineStore('trash', () => {
     // (`reinjectYarnLinks` en fait partie), sans quoi la zone se perd.
     const shortfalls = await db.transaction(
       'rw',
-      [db.trash, db.projects, db.sections, db.diagrams, db.counters, db.sessions, db.patterns, db.yarns, db.tools],
+      [db.trash, db.projects, db.sections, db.diagrams, db.counters, db.sessions, db.patterns, db.yarns, db.tools, db.suppliers],
       async () => {
         let manques = []
         const row = await db.trash.get(Number(trashId))
@@ -103,7 +103,12 @@ export const useTrashStore = defineStore('trash', () => {
             // a déjà borné correctement (jamais de pelotes inventées), ce n'est qu'un signal.
             manques = await reinjectYarnLinks(b.yarnLinks, b.project?.id, { collectShortfalls: true })
           } else if (TABLE[row.type]) {
-            await db[TABLE[row.type]].put(row.payload)
+            let payload = row.payload
+            // Lien fournisseur mort (fiche supprimée entre-temps, ou corbeille d'avant) : détaché, texte gardé.
+            if ((row.type === 'yarn' || row.type === 'tool') && payload?.supplierId != null && !(await db.suppliers.get(payload.supplierId))) {
+              payload = { ...payload, supplierId: null, supplierDetached: true }
+            }
+            await db[TABLE[row.type]].put(payload)
           }
         }
         await db.trash.delete(Number(trashId))

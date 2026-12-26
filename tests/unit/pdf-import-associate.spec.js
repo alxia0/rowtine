@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { associateImages } from '@/utils/pdf-import/associate'
+import { associateImages, buildTitleEvents } from '@/utils/pdf-import/associate'
+import { buildReaderFromPages } from '@/utils/pdf-import/assemble'
+import { promoteGridSections } from '@/utils/pdf-import/promote-grids'
 import { averageHash, hashDistance, DUP_HASH_BITS } from '@/utils/pdf-import/dup-images'
 
 // Page 0 : deux lignes de texte, y décroissant vers le bas de page.
@@ -824,5 +826,125 @@ describe('associateImages — région qui contient son titre', () => {
     const wide = region({ src: 'cadre', x: 357, w: 500 })
     const before = associateImages(secs, [{ ...wide, kind: undefined }], pages)
     expect(associateImages(secs, [wide], pages)).toEqual(before)
+  })
+})
+
+// Photo d'étape sous un nom de technique : son texte est dans l'aide-mémoire, plus dans les parties du
+// patron. Le format n'admet pas d'image dans une technique, elle va en galerie, jamais sous l'étape
+// d'une partie voisine que la remontée ligne à ligne finirait par trouver.
+describe('associateImages : photos d’un chapitre de l’aide-mémoire', () => {
+  const row = (text, y) => ({ text, size: 9, y, x: 50, parts: [{ x: 50, w: 200, str: text }] })
+  const doc = () => [
+    [row('Cover', 700)],
+    [row('Welcome', 700), row('Take a cup of tea and read the pattern once before you start.', 688)],
+    [row('Garter stitch', 700), row('Knit every row of the piece until the end.', 688)],
+    [row('Back panel', 700), row('Cast on forty stitches with the thick needles.', 688)],
+  ]
+  const parts = () => [
+    { title: 'Welcome', kind: 'autre', steps: [{ t: 'Take a cup of tea and read the pattern once before you start.' }] },
+    { title: 'Back panel', kind: 'corps', steps: [{ t: 'Cast on forty stitches with the thick needles.' }] },
+  ]
+  const photo = (page) => ({ src: `p${page}`, page, x: 50, y: 600, w: 200, h: 100 })
+  it('la photo du chapitre part en galerie, celle de la partie suivante reste à sa place', () => {
+    const { sections, gallery } = associateImages(parts(), [photo(3), photo(4)], doc(), {
+      chapterStarts: [{ page: 2, y: 700 }],
+    })
+    expect(sections.map((s) => s.steps[0].imgs)).toEqual([undefined, ['p4']])
+    expect(gallery.map((g) => g.src)).toEqual(['p3'])
+  })
+})
+
+// Relecture du 24/12 : quand le tricot reprend par un rang, sans titre, le chapitre se ferme aussi pour
+// les images. La section de repli n'a pas de ligne de titre : sans fin de chapitre explicite, les dessins
+// des pages suivantes partaient en galerie jusqu'au prochain titre. Chaîne réelle, page inventée.
+describe('associateImages : fin de chapitre sans titre', () => {
+  const page = (rows, top = 760) => {
+    let y = top
+    return rows.map(([text, gap = 12, size = 9]) => ({ text, size, bold: false, x: 50, y: (y -= gap), parts: [{ x: 50, w: 300, text, str: text }] }))
+  }
+  const doc = (resume = []) => [
+    page([['Lake vest', 0, 22], ['A soft vest to wear on cool evenings by the water.', 30]]),
+    page([
+      ['Back panel', 0, 14], ['Cast on 40 stitches with the thick needles and join them in the round.', 20],
+      ['Row 1: slip the first stitch, then knit to the end.'],
+    ]),
+    page([
+      ['What you need', 0, 20], ['Yarn: Soft Wool, 100 metres per 50 grams, held double.', 24], ['Buttons: 5 buttons, 15 mm in diameter', 24], ...resume,
+      ['Row 1: knit all the stitches until you reach the end of the row.', 24],
+      ['Row 2: purl all the stitches until you reach the end of the row.'],
+    ]),
+    page([['Row 3: knit two together along the whole of the row.'], ['Row 4: purl back and count the stitches you have left.']]),
+  ]
+  const image = (src, n, y) => ({ src, page: n, x: 50, y, w: 200, h: 100 })
+  const run = (images, resume) => {
+    const pages = doc(resume)
+    const { reader, chapterStarts, chapterEnds } = buildReaderFromPages(pages.map((p) => p.map((l) => ({ ...l }))), { fileName: 'x.pdf' })
+    const { sections, gallery } = associateImages(reader.sections, images, pages, { chapterStarts, chapterEnds })
+    const held = sections.flatMap((s) => (s.steps || []).filter((st) => st.imgs).map((st) => [s.title, st.t.slice(0, 5), st.imgs]))
+    return { held, gallery: gallery.map((g) => g.src) }
+  }
+  it('le dessin sous le rang 4, une page plus loin, va au rang 4', () => {
+    expect(run([image('dessin', 4, 600)])).toEqual({ held: [['Instructions', 'Row 4', ['dessin']]], gallery: [] })
+  })
+  it('titre de partie en double, renuméroté par l\'import : le dessin suit quand même son rang', () => {
+    expect(run([image('dessin', 4, 580)], [['Back panel', 24], ['Cast on 30 stitches with the thin needles this time around.']]))
+      .toEqual({ held: [['Back panel (2)', 'Row 4', ['dessin']]], gallery: [] })
+  })
+  it('rang sans titre derrière un glossaire du chapitre : le dessin suit son rang', () => {
+    expect(run([image('dessin', 4, 580)], [['Abbreviations', 24], ['K = knit'], ['P = purl']]))
+      .toEqual({ held: [['Instructions', 'Row 4', ['dessin']]], gallery: [] })
+  })
+  it('la photo des boutons, avant la reprise, reste en galerie', () => {
+    expect(run([image('boutons', 3, 715)])).toEqual({ held: [], gallery: ['boutons'] })
+  })
+})
+
+// Cas réel, p48 à p75 : « Left side », légende de chaque diagramme, est aussi le titre d'une partie de l'encolure.
+// Une image sous cette légende repartait dans l'encolure, puis dans le premier diagramme de même légende.
+describe('légende qui reprend le titre d’une section passée', () => {
+  const l = (text, y, size = 9) => ({ text, y, size, bold: false, parts: [{ x: 60, text }] })
+  const pages = [
+    [l('Example Sweater', 760, 24)],
+    [l('Left side', 700, 20), l('Pick up 22 sts along the left edge of the neckline.', 680), l('Row 1: knit to the end of the row.', 660)],
+    [l('Sleeves', 700, 20), l('Row 1: cast on 40 sts and join in the round.', 680), l('Left side', 600), l('Place the marker at the underarm.', 580)],
+    [l('Finishing', 700, 20), l('Weave in all the loose ends.', 680), l('Left side', 600), l('Place the marker at the underarm.', 580)],
+  ]
+  const image = { src: 'IMG', page: 4, x: 60, y: 570, w: 100, h: 50 }
+  const built = () => buildReaderFromPages(pages.map((p) => p.map((x) => ({ ...x }))), { fileName: 'x.pdf' })
+  it('l’image reste dans la section en cours', () => {
+    const { reader, sectionStarts } = built()
+    expect(reader.sections.map((s) => s.title)).toEqual(expect.arrayContaining(['Left side', 'Sleeves', 'Finishing']))
+    const { sections } = associateImages(reader.sections, [image], pages, { sectionStarts })
+    expect(sections.filter((s) => s.steps.some((st) => st.imgs)).map((s) => s.title)).toEqual(['Finishing'])
+  })
+  it('entre deux rangs de même texte, celui de la section en cours est choisi', () => {
+    const secs = ['Left side', 'Sleeves', 'Finishing'].map((title, i) => ({ id: `s${i}`, title, steps: [{ t: 'Row 1: cast on 40 sts and join.' }] }))
+    const twice = [[l('Left side', 700), l('Sleeves', 500)], [l('Finishing', 700), l('Left side', 600), l('Row 1: cast on 40 sts and join.', 580)]]
+    const sectionStarts = [{ page: 0, y: 700, id: 's0' }, { page: 0, y: 500, id: 's1' }, { page: 1, y: 700, id: 's2' }]
+    const { sections } = associateImages(secs, [{ ...image, page: 2 }], twice, { sectionStarts })
+    expect(sections.filter((s) => s.steps.some((st) => st.imgs)).map((s) => s.title)).toEqual(['Finishing'])
+  })
+  it('une légende lue AVANT sa section, dans une autre, n’est pas ce titre ; un sommaire en tête reste lu', () => {
+    const secs = [{ id: 'a', title: 'Cable chart' }, { id: 'b', title: 'Right side' }]
+    const lines = [[l('Right side', 700)], [l('Cable chart', 700), l('(right side)', 400)], [l('Right side', 600)]]
+    const events = buildTitleEvents(secs, lines, [], [{ page: 1, y: 700, id: 'a' }, { page: 2, y: 600, id: 'b' }])
+    expect(events.map((e) => [e.page, e.secIdx])).toEqual([[0, 1], [1, 0], [2, 1]])
+  })
+  it('deux titres à la même hauteur (deux colonnes) restent deux titres', () => {
+    const secs = [{ id: 'a', title: 'Tête' }, { id: 'b', title: 'Corps' }]
+    const events = buildTitleEvents(secs, [[l('Tête', 700), l('Corps', 700)]], [], [{ page: 0, y: 700, id: 'a' }, { page: 0, y: 700, id: 'b' }])
+    expect(events.map((e) => e.secIdx).sort()).toEqual([0, 1])
+  })
+  it('un titre répété avant la section suivante reste un titre (section qui continue page suivante)', () => {
+    const secs = [{ id: 'a', title: 'Left side' }, { id: 'b', title: 'Sleeves' }]
+    const events = buildTitleEvents(secs, [[l('Left side', 700)], [l('Left side', 700), l('Sleeves', 300)]], [],
+      [{ page: 0, y: 700, id: 'a' }, { page: 1, y: 300, id: 'b' }])
+    expect(events.map((e) => e.secIdx)).toEqual([0, 0, 1])
+  })
+  it('une grille promue suit la section en cours', () => {
+    const { reader, sectionStarts } = built()
+    const out = promoteGridSections(reader, [{ ...image, kind: 'grid' }], pages, { sectionStarts })
+    const titles = out.sections.map((s) => s.title)
+    expect(titles.indexOf('Diagramme 1')).toBe(titles.indexOf('Finishing') + 1)
   })
 })

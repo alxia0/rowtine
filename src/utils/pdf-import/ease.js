@@ -39,6 +39,19 @@
 // une frontière de mot).
 const EASE_RE = /\b(?:aisance|holgura|bewegungsspielraum|anliegend|ease)\b/i
 
+// Conseil de taille SANS le mot « ease » (Salty Days Sweater) : « Choose a size that is 15-20 cm / 6-8” bigger
+// than your bust circumference for a relaxed look » donne bel et bien l'aisance voulue. Motif étroit, mesuré
+// sur ce patron seul (EN, « size » + « bigger/larger than your bust/chest ») : pas d'élargissement du
+// vocabulaire ci-dessus, qui reste fermé. Cherché EN DERNIER, dans toute section (la phrase atterrit dans le
+// texte de présentation) : un patron qui dit « ease » garde son comportement d'avant. La phrase et les lignes
+// de conseil qui la suivent sont marquées `sizeAdvice` (jamais `consumed` ici) : reference.js les verse dans
+// « Conseils » (`tips`) et les retire du corps.
+const SIZE_ADVICE_RE = /\bsize\b[^.!?]*\b(?:bigger|larger)\s+than\s+your\s+(?:bust|chest)\b/i
+// Lignes de conseil qui suivent : « Tip! … », « Sample in size S, … » : elles parlent de taille ou de
+// l'échantillon, on s'arrête à la première qui n'en parle pas, et à 4 lignes.
+const SIZE_ADVICE_FOLLOW_RE = /^(?:tip|note|sample|model)\b|\b(?:size|sizes|bust|chest)\b/i
+const SIZE_ADVICE_FOLLOW_MAX = 4
+
 // sections : sortie de segmentSections()+reflowLines() (cf. assemble.js), AVANT tout
 // appel à extractReference() — on ne dépend PAS de ce qu'extractReference() consomme ou
 // non, seulement du texte reflowé. Cherche la première ligne verbatim qui matche le
@@ -67,7 +80,25 @@ function scanForEaseLine(sections) {
     }
     return null
   }
-  return scan((s) => s.ref === 'mesures') || scan((s) => s.ref != null && s.ref !== 'mesures')
+  // Dernier recours : la page « How to find your size » (section `guide`, chapters.js), qui n'est pas
+  // du tricot et qui était lue tant qu'elle passait pour une technique.
+  const old = scan((s) => s.ref === 'mesures') || scan((s) => s.ref != null && s.ref !== 'mesures') || scan((s) => s.guide)
+  if (old) return old
+  for (const sec of sections || []) {
+    const lines = sec.lines || []
+    for (let i = 0; i < lines.length; i++) {
+      const t = String(lines[i]?.text ?? '').trim()
+      if (!t || !SIZE_ADVICE_RE.test(t)) continue
+      const follow = []
+      for (let j = i + 1; j < lines.length && follow.length < SIZE_ADVICE_FOLLOW_MAX; j++) {
+        const u = String(lines[j]?.text ?? '').trim()
+        if (!u || !SIZE_ADVICE_FOLLOW_RE.test(u)) break
+        follow.push(lines[j])
+      }
+      return { line: lines[i], text: t, advice: [lines[i], ...follow] }
+    }
+  }
+  return null
 }
 
 export function detectEaseHint(sections) {
@@ -89,6 +120,7 @@ export function detectEaseHint(sections) {
 // STRICTEMENT rien (aucune ligne marquée) — même retour ('') que detectEaseHint.
 export function consumeEaseHintLine(sections) {
   const found = scanForEaseLine(sections)
-  if (found) found.line.consumed = true
+  if (found?.advice) for (const l of found.advice) l.sizeAdvice = true
+  else if (found) found.line.consumed = true
   return found?.text || ''
 }

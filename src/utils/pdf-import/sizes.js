@@ -598,10 +598,38 @@ function sizeLineTokensReglued(base, conts) {
   return best
 }
 
+// Le patron nomme lui-même ses tailles « 1 … n » (cas réel : « SIZE 1-7 », « Size 4 – back panel ») :
+// les libellés de repli T1..Tn n'ont alors pas lieu d'être. Preuves admises, pour n tailles déjà
+// établies par les vecteurs du corps : une plage « size 1-n » seule sur sa ligne, une ligne « 1 (2) 3
+// (4) … n », ou un titre « Size k … » pour CHAQUE k de 1 à n et aucun au-delà. « Size 2-8 »
+// (âges), « Size 4 mm » (aiguilles) n'en sont pas.
+const SIZE_NAME = String.raw`(?:sizes?|tailles?|gr[öo](?:ß|ss)en?|tallas?)`
+const NUMBER_RANGE_RE = new RegExp(String.raw`^${SIZE_NAME}\s*:?\s*1\s*(?:[-–]|to|à|a|bis|al?)\s*(\d{1,2})$`, 'i')
+const NUMBERED_SIZE_RE = new RegExp(String.raw`^${SIZE_NAME}\s+(\d{1,2})(?!\s*(?:[\d.,/]|mm\b|cm\b|us\b|needles?\b|hook\b|aiguilles?\b|crochet\b|agujas?\b|nadeln?\b))`, 'i')
+const numericLabels = (n) => Array.from({ length: n }, (_, i) => String(i + 1))
+export function isNumberRangeLine(text, n) {
+  const m = NUMBER_RANGE_RE.exec(foldEszett(String(text ?? '').trim()))
+  return !!m && Number(m[1]) === n
+}
+function namesSizesByNumber(lines, n) {
+  const header = numericLabels(n).join(' ')
+  const seen = new Set()
+  for (const l of lines) {
+    const t = l.text.trim()
+    if (isNumberRangeLine(t, n)) return true
+    if (n >= 3 && /^[\d\s()]+$/.test(t) && t.replace(/[()]/g, ' ').trim().replace(/\s+/g, ' ') === header) return true
+    const m = NUMBERED_SIZE_RE.exec(foldEszett(t))
+    if (m) seen.add(Number(m[1]))
+  }
+  return seen.size === n && [...seen].every((k) => k >= 1 && k <= n)
+}
+
 export function detectSizeLabels(pages) {
   const all = (pages || []).flat()
   for (let i = 0; i < all.length; i++) {
     const l = all[i]
+    // « Tailles 1 à 4 » est une PLAGE, pas la liste des deux tailles « 1 » et « 4 » : lue plus bas.
+    if (NUMBER_RANGE_RE.test(foldEszett(l.text.trim()))) continue
     // « TAILLES » seul sur sa ligne : les valeurs sont sur la ligne suivante. Test contre
     // une copie foldée (ẞ→ß, cf. text-norm.js — /i seul ne le fait pas) : la ligne suivante
     // (all[i + 1]) reste lue verbatim, seule cette décision de classification est foldée.
@@ -740,6 +768,9 @@ export function detectSizeLabels(pages) {
     }
   }
   // ≥3 occurrences cohérentes exigées : évite de « voir » des tailles dans un patron mono-taille.
-  if (modal >= 2 && best >= 3) return { labels: Array.from({ length: modal }, (_, i) => `T${i + 1}`), from: 'modal' }
+  if (modal >= 2 && best >= 3) {
+    if (namesSizesByNumber(all, modal)) return { labels: numericLabels(modal), from: 'number' }
+    return { labels: Array.from({ length: modal }, (_, i) => `T${i + 1}`), from: 'modal' }
+  }
   return { labels: [], from: 'none' }
 }

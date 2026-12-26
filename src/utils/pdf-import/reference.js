@@ -7,8 +7,7 @@
 // Chaque ligne routée est CONSOMMÉE (l.consumed) pour ne pas réapparaître dans le travail.
 import { buildReference } from '../reader-reference'
 import { findSizeVectors, sizeLineTokens, hasAgeUnitWord, toPaperNotation } from './sizes'
-import { looksLikeTableRow, ROW_START_RE, isSizeOnlyLine } from './segment'
-import { isGridToken } from './glossary-columns'
+import { ROW_START_RE, isSizeOnlyLine } from './segment'
 import { foldEszett } from './text-norm'
 import { hasActionableVerb } from './actionable-prose'
 // Retour d'usage — `slug` (accents + casse repliés, déjà utilisé pour la même
@@ -78,10 +77,19 @@ const SENTENCE_SPLIT_RE = /(?<=\.)\s+(?=[A-ZÀ-ÖØ-Þ])/
 // Aig.G, … » — 30+ mots, légitime) qu'un seuil de mots rejetterait à tort (retour scan-
 // batch, winter-split-cowl/hearth-sweater). Le multi-phrases cible précisément la prose
 // narrative (consignes, renvois) sans toucher ces définitions techniques verbeuses.
-const isNonGlossaryDef = (def) => {
+// Longueur maximale de la clé d'une entrée « clé = définition à plusieurs phrases » (section Abréviations
+// explicite). Mesuré le 25/12/2026 sur 3122 PDF du banc : la plus longue clé légitime gagnée fait 27
+// caractères (glossaire suédois) ; 12 en perdait 6 vraies entrées dans
+// 4 PDF (clés de 13 à 27). ABBR_LINE_RE laisse passer des clés jusqu'à 40 caractères.
+const MULTI_SENTENCE_KEY_MAX = 28
+// `allowMultiSentence` : dans une section Abréviations explicite, une clé COURTE suivie de « = »
+// peut porter une définition à plusieurs phrases (« CDD = Central Double Decrease. Worked over… »,
+// « tbl = through back loop. Knit or purl… ») — la prose parasite du poncho avait un « : » ou un
+// tiret, jamais ce « = » court. Le « : » final reste rejeté dans tous les cas.
+const isNonGlossaryDef = (def, allowMultiSentence = false) => {
   const d = String(def).trim()
   if (/:\s*$/.test(d)) return true
-  return SENTENCE_SPLIT_RE.test(d)
+  return !allowMultiSentence && SENTENCE_SPLIT_RE.test(d)
 }
 
 // PT4 (Pull torsades ajourées, Phildar 3 colonnes) — une CLÉ qui est un LABEL DE TAILLE
@@ -188,11 +196,15 @@ const isRowInstructionDef = (def) => {
 // isNonGlossaryDef, appliqué ici à la CLÉ plutôt qu'à la définition).
 const keyHasEmbeddedSentence = (key) => SENTENCE_SPLIT_RE.test(String(key))
 
+// Un libellé de note (« Note = This sweater is worked top down. Try it on often. ») a la forme
+// « clé courte = » mais sa définition est de la prose de présentation : il ne relâche pas le
+// rejet des définitions à plusieurs phrases (une vraie abréviation n'est jamais un de ces mots).
+const NOTE_LABEL_KEY_RE = /^(?:notes?|nota|nb|tips?|hints?|remarks?|remarques?|astuces?|conseils?|hinweis|anmerkung|tipp|important|attention|warning)$/i
 // Une ligne « clé = déf » à REJETER du balayage d'abréviations (rang compact, total de
 // tailles, définition trop longue/prose pour un glossaire, clé = label de taille du
 // patron — cf. isSizeLabelKey ci-dessus —, ou clé qui contient elle-même une phrase entière).
-const rejectAsAbbr = (key, def, sizeLabels) =>
-  isRowMarkerKey(key) || isBareRowKey(key) || isSizeTotalDef(def) || isNonGlossaryDef(def) ||
+const rejectAsAbbr = (key, def, sizeLabels, allowMultiSentence = false) =>
+  isRowMarkerKey(key) || isBareRowKey(key) || isSizeTotalDef(def) || isNonGlossaryDef(def, allowMultiSentence) ||
   isSizeLabelKey(key, sizeLabels) || keyHasEmbeddedSentence(key)
 // Renvoie un match façon `.exec` ([full, key, def]) en essayant d'abord le séparateur
 // historique `=`/`:` puis, à défaut, le tiret cadratin/demi-cadratin sous gardes.
@@ -211,9 +223,14 @@ const rejectAsAbbr = (key, def, sizeLabels) =>
 // la forme « clé = définition » (glossaire) avant d'accepter une clé de rubrique référence
 // — sinon une entrée de glossaire fortuite (« DPN = double pointed needle », mot « needle »)
 // ouvre à tort ## Aiguilles. Aucune logique modifiée ici, seul le mot-clé `export` change.
-export function execAbbrLine(t) {
+export function execAbbrLine(t, explicitSection = false) {
   const m = ABBR_LINE_RE.exec(t)
-  if (m) return rejectAsAbbr(m[1], m[2]) ? null : m
+  if (m) {
+    // Relâché SEULEMENT dans une section Abréviations explicite (appelant : ref === 'abbr') : ailleurs
+    // (balayage global, boilerplate, assemblage) une ligne de rang « cm = 4 po. Rabattre. » ressemblerait à une entrée.
+    const shortKeyEquals = explicitSection && m[1].trim().length <= MULTI_SENTENCE_KEY_MAX && /^[^=:]*=/.test(t) && !NOTE_LABEL_KEY_RE.test(m[1].trim())
+    return rejectAsAbbr(m[1], m[2], undefined, shortKeyEquals) ? null : m
+  }
   const d = ABBR_DASH_LINE_RE.exec(t)
   if (d && !isNumericKey(d[1]) && !rejectAsAbbr(d[1], d[2])) return d
   // Tiret ASCII espacé (« m - maille », « Sl st - slip stitch ») : angle mort comblé
@@ -235,58 +252,12 @@ export function execAbbrLine(t) {
 // vraie donnée de taille par taille, jamais une entrée de glossaire.
 export const looksLikeBareCountDef = (def) => /^\d/.test(String(def).trim())
 
-// Ligne de TABLEAU DE DONNÉES : du texte portant des lettres PUIS une suite finale
-// d'au moins DEUX jetons de grille consécutifs (nombres, ratios « 56/14 », multiplicateurs
-// « 3x » — même discriminant que glossary-columns.js, réutilisé TEL QUEL via isGridToken).
-// Cas réel R0398 (2026-12-20) : le tableau de pointures REGIA, absorbé par la rubrique
-// ABRÉVIATIONS à la segmentation, dont les rangées (« Mailles pour le talon 28 28 30… »)
-// ne matchent aucun filet de la branche abbr et disparaissaient silencieusement. Garde
-// ÉTROITE, suppress-only dans l'esprit des voisines : un rang (« Monter 56 m. »), un
-// fragment (« env. 33 cm ») ou une vraie définition se terminent par des lettres et ne
-// matchent pas ; exiger DEUX jetons écarte les totaux isolés (« Total : 56 »).
-function isGridDataRowLine(t) {
-  const text = String(t)
-  if (!/\p{L}/u.test(text)) return false
-  const tokens = text.trim().split(/\s+/)
-  let run = 0
-  for (let i = tokens.length - 1; i >= 0; i--) {
-    if (isGridToken(tokens[i])) run++
-    else break
-  }
-  return run >= 2
-}
-
-// Ligne structurellement candidate à une abréviation (« clé = déf »/« clé – déf ») mais
-// rejetée par le SEUL garde de forme (déf trop longue / finissant par « : »), à distinguer
-// des rejets rang-compact/total-tailles (déjà silencieusement absents, hors périmètre ici,
-// cf. plafond #5). Cette ligne n'est pas une abréviation mais reste du texte utile
-// (retour Alexia poncho) : elle doit survivre en note plutôt que disparaître avec la
-// section abbr sur-étendue (cf. extractReference, routage sec.ref === 'abbr').
-function formRejectedAbbrLine(t) {
-  const m = ABBR_LINE_RE.exec(t)
-  if (m) return !isRowMarkerKey(m[1]) && !isSizeTotalDef(m[2]) && isNonGlossaryDef(m[2]) ? m : null
-  const d = ABBR_DASH_LINE_RE.exec(t)
-  if (d && !isNumericKey(d[1])) {
-    return !isRowMarkerKey(d[1]) && !isSizeTotalDef(d[2]) && isNonGlossaryDef(d[2]) ? d : null
-  }
-  return null
-}
-
 // Retour banc (picture-ornament-fr-047559ed, Hobbii crochet) — la légende des symboles de
 // répétition (« [ ] indique que les mailles sont travaillées dans la même maille », « { }
 // indique que les mailles sont répétées plus tard sur le tour ») disparaissait entièrement :
-// ni « = »/« : » ni tiret entre la clé et la définition (execAbbrLine/formRejectedAbbrLine
-// exigent l'un des deux), et sur CE PDF précis, la définition ne finit par AUCUNE ponctuation
-// (vérifié sur le texte extrait : la phrase, coupée en deux lignes par le PDF, est recollée
-// par le reflow sans qu'aucun point final n'apparaisse nulle part dans la source — pas une
-// garantie générale sur le reflow, seulement ce qui a été constaté sur ce cas) —
-// looksLikeSetupProseLine, qui exige SENTENCE_END_RE, la rejette donc aussi. Résultat mesuré
-// (dump-sec) : la ligne franchit les trois filets de la section abbr sans être capturée nulle
-// part, puis le filet de secours final (isNonWorkSection, gauge/aiguilles/fil/phrase
-// multi-clauses) ne la reconnaît pas non plus — elle s'évanouit.
+// ni « = »/« : » ni tiret entre la clé et la définition (execAbbrLine exige l'un des deux).
 // PRUDENCE (principe du projet, cf. glossary-columns.js : « un faux glossaire est pire qu'un
-// glossaire manquant ») : on ne relâche PAS SENTENCE_END_RE (régresserait penny-the-panda,
-// cf. commentaire de looksLikeSetupProseLine) et on ne force AUCUNE clé/déf générique dans la
+// glossaire manquant ») : on ne force AUCUNE clé/déf générique dans la
 // table — seule une clé qui EST littéralement une paire de crochets/accolades VIDE (« [ ] »,
 // « { } », la notation de répétition du patron, jamais une vraie abréviation lexicale) suivie
 // d'un verbe de légende fermé compte : ceci ne peut pas fabriquer une fausse entrée sur un mot
@@ -307,88 +278,16 @@ function execNotationLegendLine(t) {
   return m && NOTATION_LEGEND_VERB_RE.test(m[2]) ? m : null
 }
 
-// Une ligne « clé = déf »/« clé – déf » dont la clé est un marqueur de rang (« Rang 1 »,
-// « T1 »…) ressemble à une phrase de prose (≥4 mots) mais est en réalité un rang du CORPS
-// du patron, pas une consigne de mise en route. execAbbrLine/formRejectedAbbrLine
-// l'excluent déjà toutes deux (rejectAsAbbr/isRowMarkerKey) — ce garde évite qu'elle
-// retombe malgré tout dans le chemin « prose nue » ci-dessous.
-const isRowMarkerLine = (t) => {
-  const m = ABBR_LINE_RE.exec(t) || ABBR_DASH_LINE_RE.exec(t)
-  return !!m && isRowMarkerKey(m[1])
-}
-
-// Gate corpus (dino-pram-chain, decorative-pumpkins) — une VRAIE abréviation « clé - déf »
-// à tiret ASCII simple (pas le tiret cadratin/demi-cadratin U+2013/U+2014 qu'exige
-// ABBR_DASH_LINE_RE) est structurellement une entrée de glossaire, pas une phrase de
-// prose, même si elle compte ≥4 mots (« Sl st - slip stitch », « Hdc - Half double
-// crochet »). C'est un angle mort PRÉEXISTANT (tiret ASCII non supporté par le glossaire,
-// hors périmètre ici) : il ne faut pas le transformer en régression en la faisant router
-// comme note. Espaces obligatoires autour du tiret (mêmes raisons que SM2 : ne pas
-// confondre avec une plage numérique).
+// Restes d'une rangée de mesures qui n'apportent rien de plus que ses valeurs : une unité, une ponctuation.
+const LENGTH_UNIT = '(?:cm|mm|in|inch(?:es)?|po|pouces?|pulgadas?|zoll|tum|["”″])'
+const UNITS_ONLY_RE = new RegExp(`^(?:[\\s.,;:()/]|${LENGTH_UNIT}(?!\\p{L}))*$`, 'iu')
+const LEADING_UNIT_RE = new RegExp(`^\\s*${LENGTH_UNIT}(?!\\p{L})[\\s.,;)]*`, 'iu')
+const UNIT_TWIN_RE = /^\s*(?:cm|mm)\s*(?:[/(]|(?:ou|or|oder|o|eller|lub|tai|of)(?!\p{L}))\s*$/iu
+const INCH_MARK_RE = /["”″]|(?<!\p{L})(?:in|inch(?:es)?|po|pouces?|pulgadas?|zoll|tum)(?!\p{L})/iu
+// Entrée « clé - déf » à tiret ASCII (« Sl st - slip stitch »). Espaces obligatoires autour du tiret
+// (mêmes raisons que SM2 : ne pas confondre avec une plage numérique).
 const ABBR_DASH_ASCII_RE = /^([^\s].{0,23}?)\s-\s(\S.*)$/
-// Revue #5 (poncho) — l'exclusion ASCII-dash était AVEUGLE : toute ligne « mot-court -
-// suite » était traitée comme une entrée de glossaire, même quand la « définition » est en
-// réalité une phrase de prose (« Astuce - Bien serrer le premier rang. Cela donne un joli
-// bord fini. »). Son cousin ABBR_DASH_LINE_RE (tiret cadratin/demi-cadratin) ne fait pas
-// cette erreur : execAbbrLine/formRejectedAbbrLine y appliquent déjà isNonGlossaryDef pour
-// distinguer glossaire (déf courte à une seule clause) de prose (déf multi-phrases ou finissant
-// par « : »). On calque exactement la même logique ici : ne considérer la ligne comme une
-// entrée de glossaire (donc à exclure de la prose) QUE si isNonGlossaryDef(def) est faux.
-// LIMITE ASSUMÉE (non corrigée ici, cf. revue) : isNonGlossaryDef discrimine par STRUCTURE
-// (multi-phrases/« : » final), pas par longueur — une prose à tiret ASCII tenant en UNE
-// seule phrase (« Astuce - bien serrer le premier rang pour un joli bord fini. ») reste donc
-// glossaire-like et n'est pas récupérée, comme une vraie abréviation à déf courte (« Sl st -
-// slip stitch », angle mort déjà documenté plus haut).
-const looksLikeKeyDefLine = (t) => {
-  if (ABBR_LINE_RE.test(t) || ABBR_DASH_LINE_RE.test(t)) return true
-  const a = ABBR_DASH_ASCII_RE.exec(t)
-  return !!a && !isNonGlossaryDef(a[2])
-}
-
-// Bare item numéroté (« 1. Monter 126 ml … ») : cf. BARE_ITEM_RE dans segment.js (qui
-// referme déjà la section abbr AVANT extractReference dans le pipeline réel). Ici,
-// prudence supplémentaire pour les sections construites directement (tests, ou tout
-// futur appelant qui outrepasserait segment.js) : une telle ligne est un rang du corps,
-// pas une phrase de mise en route.
-const BARE_ITEM_LINE_RE = /^\s*\d{1,3}[.)]\s+\S/
-
-// Gate corpus (penny-the-panda) — une définition de glossaire repliée sur 2 lignes par
-// reflow (« (xx) = Klammern nach der Runde = Anzahl » PUIS « Maschen am Ende der Runde »)
-// laisse une queue de continuation SANS ponctuation finale : ce n'est pas une phrase
-// autonome, juste un fragment orphelin de la ligne précédente. Une vraie consigne de mise
-// en route (retour Alexia) est toujours une phrase complète, ponctuée. On l'exige pour ne
-// pas avaler ces queues de définition repliées.
-// ANGLE MORT ASSUMÉ (revue, non relâché) : cette exigence de ponctuation finale fait
-// perdre une VRAIE phrase de mise en route quand le PDF ne la termine pas par un point
-// (reflow qui coupe avant la ponctuation, tiret de fin de page, etc.) — elle disparaît
-// silencieusement au lieu de survivre en note, exactement comme les cas qu'on protège ici.
-// C'est un compromis DÉLIBÉRÉ : SENTENCE_END_RE est le seul garde-fou qui empêche d'avaler
-// les queues de définition repliées (régression penny-the-panda) ; on ne le relâche pas tant
-// que le dé-colonnage ne permet pas de recoller la ligne à sa continuation en amont
-// pour distinguer les deux cas autrement que par la ponctuation.
 const SENTENCE_END_RE = /[.!?]['"’”)]*$/
-
-// Retour Alexia (poncho Timeless Twister) — une section abbr sur-étendue contient aussi
-// de la PROSE DE MISE EN ROUTE sans structure « clé: déf »/« clé – déf » du tout
-// (« Commencer en prenant le fil au centre de la pelote, pour aller de l'intérieur vers
-// l'extérieur. »). Ni execAbbrLine (pas de clé/déf) ni formRejectedAbbrLine (idem) ne la
-// routent : elle disparaissait silencieusement. PRUDENCE : on exige une vraie phrase
-// complète (≥4 mots alphabétiques, ponctuation finale) et on exclut explicitement tout ce
-// qui ressemble au CORPS du patron (item numéroté nu, rangée de mesures/tableau, marqueur
-// de rang) ou à une entrée de glossaire mal formée (tiret ASCII, queue de définition
-// repliée) pour ne jamais avaler un rang, un fragment de mesure ou une abréviation sous
-// couvert de « prose ».
-function looksLikeSetupProseLine(t) {
-  const s = String(t).trim()
-  if (!s) return false
-  if (BARE_ITEM_LINE_RE.test(s)) return false
-  if (looksLikeTableRow(s)) return false
-  if (isRowMarkerLine(s)) return false
-  if (looksLikeKeyDefLine(s)) return false
-  if (!SENTENCE_END_RE.test(s)) return false
-  const words = s.match(/\p{L}+/gu) || []
-  return words.length >= 4
-}
 
 // Au2 — signature d'une ligne-COLORIS/quantité (« 1 (2) 3 pelote(s) de coul. 01 ») : un compte
 // de pelotes/écheveaux précédé de nombres. À NE PAS confondre avec une ligne-fil de QUALITÉ
@@ -610,6 +509,17 @@ const isNeedleSpecForScavenge = (t) => isNeedleLine(t) && !INSTRUCTION_LEAD_RE.t
 // n'a pas de métrage) ou par le mot « coloris »/« colorway ».
 const YARN_HINT_RE = /\(\s*\d+\s*g\s*\/\s*\d+\s*m\s*\)|colou?ris|colou?rway|coloway/i
 const isYarnLine = (t) => YARN_RE.test(t) || YARN_HINT_RE.test(t)
+
+// Bloc (Fil, Échantillon, Aiguilles) d'une ligne de matériel imprimée sous le glossaire
+// (teddy-snuggle-rag-rabbit), sinon null : une phrase, une amorce finie par « : », un fil sans quantité
+// et une rangée de tableau (« Aiguilles 3,5 mm 28 30 32 ») n'en sont pas.
+const TABLE_ROW_END_RE = /(?:\s\d[\d/x.]*){3,}$/
+const specField = (t) => {
+  if (String(t).length > NEEDLE_SF_MAX_LEN || SENTENCE_END_RE.test(t) || t.trim().endsWith(':') || TABLE_ROW_END_RE.test(t)) return null
+  if (isYarnLine(t) && /\d\s*(?:g|gr|oz)\b/i.test(t)) return 'yarn'
+  if (GAUGE_RE.test(t)) return 'gauge'
+  return isNeedleLine(t) ? 'needles' : null
+}
 
 // M4 (chantier « récupération blocs Fil/Aiguilles ») — Gilet manches 3-4
 // Madelaine.pdf (corpus réel, patron trilingue) : le patron ouvre TROIS sections
@@ -908,9 +818,9 @@ const TECH_LABEL_RE = /^([^:]{1,24}?)\s*:\s+(\S.*)$/
 const G4B_NUM = String.raw`\d+(?:[.,]\d+)?(?:-\d+(?:[.,]\d+)?)?`
 const G4B_LABEL_NUMS_RE = new RegExp(String.raw`^(.*?\S)\s+(${G4B_NUM}(?:\s+${G4B_NUM})*)$`)
 
-export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [], preNotes = [] } = {}) {
+export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [], preNotes = [], preSizeTable = [] } = {}) {
   const abbr = []
-  // Lignes non-glossaire routées en note visible (cf. formRejectedAbbrLine ci-dessus).
+  // Lignes non-glossaire routées en note visible (cf. extractReference, routage sec.ref === 'abbr').
   // Préfixées par les remarques du glossaire en colonnes (lu avant le reflow
   // dans assemble.js) : ces phrases (NOTE, légende…) n'ont pas de section à rejoindre,
   // elles sont donc déjà routées ici par l'appelant.
@@ -944,7 +854,8 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
   // réserve gauge : la branche gauge du filet reste seule responsable de ce champ.
   const needleFragments = []
   const yarnFragments = []
-  const sizeTable = []
+  // Rangées lues par géométrie avant la segmentation (size-grid.js), même esprit que preAbbr.
+  const sizeTable = [...preSizeTable]
   // Préfixes de taille reconnus (G4c) : un pattern ancré par libellé, seulement si le
   // compte de libellés colle à n (sinon aucun index fiable où ranger la valeur).
   const sizePrefixRe = sizeLabels.length === n
@@ -953,7 +864,7 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
   const materials = []
   // Bloc `tips` (« Conseils »), même forme que `materials` : un tableau de
   // lignes verbatim, ouvert par bareLabelFor/BARE_TIPS_LABEL_RE, jamais par une
-  // section dédiée (aucun `sec.ref==='conseils'` détecté par segment.js, hors périmètre).
+  // section dédiée, sauf les entrées d'un chapitre « Tips and tricks » (chapters.js, ref 'tips').
   const tips = []
   // Entrées `{title, body}` du bloc Techniques (accumulées sur TOUTES les sections
   // ref==='techniques', même « éclatées » en plusieurs sections distinctes — soft-twist-
@@ -985,16 +896,51 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
   // immédiatement la valeur métrique (barre, nombre, guillemet ou « in »), pour que la règle
   // « aucun second chiffre » des valeurs uniques ne la prenne pas pour un taux. Ne doit PAS
   // attraper : « 28 mailles pour 10 cm », « 45 cm / 2 rangs » (pas d'unité pouce).
+  // La moitié retirée ici est rendue par pushSingle, en seconde rangée.
   const stripImperialHalf = (tail) =>
     tail.replace(/^\s*\/\s*\d+(?:[.,]\d+)?\s*(?:”|"|″|in\b|inch(?:es)?\b)/i, '')
+  // Rangée(s) d'une mesure donnée pour chaque taille. « 52 (56) 59 cm / 20.4” (22”) 23.2” » porte la
+  // même mesure deux fois : le second jeu garde le libellé du premier, marqué « in ». `raw` part en
+  // note quand du texte de la ligne ne tient pas dans les rangées (« cm, se détend à l'usage »).
+  const pushVectors = (firstLabel, text, vecs, raw) => {
+    let label = firstLabel
+    let last = 0
+    let whole = true
+    const before = sizeTable.length
+    for (const v of vecs) {
+      const gap = text.slice(last, v.start)
+      if (last > 0 && label && UNIT_TWIN_RE.test(gap)) {
+        const inch = INCH_MARK_RE.test(text.slice(v.start))
+        sizeTable.push({ label: inch ? `${label}, in` : label, values: inch ? v.values.map((x) => (INCH_MARK_RE.test(x) ? x : `${x}”`)) : v.values })
+      } else {
+        const own = gap.replace(LEADING_UNIT_RE, '').replace(/[\s:]+$/, '').trim()
+        if (last > 0) label = /\p{L}/u.test(own) ? own : ''
+        else if (own && own !== firstLabel) whole = false
+        if (label) sizeTable.push({ label, values: v.values })
+        else whole = false
+      }
+      last = v.end
+    }
+    if (!UNITS_ONLY_RE.test(text.slice(last))) whole = false
+    if (sizeTable.length === before) return false
+    if (!whole) notes.push(raw)
+    return true
+  }
+  // Mesure unique valable pour toutes les tailles : même règle que pushVectors pour le reste de la ligne.
+  const pushSingle = (label, text, single, raw) => {
+    sizeTable.push({ label, values: Array(n).fill(single[1]) })
+    const tail = text.slice(single[0].length)
+    const twin = /^\s*\/\s*(\d+(?:[.,]\d+)?)\s*(?:”|"|″|in\b|inch(?:es)?\b)/i.exec(tail)
+    if (twin) sizeTable.push({ label: `${label}, in`, values: Array(n).fill(`${twin[1]}”`) })
+    if (!UNITS_ONLY_RE.test(stripImperialHalf(tail))) notes.push(raw)
+  }
   // Renvoie true SEULEMENT si une vraie valeur de mesure a été captée (sert au
   // point d'appel « measure-row » à ne consommer la ligne que si elle est bien une
   // mesure — sinon « Tour de diminution: … » (un rang de tricot) matcherait le label
   // et disparaîtrait sans jamais alimenter le tableau des tailles).
   const pushMeasure = (label, rest) => {
-    const vecs = findSizeVectors(rest)
-    const v = vecs.find((x) => x.values.length === n)
-    if (v && n > 1) { sizeTable.push({ label, values: v.values }); return true }
+    const vecs = findSizeVectors(rest).filter((x) => x.values.length === n)
+    if (vecs.length && n > 1 && pushVectors(label, rest, vecs, `${label} : ${rest}`)) return true
     if (n > 1) {
       // Valeurs séparées par des virgules « 52, 53, 54, 55, 56, 57 » (sans parenthèses).
       const parts = rest.split(/\s*[,;]\s*/).map((x) => x.trim()).filter(Boolean)
@@ -1011,7 +957,7 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
       // taux (« 28 mailles pour 10 cm ») ou un décompte (« 132 br ») ne matche donc jamais.
       const single = /^(\d+(?:[.,]\d+)?)\s*(?:cm|mm|in\b|inch(?:es)?\b|po\b)/i.exec(rest)
       if (single && !/\d/.test(stripImperialHalf(rest.slice(single[0].length)))) {
-        sizeTable.push({ label, values: Array(n).fill(single[1]) })
+        pushSingle(label, rest, single, `${label} : ${rest}`)
         return true
       }
     }
@@ -1044,6 +990,27 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
   const isIsolatedScavengeLine = (s, t) => s.intro !== true || !SENTENCE_SPLIT_RE.test(String(t))
 
   for (const sec of sections || []) {
+    // Conseil de taille repéré par ease.js (« Choose a size … bigger than your bust », puis « Tip! … » et
+    // « Sample in size S … ») : verbatim dans « Conseils », retiré du corps.
+    for (const l of sec.lines || []) {
+      if (l.sizeAdvice && !l.consumed) {
+        tips.push(l.text.trim())
+        l.consumed = true
+      }
+    }
+    // Entrée de chapitre (chapters.js) : la segmentation sait déjà à quelle rubrique va ce texte. Il
+    // y va tel quel, sans chercher d'étiquette (« Set up: … », « Yarn: … » y sont de la prose).
+    if (sec.guide) continue // page d'explication : reste entière dans le patron, section {info}
+    if (sec.chapterEntry) {
+      const texts = sec.lines.filter((l) => !l.consumed).map((l) => l.text.trim()).filter(Boolean)
+      if (sec.ref === 'techniques') techniques.push({ title: sec.title, body: texts.join('\n') })
+      else if (sec.ref === 'tips') tips.push([sec.title, texts.join(' ')].filter(Boolean).join(': '))
+      else if (sec.ref === 'echantillon') gaugeLines.push(...texts)
+      else if (sec.ref === 'aiguilles') needles.push(...texts)
+      else if (sec.ref === 'fil') yarns.push(...texts)
+      else if (sec.ref === 'materiel') materials.push(...texts)
+      continue
+    }
     // Libellé de mesure PORTÉ PAR LA LIGNE PRÉCÉDENTE, en attente de son vecteur
     // (ou de sa valeur unique) sur la ligne suivante (« Bust circumference of finished
     // garment: » puis, ligne suivante, les 11 valeurs SEULES — PDF réel Mia Cardigan).
@@ -1239,12 +1206,17 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
           if (lab.field === 'sizes') {
             if (n === 1) {
               line.consumed = true
-              if (lab.value && /\d/.test(lab.value)) pushMeasure(lab.label, lab.value)
+              // « Taille: selon le téléphone » : ni mesure, ni nom de la taille unique. Gardé en note.
+              const known = !lab.value || lab.value.trim().toLowerCase() === String(sizeLabels[0] ?? '').toLowerCase()
+              if (!known && !(/\d/.test(lab.value) && pushMeasure(lab.label, lab.value))) notes.push(t)
             } else if (lab.value) {
               const tokens = sizeLineTokens(lab.value)
               const countMatches = !!tokens && tokens.length === n
               const unitWordLost = countMatches && hasAgeUnitWord(lab.value) && tokens.every((tok) => !/\p{L}/u.test(tok))
-              line.consumed = countMatches && !unitWordLost
+              // « Taille: 27 (31, 34) cm » (tour de taille) a autant de valeurs que de tailles sans en être les
+              // noms : c'est une rangée de mesures.
+              const isOther = countMatches && /[\d)]\s*(?:cm|in\b|["”″])/i.test(lab.value) && tokens.join('|') !== sizeLabels.join('|')
+              line.consumed = isOther ? pushMeasure(lab.label, lab.value) : countMatches && !unitWordLost
             } else {
               line.consumed = true // étiquette nue « Tailles: » sans valeur inline : rien à perdre
             }
@@ -1763,7 +1735,19 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
         line.consumed = true
         continue
       }
-      const m = execAbbrLine(t)
+      // Échantillon imprimé sous le glossaire : « Échantillon : … » est une ligne de jauge,
+      // pas une abréviation de plus.
+      if (sec.ref === 'abbr') {
+        const lab = labelFor(t)
+        if (lab?.field === 'gauge' && lab.value) {
+          // `gauge` déjà pris hors rubrique : une ligne de plus ici le remplacerait.
+          if (gauge) notes.push(t)
+          else push('gauge', lab.value)
+          line.consumed = true
+          continue
+        }
+      }
+      const m = execAbbrLine(t, sec.ref === 'abbr')
       if (m) {
         // Section dédiée : tout « X = déf » / « X : déf » / « X – déf » est une abréviation.
         if (sec.ref === 'abbr') { addAbbr(m[1], m[2], t); continue }
@@ -1796,52 +1780,17 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
         addAbbr(lg[1], lg[2], t)
         line.consumed = true
         continue
-      } else if (sec.ref === 'abbr' && formRejectedAbbrLine(t)) {
-        // Rejetée du glossaire par le garde de forme (déf trop longue/« : ») : la section
-        // abbr entière est écartée du travail en aval (assemble.js), donc cette ligne
-        // disparaîtrait silencieusement si on ne la routait pas explicitement en note.
-        notes.push(t)
-        line.consumed = true
-        continue
-      } else if (sec.ref === 'abbr' && looksLikeSetupProseLine(t)) {
-        // Phrase de prose de mise en route SANS clé/déf ni tiret (retour Alexia, poncho) :
-        // ni execAbbrLine ni formRejectedAbbrLine ne la routent (aucune des deux n'exige
-        // une structure clé/déf), donc elle disparaissait silencieusement.
-        notes.push(t)
-        line.consumed = true
-        continue
-      } else if (sec.ref === 'abbr' && NOTATION_LEGEND_KEY_RE.test(String(t).trim())) {
-        // Bug 2 (trou structurel), RESSERRÉ (revue : le filet d'origine attrapait TOUTE
-        // ligne de la section abbr qu'aucun des trois filets ci-dessus n'avait reconnue —
-        // notamment un fragment court nu (« env. 33 cm »), un rang numéroté nu (« 12.
-        // Tricoter 6 mailles endroit », déjà exclu de looksLikeSetupProseLine via
-        // BARE_ITEM_LINE_RE) ou la queue orpheline d'une définition repliée par reflow SANS
-        // ponctuation finale (« Maschen am Ende der Runde », penny-the-panda) — trois cas
-        // qui ont chacun une AUTRE destination légitime (un rang doit rester cochable, pas
-        // devenir une note ; un fragment/orphelin doit rester silencieusement absent, comme
-        // avant ce correctif, cf. SENTENCE_END_RE en commentaire plus haut).
-        // Le SEUL trou réel documenté est structurellement plus étroit : une clé
-        // de notation VIDE (« [ ] »/« { } », NOTATION_LEGEND_KEY_RE déjà utilisée par
-        // execNotationLegendLine ci-dessus) suivie de TEXTE, mais dont le verbe n'est pas
-        // dans NOTATION_LEGEND_VERB_RE (« voir le diagramme page 3 » plutôt que « indique
-        // que… »). Une clé qui EST littéralement une paire de crochets/accolades vide ne
-        // peut jamais être une vraie abréviation lexicale ni un rang/fragment de corps — la
-        // capturer verbatim en note ne risque donc pas de faire disparaître un rang cochable
-        // ni de fabriquer une fausse note à partir d'un fragment nu. Élargit
-        // execNotationLegendLine (même clé) au lieu de dupliquer une liste de verbes.
-        notes.push(t)
-        line.consumed = true
-        continue
-      } else if (sec.ref === 'abbr' && isGridDataRowLine(t)) {
-        // Rangée de tableau de données égarée dans une section abbr (cas réel R0398,
-        // 2026-12-20 : tableau de pointures REGIA absorbé par la rubrique ABRÉVIATIONS) :
-        // aucun filet ci-dessus ne la reconnaît (pas de séparateur, pas de ponctuation
-        // finale) et elle disparaissait silencieusement — avant le garde anti-fabrication
-        // de readColumnGlossary elle survivait en FAUSSE entrée de glossaire, pire.
-        // Routée en note : contenu préservé, jamais transformé en fausse abréviation.
-        // Garde étroite (cf. isGridDataRowLine) : rangs, fragments et vraies déf ne
-        // matchent pas et gardent leur destination d'origine.
-        notes.push(t)
+      } else if (sec.ref === 'abbr') {
+        // Toute autre ligne du glossaire (définition trop longue, prose, clé sans séparateur « m end
+        // maille endroit », suite d'une définition, tableau égaré, lien vidéo) : la section abbr entière est
+        // écartée du travail en aval (assemble.js), la ligne disparaîtrait. Elle part en note, verbatim,
+        // jamais transformée en fausse abréviation.
+        const field = specField(t)
+        const list = { yarn: yarns, needles, gauge: gaugeLines }[field]
+        const before = list?.length
+        // `gauge` déjà pris hors rubrique : une ligne de plus ici le remplacerait.
+        if (field && !(field === 'gauge' && gauge)) push(field, t)
+        if (!list || list.length === before) notes.push(t) // rien pris, ou bloc plein
         line.consumed = true
         continue
       }
@@ -2022,26 +1971,13 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
         const rawVecs = findSizeVectors(t)
         const vecs = rawVecs.filter((x) => x.values.length === n)
         if (vecs.length) {
-          let last = 0
-          let pushed = false
-          let usedPending = false
-          for (const v of vecs) {
-            let label = t.slice(last, v.start).replace(/[\s:]+$/, '').trim()
-            // Libellé porté par la ligne PRÉCÉDENTE (PDF réel Mia Cardigan :
-            // « Bust circumference of finished garment: » puis, ligne suivante, les 11
-            // valeurs SEULES, sans aucun libellé sur cette même ligne). Ne s'applique
-            // qu'au PREMIER vecteur de la ligne (last === 0) : un second vecteur sur la
-            // même ligne (ci-dessus) porte toujours son propre libellé intercalé,
-            // jamais celui de la ligne d'avant.
-            if (!label && last === 0 && pendingMeasureLabel) { label = pendingMeasureLabel; usedPending = true }
-            // Croissant Sweater (07/12/2026) : « … 173 cm / 36 (39.75, 43.5) … 68” » porte la
-            // même mesure en pouces après « cm / » : ce second vecteur (libellé intercalé réduit
-            // à « cm / ») n'est pas une rangée du tableau, la moitié métrique suffit. Ne doit
-            // PAS attraper un vrai libellé (« Longueur manche ») ni les numéros de taille de Mia.
-            if (last > 0 && /^(?:cm|mm)\s*\/$/i.test(label)) { last = v.end; continue }
-            if (label) { sizeTable.push({ label, values: v.values }); pushed = true }
-            last = v.end
-          }
+          // Libellé porté par la ligne PRÉCÉDENTE (PDF réel Mia Cardigan :
+          // « Bust circumference of finished garment: » puis, ligne suivante, les 11
+          // valeurs SEULES, sans aucun libellé sur cette même ligne) : ne vaut que pour le
+          // PREMIER vecteur de la ligne, un second porte toujours son propre libellé.
+          const own = t.slice(0, vecs[0].start).replace(/[\s:]+$/, '').trim()
+          const usedPending = !own && !!pendingMeasureLabel
+          const pushed = pushVectors(own || pendingMeasureLabel, t, vecs, t)
           if (usedPending) { pendingMeasureLabel = ''; pendingMeasureRaw = '' } else dropPendingMeasure()
           if (pushed) continue
         }
@@ -2072,7 +2008,7 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
         if (!rawVecs.length && pendingMeasureLabel && n > 1) {
           const single = /^(\d+(?:[.,]\d+)?)\s*(?:cm|mm|in\b|inch(?:es)?\b|po\b)/i.exec(t)
           if (single && !/\d/.test(t.slice(single[0].length))) {
-            sizeTable.push({ label: pendingMeasureLabel, values: Array(n).fill(single[1]) })
+            pushSingle(pendingMeasureLabel, t, single, t)
             pendingMeasureLabel = ''
             pendingMeasureRaw = ''
             continue
@@ -2137,7 +2073,7 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
             // immédiatement après le nombre, aucun second chiffre ensuite dans le reste.
             const single = /^(\d+(?:[.,]\d+)?)\s*(?:cm|mm|in\b|inch(?:es)?\b|po\b)/i.exec(kvComma[2])
             if (single && !/\d/.test(stripImperialHalf(kvComma[2].slice(single[0].length)))) {
-              sizeTable.push({ label: kvComma[1].trim(), values: Array(n).fill(single[1]) })
+              pushSingle(kvComma[1].trim(), kvComma[2], single, t)
               continue
             }
           }
@@ -2149,9 +2085,10 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
             const rest = t.replace(sizePrefixRe[idx], '').trim()
             const sentences = rest.split(SENTENCE_SPLIT_RE).map((s) => s.trim()).filter(Boolean)
             let matchedAny = false
+            let unread = false
             for (const sentence of sentences) {
               const sm = SUBMEASURE_VALUE_RE.exec(sentence)
-              if (!sm) continue
+              if (!sm) { unread = true; continue }
               matchedAny = true
               const label = sm[1].trim()
               const value = sm[2].trim()
@@ -2165,7 +2102,10 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
                 sizeTable.push({ label, values })
               }
             }
-            if (matchedAny) continue
+            if (matchedAny) {
+              if (unread) notes.push(t)
+              continue
+            }
           }
         }
         // G4d — mesure UNIQUE en PROSE, sans « : » ni vecteur multi-tailles (« 25 cm de
@@ -2203,8 +2143,8 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
         // construction du canesú raglan vers une section ref==='mesures' (bug de
         // classification hors périmètre ici, cf. segment.js) : sans ce filet, chaque rang de
         // façonnage — pas une mesure — disparaissait en silence (1018 mots perdus, aucune
-        // trace nulle part). Même raisonnement que formRejectedAbbrLine/
-        // looksLikeSetupProseLine (section abbr, plus bas) : la section ref==='mesures'
+        // trace nulle part). Même raisonnement que la section
+        // abbr (plus haut) : la section ref==='mesures'
         // entière est écartée du travail en aval (assemble.js), donc toute ligne non poussée
         // dans sizeTable ici disparaîtrait sans laisser de trace si on ne la routait pas
         // explicitement en note (verbatim, jamais recomposée — cf. l'en-tête de ce fichier).
@@ -2316,7 +2256,9 @@ export function extractReference(sections, { n = 1, sizeLabels = [], preAbbr = [
   // colonne, les abréviations ne sont pas des tailles.
   const reference = buildReference({
     abbr,
-    gauge: toPaperNotation(gaugeLines.length ? gaugeLines.join('\n') : gauge, n),
+    // Les deux peuvent être remplis (échantillon relevé hors rubrique, puis écrit sous une autre) :
+    // aucun n'efface l'autre.
+    gauge: toPaperNotation([...(gauge && !gaugeLines.includes(gauge) ? [gauge] : []), ...gaugeLines].join('\n'), n),
     needles: toPaperNotation(needles.join('\n'), n),
     yarn: toPaperNotation(yarns.join('\n'), n),
     materials: materials.map((m) => toPaperNotation(m, n)),

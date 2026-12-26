@@ -21,6 +21,7 @@ import { CURRENCIES } from '@/constants/currencies'
 import { currencySymbol } from '@/utils/units'
 import { toCsv, downloadCsv } from '@/utils/csv'
 import { yarnExportTable } from '@/utils/yarn-filter'
+import { useSuppliersStore } from '@/stores/suppliers'
 import { projectExportTable, patternExportTable, toolExportTable } from '@/utils/export-tables'
 import SafFolderSection from '@/components/settings/SafFolderSection.vue'
 import { KOFI_URL, GITHUB_ISSUES_URL, feedbackUrlFor } from '@/constants/app-links'
@@ -75,6 +76,7 @@ const projectsStore = useProjectsStore()
 const yarnsStore = useYarnsStore()
 const toolsStore = useToolsStore()
 const purchasesStore = usePurchasesStore()
+const suppliersStore = useSuppliersStore()
 const patternsStore = usePatternsStore()
 const snackbar = useSnackbarStore()
 
@@ -291,12 +293,13 @@ async function exportYarns() {
   // du formulaire auparavant) — sans ce branchement l'export sortirait ces deux
   // colonnes silencieusement vides pour toute laine créée depuis.
   if (!purchasesStore.loaded) await purchasesStore.load()
+  if (!suppliersStore.loaded) await suppliersStore.load()
   // system/currency/locale explicites : l'export est un chemin séparé des
   // vues qui construit ses propres en-têtes — sans ce passage, il resterait silencieusement
   // en métrique/euro quels que soient les réglages réels de l'utilisatrice.
   const { head, rows } = yarnExportTable(yarnsStore.yarns, {
     t, system: settings.unitSystem, currency: settings.currency, locale: settings.locale,
-    linesFor: purchasesStore.forYarn,
+    linesFor: purchasesStore.forYarn, suppliers: suppliersStore.suppliers,
   })
   await deliverCsv('stock', head, rows)
 }
@@ -314,8 +317,12 @@ async function exportPatterns() {
 }
 
 async function exportTools() {
-  if (!toolsStore.loaded) await toolsStore.load()
-  const { head, rows } = toolExportTable(toolsStore.tools, { t, locale: settings.locale })
+  // Chargés ensemble : le nom courant du fournisseur sort dans la colonne Boutique.
+  await Promise.all([
+    toolsStore.loaded ? null : toolsStore.load(),
+    suppliersStore.loaded ? null : suppliersStore.load(),
+  ])
+  const { head, rows } = toolExportTable(toolsStore.tools, { t, locale: settings.locale, suppliers: suppliersStore.suppliers })
   await deliverCsv('outils', head, rows)
 }
 

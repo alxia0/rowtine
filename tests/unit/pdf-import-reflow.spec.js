@@ -2167,3 +2167,61 @@ describe('reflowLines — césure de fin de ligne : tiret collé à une lettre r
     expect(join('laine Merino-', 'Extra fine')).toEqual(['laine Merino- Extra fine'])
   })
 })
+
+// Protège : une ligne qui finit sur « / » espacé (« … 80-100 cm / ») continue sur la ligne suivante, même si celle-ci commence par un chiffre (le chiffre de tête fait sinon de cette suite une puce parasite).
+describe('reflowLines : barre oblique pendante en fin de ligne', () => {
+  it('recolle « … 60-90 cm / » avec une suite qui commence par un chiffre', () => {
+    const out = reflowLines([L('4 mm circular needle 40-50 cm / 16-20” for the sleeves, or just a 60-90 cm /', 700), L('24-36” needle if you use the magic loop technique.', 688)])
+    expect(out).toHaveLength(1)
+    expect(out[0].text).toBe('4 mm circular needle 40-50 cm / 16-20” for the sleeves, or just a 60-90 cm / 24-36” needle if you use the magic loop technique.')
+  })
+  it('ne recolle pas une ligne finie par une division sans espace (« Ratio 3/4 »)', () => {
+    expect(reflowLines([L('Ratio 3/4', 700), L('2 balls of yarn', 688)])).toHaveLength(2)
+  })
+})
+
+// Protège : une ligne « c. Libellé… » (lettre minuscule + point + majuscule) qui suit l'item lettré « b. » ouvre un nouvel item et n'est pas recollée à la précédente, y compris après une ligne finie par une guillemet ouvrante ou un chiffre. Hors d'une liste lettrée, « m. » (mailles) ou « p. » (Wiederholen) en tête de ligne reste une suite de phrase.
+describe('reflowLines : item lettré « c. Libellé »', () => {
+  const B = 'b. Hem length: 30 (31, 32) cm / 12 (12.25, 12.5)'
+  const C = 'c. Cuff depth from edge: 12 cm / 4.75” all sizes.'
+  it('ne recolle pas « c. … » après une ligne finie par une guillemet ouvrante', () => {
+    const out = reflowLines([L(B, 710), L('(13, 13, 13.5) “', 700), L(C, 688)])
+    expect(out).toHaveLength(2)
+    expect(out[0].text).toBe(`${B} (13, 13, 13.5) “`)
+    expect(out[1].text).toBe(C)
+  })
+  it('ne recolle pas « c. … » après une ligne finie par un chiffre', () => {
+    expect(reflowLines([L('b. Hem length: 30 (31, 32) cm / 12 (12.25, 12.5', 700), L(C, 688)])).toHaveLength(2)
+  })
+  it('ne recolle pas « c. … » après une abréviation pointée (« m. »)', () => {
+    expect(reflowLines([L('b. Hem length: 30 cm, about 12 m.', 700), L(C, 688)])).toHaveLength(2)
+  })
+  it('ne recolle pas non plus en mode paragraphe (interligne serré)', () => {
+    expect(reflowLines([L(B, 700), L(C, 690)], { para: true })).toHaveLength(2)
+  })
+  it('recolle toujours une suite en minuscule ordinaire', () => {
+    expect(reflowLines([L('work to the end of the', 700), L('row and turn', 688)])).toHaveLength(1)
+  })
+  // Revue ciblée : les abréviations de langue (« m. » en français, « p. » en allemand, « st. » en anglais) en tête de ligne, après une ligne qui n'est pas dans une liste lettrée, continuent la phrase.
+  it('ne rend pas item « m. Joindre » (mailles) après un nombre', () => {
+    const out = reflowLines([L('Utiliser les aiguilles les plus petites et monter 342', 700), L('m. Joindre pour travailler en rond.', 688)])
+    expect(out).toHaveLength(1)
+    expect(out[0].text).toBe('Utiliser les aiguilles les plus petites et monter 342 m. Joindre pour travailler en rond.')
+  })
+  it('ne rend pas item « p. Wiederholen » après une ligne finie par une lettre', () => {
+    expect(reflowLines([L('Maschen wie beschrieben stricken, bis die Arbeit', 700), L('p. Wiederholen bis zum Ende der Runde', 688)])).toHaveLength(1)
+  })
+  // Remplace le test « st. Work » (deux lettres : la règle ne s'y applique jamais, il ne pouvait pas échouer). Ici
+  // l'abréviation tient en UNE lettre, donc LETTER_ITEM_RE la reconnaît ; seul l'item lettré précédent (« a. »
+  // devant « b. ») le sépare d'une vraie liste : sans cette condition, la ligne serait ouverte à tort.
+  it('ne rend pas item « s. Work » (une seule lettre) après une ligne finie par une lettre', () => {
+    expect(reflowLines([L('Continue in pattern until the piece measures 20 cm, ending after a wrong side', 700), L('s. Work the next two rows evenly', 688)])).toHaveLength(1)
+  })
+  it('n\'ouvre pas un item lettré qui ne suit pas l\'item précédent de la liste (« a. » puis « c. »)', () => {
+    expect(reflowLines([L('a. Hem length: 30 (31, 32) cm / 12 (12.25, 12.5) “', 700), L('c. Cuff depth from edge: 12 cm', 688)])).toHaveLength(1)
+  })
+  it('exige la majuscule et la lettre suivante : « c. cuff » en minuscule ou « d. Cuff » après « b. » restent une suite', () => {
+    expect(reflowLines([L(B, 700), L('c. cuff depth from edge', 688)])).toHaveLength(1)
+    expect(reflowLines([L(B, 700), L('d. Cuff depth from edge', 688)])).toHaveLength(1)
+  })
+})

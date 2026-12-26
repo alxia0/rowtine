@@ -112,6 +112,38 @@ describe('ToolEditView : choix du type', () => {
     expect(w.find('#tool-length').element.selectedIndex).toBe(0) // « Non précisé »
   })
 
+  it('câble seul : liste du diamètre de fixation sous la longueur, absente des autres types', async () => {
+    const { w } = await mountView()
+    await chooseType(w, 'cable')
+    expect(optionValues(w, '#tool-cable-join')).toEqual(['s', 'l', 'mini'])
+    expect(w.find('#tool-cable-join').findAll('option').map((o) => o.text())).toEqual([tk('tools.form.unset'), 'S', 'L', 'Mini'])
+    // Sous la longueur : le select de longueur précède celui du diamètre dans le DOM.
+    const html = w.html()
+    expect(html.indexOf('id="tool-length"')).toBeGreaterThan(-1)
+    expect(html.indexOf('id="tool-length"')).toBeLessThan(html.indexOf('id="tool-cable-join"'))
+    expect(w.find('label[for="tool-cable-join"]').text()).toBe(tk('tools.fields.cableJoin'))
+    await chooseType(w, 'circular')
+    expect(w.find('#tool-cable-join').exists()).toBe(false)
+  })
+
+  it('câble seul : le diamètre est enregistré, relu à la réouverture, effacé par un changement de type', async () => {
+    const { w, router } = await mountView()
+    await chooseType(w, 'cable')
+    await w.find('#tool-length').setValue('80')
+    await w.find('#tool-cable-join').setValue('l')
+    await save(w)
+    await landedOn(router, 'tool')
+    const [row] = await db.tools.toArray()
+    expect(row).toMatchObject({ type: 'cable', lengthCm: 80, cableJoin: 'l' })
+    const again = await mountView({ id: row.id })
+    expect(again.w.find('#tool-cable-join').element.value).toBe('l')
+    await chooseType(again.w, 'circular')
+    await again.w.find('#tool-size').setValue('4')
+    await save(again.w)
+    await landedOn(again.router, 'tool')
+    expect((await db.tools.get(row.id)).cableJoin).toBeNull()
+  })
+
   it('crochet tunisien : manche, fixe ou à câble, longueur libre', async () => {
     const { w } = await mountView()
     await chooseType(w, 'tunisian')
@@ -329,7 +361,10 @@ describe('ToolEditView : enregistrement', () => {
     const { id: _sourceId, ...source } = rows[0]
     expect(copyId).not.toBe(sourceId)
     // La source n'avait pas de devise posée : la copie prend celle des réglages.
-    expect(copy).toEqual({ ...source, photos: [], coverIndex: 0, priceCurrency: 'EUR' })
+    // L'ancien champ boutique « La mercerie » devient un fournisseur relié à la copie, nom inchangé.
+    const [supplier] = await db.suppliers.toArray()
+    expect(supplier.name).toBe('La mercerie')
+    expect(copy).toEqual({ ...source, photos: [], coverIndex: 0, priceCurrency: 'EUR', supplierId: supplier.id })
     expect(rows[0].photos).toHaveLength(2)
   })
 
@@ -553,5 +588,44 @@ describe('ToolEditView : longueur et quantité filtrées', () => {
     expect(q.element.value).toBe('')
     await q.setValue('3a')
     expect(q.element.value).toBe('3')
+  })
+})
+
+describe('ToolEditView : fournisseur', () => {
+  it('une fiche ancienne (shop « Kinki », sans supplierId) affiche « Kinki » et l\'enregistre sans rien perdre', async () => {
+    const id = await db.tools.add({ ...CIRC, shop: 'Kinki' })
+    const { w, router } = await mountView({ id })
+    expect(w.find('label[for="tool-shop"]').text()).toBe('Fournisseur')
+    expect(w.find('[data-test="supplier-custom"]').element.value).toBe('Kinki')
+    await save(w)
+    await landedOn(router, 'tool')
+    const saved = await db.tools.get(id)
+    expect(saved.shop).toBe('Kinki')
+    const [supplier] = await db.suppliers.toArray()
+    expect(supplier.name).toBe('Kinki')
+    expect(saved.supplierId).toBe(supplier.id)
+  })
+
+  it('un fournisseur choisi dans la liste : l\'outil garde son id et son nom dans shop', async () => {
+    const sid = await db.suppliers.add({ name: 'La mercerie du coin' })
+    const id = await db.tools.add({ ...CIRC, shop: '' })
+    const { w, router } = await mountView({ id })
+    await w.find('#tool-shop').setValue(String(sid))
+    await save(w)
+    await landedOn(router, 'tool')
+    const saved = await db.tools.get(id)
+    expect(saved.supplierId).toBe(sid)
+    expect(saved.shop).toBe('La mercerie du coin')
+  })
+
+  it('fournisseur supprimé depuis : le nom mémorisé reste affiché et enregistré', async () => {
+    const id = await db.tools.add({ ...CIRC, shop: 'Disparue', supplierId: 4242 })
+    const { w, router } = await mountView({ id })
+    expect(w.find('[data-test="supplier-orphan"]').text()).toBe('Disparue')
+    await save(w)
+    await landedOn(router, 'tool')
+    const saved = await db.tools.get(id)
+    expect(saved.shop).toBe('Disparue')
+    expect(saved.supplierId).toBe(4242)
   })
 })

@@ -167,14 +167,9 @@ describe('buildReaderFromPages — titre-instruction sans contenu (bug MANGA (HA
   })
 })
 
-// Non-régression (gate 25 réfs, patron margalida-dress-fr) : un titre vide qui n'a
-// PAS la forme « mot-clé de travail + parenthèse » (isRescuableTitle) reste écarté en
-// silence, comme avant ce correctif — c'est du bruit de page (bandeau, code de
-// taille, libellé générique), pas une instruction perdue. Sans ce garde, le premier
-// jet du correctif fusionnait CES titres aussi et faisait régresser le gate corpus
-// (moyenne 0.6052 → 0.5988, aucun des titres fusionnés en trop n'étant réel).
-describe('buildReaderFromPages — sections vides NON rescapables : toujours écartées en silence', () => {
-  it('« S (M) L » (parenthèse mais aucun mot-clé de section connu) et « CORPS » (mot-clé connu mais SANS parenthèse) restent écartées, aucune note parasite', () => {
+describe('buildReaderFromPages — un titre de section vide survit en remarque', () => {
+  const steps = (reader, title) => reader.sections.find((s) => s.title === title).steps.map((st) => st.t)
+  it('« S (M) L » et « CORPS » vides arrivent en tête de la section suivante', () => {
     const pages = [[
       L('Patron Ejemplo', { size: 24 }),
       L('S (M) L', { bold: true, size: 14 }),
@@ -183,26 +178,49 @@ describe('buildReaderFromPages — sections vides NON rescapables : toujours éc
       L('Vuelta 1: montar 100 m.'),
     ]]
     const { reader } = buildReaderFromPages(pages, { fileName: 'ejemplo.pdf' })
-    expect(reader.sections.some((s) => s.title === 'S (M) L')).toBe(false)
     expect(reader.sections.some((s) => s.title === 'CORPS')).toBe(false)
-    const dos = reader.sections.find((s) => s.title === 'DOS')
-    expect(dos).toBeTruthy()
-    expect(dos.steps).toHaveLength(1) // pas de note parasite en tête
-    expect(dos.steps[0].t).not.toMatch(/\*\*/)
+    expect(steps(reader, 'DOS').slice(0, 2)).toEqual(['**S (M) L**', '**CORPS**'])
+  })
+  it('un titre rescapé ne fait pas baisser la confiance', () => {
+    const page = (extra) => [[
+      L('Patron Ejemplo', { size: 24 }),
+      ...extra,
+      L('DOS', { bold: true, size: 14 }),
+      L('Rang 1 : monter 100 m.'),
+      L('Bien serrer les mailles de bord pour un joli fini.'),
+    ]]
+    const score = (extra) => buildReaderFromPages(page(extra), { fileName: 'x.pdf' }).confidence
+    const title = (t) => L(t, { bold: true, size: 14 })
+    expect(score([title('Diagramme C')])).toEqual(score([]))
+  })
+  it('« ¶ o o » (glyphes d’un diagramme) n’est pas du texte ; « POUCE » au-dessus d’un lien boutique en est', () => {
+    const title = (t) => L(t, { bold: true, size: 14 })
+    const { reader } = buildReaderFromPages([[L('Patron Ejemplo', { size: 24 })], [
+      title('CORPS'), L('Rang 1 : monter 80 m.'), title('POUCE'), L('https://hobbii.fr/pouce'),
+      title('¶ o o'), title('DOS'), L('Rang 1 : monter 100 m.'),
+    ]], { fileName: 'x.pdf' })
+    expect(steps(reader, 'DOS')).toEqual(['**POUCE**', expect.stringContaining('monter 100 m.')])
+  })
+  it('le nom du patron, celui de l’auteur et « Patron de tricot » en couverture ne sont pas répétés', () => {
+    const pages = [
+      [L('Lac Bleu', { size: 24 }), L('Patron de tricot', { bold: true, size: 14 }), L('Design: Ana Lind', { size: 10 })],
+      [
+        L('LAC BLEU', { bold: true, size: 14 }),
+        L('ANA LIND', { bold: true, size: 14 }),
+        L('Bon à savoir', { bold: true, size: 14 }),
+        L('DOS', { bold: true, size: 14 }),
+        L('Rang 1 : monter 100 m.'),
+      ],
+    ]
+    const { pattern, reader } = buildReaderFromPages(pages, { fileName: 'lac.pdf' })
+    expect(pattern.author).toBe('Ana Lind')
+    expect(steps(reader, 'DOS')[0]).toBe('**Bon à savoir**')
+    expect(JSON.stringify(reader.sections)).not.toMatch(/Patron de tricot|\*\*LAC|\*\*ANA/)
   })
 })
 
-// Un arbitrage (tranché le 03/09, option 1 « élargir le sauvetage ») :
-// isRescuableTitle (parenthèse + kind reconnu) laisse perdre du contenu réel sur 3
-// patrons mesurés du corpus réel — bird-nest-es (la page GUÍA quasi entière : « GUÍA »,
-// « Foto 1 Foto 2 », « Foto 5 Foto 6 », « Foto 7 Foto 8 » jetés alors que le corps
-// renvoie aux « mira la foto N »), frostwork-shawl-fr (items « 7. T10AV » / « 8. T10AR »
-// de la légende du diagramme), hooked-on-you-scarf-es (« Lado anverso », légende jumelle
-// de « Lado reverso »). Ces titres sont des LÉGENDES — items numérotés, légendes de
-// photos, en-tête de page photo-tuto, jumeau d'une légende gardée — et le rescapture
-// élargi reste conditionné à ces formes (isLegendTitleRescuable, assemble.js), mesurées
-// contre l'inventaire complet des sections vides des 26 témoins du banc pour ne rouvrir
-// AUCUNE porte au bruit que le mécanisme ferme (cf. contre-tests ci-dessous).
+// Légendes de photos, items numérotés d'une légende, jumeaux d'une légende gardée (bird-nest-es,
+// frostwork-shawl-fr, hooked-on-you-scarf-es) : la section est vide parce que son contenu est fait d'images.
 describe('buildReaderFromPages — titres de légende des sections vidées rescapés', () => {
   // bird-nest-es-cc24df92 : page photo-tuto en fin de document. « GUÍA » ouvre la page,
   // les légendes « Foto N Foto N+1 » s'enchaînent ; la seule section gardée de la page est
@@ -374,7 +392,7 @@ describe('buildReaderFromPages — titres de légende des sections vidées resca
     expect(ts).toContain('**Chart-C**')
   })
 
-  it('contre-test suite : un premier mot différent au milieu arrête le parcours', () => {
+  it('suite coupée par un autre titre : « Chart-E » vide est gardé aussi', () => {
     const pages = [
       PAGES_CHARTS[0],
       PAGES_CHARTS[1],
@@ -386,7 +404,7 @@ describe('buildReaderFromPages — titres de légende des sections vidées resca
       ],
     ]
     const { reader } = buildReaderFromPages(pages, { fileName: 'creamohne.pdf' })
-    expect(JSON.stringify(reader.sections)).not.toContain('**Chart-E**')
+    expect(JSON.stringify(reader.sections)).toContain('**Chart-E**')
   })
 
   // spring-spirits-kerchief-ru (corpus) : tableau de légende des symboles. « Symbols » puis une
@@ -435,14 +453,34 @@ describe('buildReaderFromPages — titres de légende des sections vidées resca
     expect(JSON.stringify(reader.sections)).not.toContain('Taille Largeur')
   })
 
+  it('titre du patron répété en tête de page à des hauteurs différentes : ni section, ni coupure de la pièce', () => {
+    const page = (y, a, b) => [L('Lac Bleu 27', { bold: true, size: 18, y }), L(a, { y: 640 }), L(b, { y: 60 })]
+    const { pattern, reader } = buildReaderFromPages([
+      [L('Lac Bleu 27', { bold: true, size: 24, y: 760 }), L('DOS', { bold: true, size: 14, y: 640 }), L('Rang 1 : monter 40 m.', { y: 620 }), L('Rang 2 : tricoter à l’envers.', { y: 60 })],
+      page(780, 'Rang 3 : tricoter à l’endroit.', 'Rang 4 : tricoter à l’envers.'), page(700, 'Rang 5 : tricoter à l’endroit.', 'Rang 6 : rabattre.'),
+    ], { fileName: 'lac.pdf' })
+    expect(pattern.name).toBe('Lac Bleu 27')
+    expect(reader.sections.map((s) => [s.title, s.steps.length])).toEqual([['DOS', 6]])
+  })
+
   // Contre-tests : le bruit que le mécanisme ferme reste jeté (inventaire complet des
   // sections vides des 26 témoins du banc, re-vérifié jeté avec le rescapture élargi).
-  it('contre-test bandeau : « HASHTAGS PARA LAS REDES » + « SOCIALES » vidés restent écartés (12 occurrences dans le banc)', () => {
+  it('titre vide qui n’est qu’une adresse de site ou un numéro de page : écarté, pas gardé en remarque', () => {
+    const text = (t) => JSON.stringify(buildReaderFromPages([
+      [L('Lac Bleu', { bold: true, size: 24, y: 760 }), L('DOS', { bold: true, size: 14, y: 700 }), L('Rang 1 : tricoter 40 m.', { y: 680 }), L(t, { bold: true, size: 14, y: 400 })],
+      [L('DEVANT', { bold: true, size: 14, y: 700 }), L('Rang 1 : tricoter 20 m.', { y: 680 })],
+    ], { fileName: 'lac.pdf' }).reader)
+    for (const t of ['WWW.EXEMPLE.FR', 'EXEMPLE.COM', 'Page 2 sur 4', 'Seite 2 von 4', '© 2024 Atelier Lac']) expect(text(t)).not.toContain(t)
+    expect(text('Diagramme C')).toContain('**Diagramme C**')
+    expect(text('EXEMPLE.COM/VIDEO')).toContain('**EXEMPLE.COM/VIDEO**')
+  })
+  it('contre-test bandeau : « HASHTAGS PARA LAS REDES » + « SOCIALES » au-dessus d’un hashtag retiré restent écartés', () => {
     const pages = [
       [L('Pull Ejemplo', { size: 24 })],
       [
         L('HASHTAGS PARA LAS REDES', { bold: true, size: 14 }),
         L('SOCIALES', { bold: true, size: 14 }),
+        L('#pullejemplo'),
       ],
       [
         L('CUERPO', { bold: true, size: 14 }),
@@ -455,7 +493,7 @@ describe('buildReaderFromPages — titres de légende des sections vidées resca
     expect(allText).not.toMatch(/SOCIALES/)
   })
 
-  it('contre-test jumeau : la comparaison est STRICTE sur la casse — « Pattern » vide n’est pas le jumeau de « PATTERN » gardé (mia-cardigan)', () => {
+  it('« Pattern » vide après une section « PATTERN » gardée survit en remarque', () => {
     const pages = [
       [L('Cardigan Ejemplo', { size: 24 })],
       [
@@ -469,11 +507,10 @@ describe('buildReaderFromPages — titres de légende des sections vidées resca
     const { reader } = buildReaderFromPages(pages, { fileName: 'cardigan.pdf' })
     const body = reader.sections.find((s) => s.title === 'BODY')
     expect(body).toBeTruthy()
-    expect(body.steps.some((s) => /^\*\*Pattern\*\*$/.test(s.t))).toBe(false)
-    expect(JSON.stringify(reader.sections)).not.toContain('**Pattern**')
+    expect(body.steps[0].t).toBe('**Pattern**')
   })
 
-  it('contre-test légende isolée : « Photo 1 Photo 2 Photo 3 » vide SANS voisine de légende reste écarté (soft-twist : la référence du banc ne l’a pas)', () => {
+  it('« Photo 1 Photo 2 Photo 3 » vide, sans voisine de légende, survit en remarque', () => {
     const pages = [
       [L('Ensemble Exemple', { size: 24 })],
       [
@@ -485,9 +522,8 @@ describe('buildReaderFromPages — titres de légende des sections vidées resca
       ],
     ]
     const { reader } = buildReaderFromPages(pages, { fileName: 'ensemble.pdf' })
-    expect(JSON.stringify(reader.sections)).not.toContain('**Photo 1 Photo 2 Photo 3**')
     const poignet = reader.sections.find((s) => s.title === 'POIGNET')
-    expect(poignet.steps[0].t).not.toMatch(/\*\*/)
+    expect(poignet.steps[0].t).toBe('**Photo 1 Photo 2 Photo 3**')
   })
 })
 
@@ -570,7 +606,7 @@ describe('buildReaderFromPages — vecteur multi-tailles dans le préambule (blo
   })
 
   // Même lacune dans la boucle `extraNotes` de buildReaderFromPages (lignes non-glossaire
-  // rejetées d'une section abbr sur-étendue, cf. formRejectedAbbrLine/reference.js) : elles
+  // rejetées d'une section abbr sur-étendue, cf. extractReference) : elles
   // rejoignent aussi le bloc Présentation, par le même chemin `consolidateIntro`.
   it('applique aussi la grammaire des vecteurs aux notes récupérées (extraNotes, ligne rejetée d’une section abbr)', () => {
     const PAGES_EXTRA_NOTE = [[
@@ -1536,6 +1572,23 @@ describe('buildReaderFromPages : une section par zone de police de symboles', ()
     expect(symbolZoneSections).toEqual([{ page: 3, id: sec.id, titles: ['Chart-E', 'Chart-D', 'Chart-D left', 'Chart-D right'] }])
   })
 
+  it('un compte de mailles rattaché au titre d’une zone y laisse son texte, sans séparateur invisible', () => {
+    const at = (y, ...parts) => ({ text: parts.map(([, t]) => t).join(' '), y, size: 9, bold: false, parts: parts.map(([x, text]) => ({ x, text })) })
+    const page = [
+      at(444, [51, 'Chart-E']), at(444, [205, '(4)']), at(344, [51, 'Chart-D']), at(344, [205, '(8)']), at(214, [51, 'Chart-F']), at(214, [205, '(12)']),
+    ]
+    const { symbolZoneSections } = buildReaderFromPages([COVER, BODY, page], { fileName: 'c.pdf', symbolZones: [ZONE] })
+    expect(symbolZoneSections.map((z) => z.titles)).toEqual([['Chart-E (4)', 'Chart-D (8)', 'Chart-F (12)']])
+  })
+  it('même chose dans l’avertissement d’un diagramme dont les tailles ne se lisent pas', () => {
+    const at = (y, x, text, o = {}) => ({ text, y, size: 9, bold: false, parts: [{ x, text }], ...o })
+    const page = [700, 500, 300].flatMap((y) => [at(y, 51, 'CHART FOR SIZE S', { size: 14, bold: true }), at(y, 205, '(6)')])
+    const out = buildReaderFromPages(
+      [[L('Harbour', { size: 24, y: 760 }), L('Sizes: S (M) L', { y: 700 }), L('Cast on 20 (24) 28 stitches.', { y: 680 })], page], { fileName: 'c.pdf' })
+    expect(JSON.stringify(out.warnings)).toContain('CHART FOR SIZE S (6)')
+    expect(JSON.stringify(out)).not.toContain('\u2060')
+  })
+
   it('Creamohne p7 : une page de zone sans titre de diagramme sous la boîte garde ses titres, chacun à sa page', () => {
     // Page 4 : zone ; page 5 : même suite de titres, sans zone (comportement actuel : notes `**…**`).
     const NO_ZONE_PAGE = [
@@ -1678,5 +1731,365 @@ describe('buildReaderFromPages — fragments du titre de couverture (R0398)', ()
     ]]
     const { reader } = buildReaderFromPages(pages, { fileName: 'x.pdf' })
     expect(reader.sections.map((s) => s.title)).toContain('Motifs')
+  })
+})
+
+// Titre et auteur d'un patron à couverture sans texte propre (cas réel, 24/12) :
+// la page « Table of contents » (20 pt) battait la couverture et donnait son titre au patron ;
+// l'auteur tenait sur deux lignes (« Designer: » puis le nom) en page 3.
+describe('titre du patron : une page de sommaire ne le fournit jamais', () => {
+  const COVER = [L('HARBOUR JUMPER', { size: 18, y: 700 }), L('SIZE 1-7', { size: 12, y: 680 })]
+  const tocPage = (heading) => [
+    L(heading, { size: 20, y: 800 }), L('Techniques', { size: 9, y: 780 }), L('Back panel', { size: 9, y: 770 }),
+  ]
+  it.each(['Table of contents', 'Contents', 'Sommaire', 'Table des matières', 'Inhalt', 'Inhaltsverzeichnis',
+    'Índice', 'Contenido', 'Tabla de contenidos', 'Indice', 'Inhoud', 'Indhold', 'Innehåll', 'Innhold', 'Sumário'])(
+    'la page « %s » ne donne pas le titre, la couverture le garde', (heading) => {
+      const { pattern } = buildReaderFromPages([COVER, tocPage(heading)], { fileName: 'x.pdf' })
+      expect(pattern.name).toBe('HARBOUR JUMPER')
+    })
+  it('sans couverture exploitable, le nom de fichier nettoyé remplace le titre de sommaire', () => {
+    const { pattern } = buildReaderFromPages([[L('Sommaire', { size: 20, y: 800 }), L('Corps', { size: 9, y: 780 })]],
+      { fileName: 'pull_raglan-torsades.pdf' })
+    expect(pattern.name).toBe('pull raglan torsades')
+  })
+  it('garde-fou : une page légitime qui commence par « Contents of the kit » garde son vrai titre', () => {
+    const pages = [[
+      L('Contents of the kit', { size: 24, y: 800 }), L('Needles 4 mm', { size: 9, y: 780 }),
+    ]]
+    const { pattern } = buildReaderFromPages(pages, { fileName: 'x.pdf' })
+    expect(pattern.name).toBe('Contents of the kit')
+  })
+  it('une ligne de tailles « SIZE 1-7 » de même taille que le titre n’est pas agrafée en sous-titre', () => {
+    const cover = [L('HARBOUR JUMPER', { size: 18, y: 700 }), L('SIZE 1-7', { size: 18, y: 680 })]
+    const { pattern } = buildReaderFromPages([cover], { fileName: 'x.pdf' })
+    expect(pattern.name).toBe('HARBOUR JUMPER')
+  })
+  it.each(['No. 5 Shawl', 'N° 7 Châle', 'Nr. 3 Mütze'])('un vrai titre « %s » n’est pas pris pour un numéro de patron', (title) => {
+    const { pattern } = buildReaderFromPages([[L(title, { size: 24, y: 700 }), L('Needles 4 mm', { size: 9, y: 680 })]], { fileName: 'x.pdf' })
+    expect(pattern.name).toBe(title)
+  })
+  it.each(['Size 4 Cardigan', 'Taille 2 Pull'])('un vrai sous-titre « %s » reste agrafé au titre', (sub) => {
+    const cover = [L('SEASIDE', { size: 24, y: 700 }), L(sub, { size: 20, y: 680 })]
+    expect(buildReaderFromPages([cover], { fileName: 'x.pdf' }).pattern.name).toBe(`SEASIDE ${sub}`)
+  })
+  it('« SIZE 1-7 (XS-XL) » avec parenthèse finale est refusé comme sous-titre', () => {
+    const cover = [L('SEASIDE', { size: 24, y: 700 }), L('SIZE 1-7 (XS-XL)', { size: 20, y: 680 })]
+    expect(buildReaderFromPages([cover], { fileName: 'x.pdf' }).pattern.name).toBe('SEASIDE')
+  })
+  it('« TAILLES 1 à 7 » est refusé comme sous-titre', () => {
+    const cover = [L('SEASIDE', { size: 24, y: 700 }), L('TAILLES 1 à 7', { size: 20, y: 680 })]
+    expect(buildReaderFromPages([cover], { fileName: 'x.pdf' }).pattern.name).toBe('SEASIDE')
+  })
+  it('un numéro de patron « NO. 026 07 » de même taille que le titre n’est pas le titre', () => {
+    const cover = [L('NO. 026 07', { size: 18, y: 710 }), L('HARBOUR JUMPER', { size: 18, y: 700 })]
+    const { pattern } = buildReaderFromPages([cover], { fileName: 'x.pdf' })
+    expect(pattern.name).toBe('HARBOUR JUMPER')
+  })
+})
+
+describe('nom de fichier de repli : nettoyé', () => {
+  const nameOf = (fileName) => buildReaderFromPages([[L('1', { size: 9 })]], { fileName }).pattern.name
+  it('sépare sur _ . - et retire un suffixe de révision ou de date', () => {
+    expect(nameOf('LINDOK_leafsweater._Revised_May_3rd.pdf')).toBe('Lindok leafsweater')
+    expect(nameOf('mon-pull_v2.pdf')).toBe('mon pull')
+    expect(nameOf('Bonnet.Torsades_final.pdf')).toBe('Bonnet Torsades')
+    expect(nameOf('Cardigan_Updated_2024-03-12.pdf')).toBe('Cardigan')
+  })
+  it.each([
+    ['drops-231-12.pdf', 'drops 231 12'], ['Bonnet_3.pdf', 'Bonnet 3'], ['1234-5678.pdf', '1234 5678'], ['Poncho-1950.pdf', 'Poncho 1950'],
+    ['Bonnet_3_v2.pdf', 'Bonnet 3'],
+    ['Cardigan_October_6th.pdf', 'Cardigan'], ['Cardigan_12_May_2024.pdf', 'Cardigan'], ['Cardigan_2024-03-12.pdf', 'Cardigan'], ['Cardigan_2024.pdf', 'Cardigan'],
+  ])('« %s » : un numéro de patron reste, une date part', (file, expected) => { expect(nameOf(file)).toBe(expected) })
+  it('garde un nom qui n’a pas de suffixe, et ne vide jamais le nom', () => {
+    expect(nameOf('pull_raglan.pdf')).toBe('pull raglan')
+    expect(nameOf('Revised_Edition.pdf')).toBe('Revised Edition')
+  })
+})
+
+describe('parseAuthorLine : libellés « conception » supplémentaires', () => {
+  it.each([
+    ['Author and designer: Ana Lind', 'Ana Lind'],
+    ['Designed by Ana Lind', 'Ana Lind'],
+    ['Design by Ana Lind', 'Ana Lind'],
+    ['Designer: Ana Lind', 'Ana Lind'],
+    ['Design: Ana Lind', 'Ana Lind'],
+    ['Conçu par Ana Lind', 'Ana Lind'],
+    ['Diseñado por Ana Lind', 'Ana Lind'],
+    ['Entworfen von Ana Lind', 'Ana Lind'],
+    ['Entwurf: Ana Lind', 'Ana Lind'],
+  ])('%s', (line, expected) => {
+    expect(parseAuthorLine(line)).toBe(expected)
+  })
+  it('« Designed by » en pied de page : la queue (for, tiret, copyright) n’est pas le nom', () => {
+    expect(parseAuthorLine('Designed by Karla Bergdal for Hobbii - Copyright © 2018 - All rights reserved.')).toBe('Karla Bergdal')
+    expect(parseAuthorLine('Design by Bianca Elmore - Owl & Oak Studio LLC- 2026- Pg 1')).toBe('Bianca Elmore')
+  })
+  it('« Designed by hand, … » en prose ne donne pas d’auteur', () => {
+    expect(parseAuthorLine('Designed by hand, this sweater is knit from the top down')).toBeNull()
+  })
+  it.each([
+    ['Designed by Anna Maria de la Cruz', 'Anna Maria de la Cruz'],
+    ['Designed by Jean-Pierre Smith, Knitwear Studio', 'Jean-Pierre Smith'],
+    ['Design by Jane Doe & John Roe', 'Jane Doe & John Roe'],
+    ['Designed by Anna Maria Cruz', 'Anna Maria Cruz'],
+  ])('crédit réel « %s » conservé', (line, expected) => {
+    expect(parseAuthorLine(line)).toBe(expected)
+  })
+  it.each(['Designed by the author in 2021', 'Design by hand with love.', 'Designed by hand, this sweater is knit from the top down'])(
+    'prose « %s » : pas d’auteur', (line) => { expect(parseAuthorLine(line)).toBeNull() })
+  it('« Designed by Hobbii - Copyright » : la marque seule n’est pas un auteur', () => {
+    expect(parseAuthorLine('Designed by Hobbii.com - Copyright © 2019 - All rights reserved. Page 1')).toBeNull()
+  })
+  it('une phrase qui contient seulement le mot ne donne pas d’auteur', () => {
+    expect(parseAuthorLine('The designed by hand look is lovely')).toBeNull()
+    expect(parseAuthorLine('Designer:')).toBeNull()
+  })
+})
+
+describe('auteur : libellé seul sur sa ligne, nom sur la suivante', () => {
+  const pages = (extraBefore = []) => [
+    [L('HARBOUR JUMPER', { size: 18, y: 700 })],
+    [L('Table of contents', { size: 20, y: 800 }), L('Techniques', { size: 9, y: 780 })],
+    [
+      ...extraBefore,
+      L('Credits', { size: 20, y: 800 }),
+      L('Designer:', { size: 9, y: 780 }),
+      L('Ana Lind', { size: 9, y: 770 }),
+      L('Graphic design:', { size: 9, y: 760 }),
+      L('Ana Lind', { size: 9, y: 750 }),
+    ],
+  ]
+  it('lit l’auteur en page 3, les deux lignes deviennent une note', () => {
+    const { pattern, reader } = buildReaderFromPages(pages(), { fileName: 'x.pdf' })
+    expect(pattern.author).toBe('Ana Lind')
+    expect(reader.sections.map((s) => s.title)).not.toContain('Designer')
+    expect(JSON.stringify(reader.sections)).toContain('Designer: Ana Lind')
+  })
+  it.each(['Stockinette Stitch', 'Garter Stitch', 'Point Mousse', 'Punto Bobo', 'Glatt Rechts', 'Jersey Endroit', 'Back Panel', 'Yarn Needles'])(
+    '« Design: » suivi de « %s » : ni auteur, ni ligne retirée', (next) => {
+      const p = pages()
+      p[2] = [L('Design:', { size: 9, y: 780 }), L(next, { size: 9, y: 770 }), L('Knit every row until the piece is long enough.', { size: 9, y: 760 })]
+      const { pattern, reader } = buildReaderFromPages(p, { fileName: 'x.pdf' })
+      expect(pattern.author).toBe('')
+      expect(JSON.stringify(reader)).toContain(next)
+    })
+  it('un libellé suivi d’une phrase ou d’un chiffre ne donne pas d’auteur', () => {
+    const p = pages()
+    p[2] = [L('Designer:', { size: 9, y: 780 }), L('See page 12 for details.', { size: 9, y: 770 })]
+    expect(buildReaderFromPages(p, { fileName: 'x.pdf' }).pattern.author).toBe('')
+  })
+})
+
+describe('import.rowsInTechnique : des rangs restés dans une technique sont signalés', () => {
+  const page = (rows) => { let y = 700; return rows.map(([text, gap = 12, size = 9]) => ({ text, size, bold: false, y: (y -= gap) })) }
+  const head = [['Techniques', 0, 20], ['Double knitting', 24], ['Only the knit stitches are worked on each of the two rows given below, slowly.']]
+  const codes = (rows) => buildReaderFromPages([[], page(rows)], { fileName: 'x.pdf' }).warnings.filter((w) => w?.code === 'import.rowsInTechnique')
+  it('un avertissement avec le nom de la technique et le nombre de rangs', () => {
+    const w = codes([...head, ['Row 1 (RS): work the knit columns, leave the purl columns.'], ['Row 2 (WS): leave the purl columns, work the knit columns.']])
+    expect(w.map((x) => x.params)).toEqual([{ section: 'Double knitting', count: 2 }])
+  })
+  it('aucun avertissement sans rang', () => { expect(codes(head)).toEqual([]) })
+  it('une partie prise pour une technique : son montage chiffré est signalé', () => {
+    const part = [...head, ['Front neck decreases', 24], ['Cast on 120 stitches with the thick needles and join in the round.'], ['Work until the piece is long enough.'], ['Then rest your hands.']]
+    expect(codes(part).map((x) => x.params)).toEqual([{ section: 'Front neck decreases', count: 1 }])
+    expect(codes([...part, ['Row 1: knit all the stitches.']])).toEqual([]) // des rangs suivent : section à part, rien à signaler
+  })
+  it('un petit montage d’exemple dans une technique ne dit rien', () => {
+    expect(codes([...head, ['Corded edge', 24], ['Cast on 4 stitches and slide them to the other end of the needle.'], ['Go on like that.'], ['Pull the yarn tight each time.']])).toEqual([])
+  })
+})
+
+describe('buildReaderFromPages — rien ne part avec le titre d’un bloc ou la ligne de l’auteur', () => {
+  const title = (text, y) => L(text, { bold: true, size: 14, y })
+  const text = (text, y) => L(text, { y })
+  const build = (...page) => buildReaderFromPages([
+    [L('Lac Bleu', { size: 24, y: 760 }), ...page],
+    [title('DOS', 760), text('Rang 1 : monter 40 (44, 48) m.', 740), text('Rang 2 : tricoter à l’endroit.', 728)],
+  ], { fileName: 'lac.pdf' })
+  const all = (r) => JSON.stringify(r.reader)
+
+  it('« Design: Ana Lind | Autumn 2024 » : l’auteur est lu, la saison reste en note', () => {
+    const r = build(text('Design: Ana Lind | Autumn 2024', 730), text('Un châle léger.', 700))
+    expect(r.pattern.author).toBe('Ana Lind')
+    expect(all(r)).toContain('Design: Ana Lind | Autumn 2024')
+  })
+  it('« Design: Ana Lind » : tout est dans l’auteur, la ligne n’est pas répétée', () => {
+    const r = build(text('Design: Ana Lind', 730), text('Un châle léger.', 700))
+    expect(r.pattern.author).toBe('Ana Lind')
+    expect(all(r)).not.toContain('Ana Lind')
+  })
+  it.each(['ÉCHANTILLON, AVEC UN LÉGER ÉTIREMENT', 'ÉCHANTILLON (APRÈS BLOCAGE)', 'ÉCHANTILLON TAILLE XL', 'ÉCHANTILLON DU POINT DE LA MANCHE'])(
+    '« %s » reste en tête de son bloc', (t) => {
+      const r = build(title(t, 730), text('22 m x 30 rangs = 10 x 10 cm', 710))
+      expect(all(r)).toContain(t)
+      expect(all(r)).toContain('22 m x 30 rangs')
+    })
+  it('« QUALITÉ DU FIL » : ce titre de bloc est remplacé par celui de l’app', () => {
+    expect(all(build(title('QUALITÉ DU FIL', 730), text('100 % laine, 50 g = 100 m', 710)))).not.toContain('QUALITÉ DU FIL')
+  })
+  // Titre qui change de fil entre deux rangs : une consigne de la section en cours, pas le bloc Fil.
+  const work = (...rest) => build(...[title('DOS', 700), text('Rang 1 : monter 40 (44, 48) m.', 680), text('Rang 2 : tricoter à l’endroit.', 668), ...rest])
+  const dos = (r) => r.reader.sections.filter((s) => s.title === 'DOS' || s.title === 'DOS (1)')[0].steps.map((st) => st.t.replace(/\*\*/g, ''))
+  const yarnBlock = (r) => r.reader.reference.tabs.flatMap((t) => t.blocks).filter((b) => b.h3 === 'Fil')
+  it.each(['PASSER AU FIL B', 'Avec le fil noir, faire un cm', 'With red yarn', 'Passare al filato B'])(
+    '« %s » entre deux rangs : la consigne et les rangs qui suivent restent dans la section en cours', (t) => {
+      const r = work(title(t, 640), text('Rang 3 : tricoter à l’envers.', 620), text('Rang 4 : tricoter à l’endroit.', 608))
+      expect(dos(r).map((x) => x.replace(/^Rang (\d).*/, 'r$1'))).toEqual(['r1', 'r2', t, 'r3', 'r4'])
+      expect(yarnBlock(r)).toEqual([])
+      expect(r.reader.sections.map((s) => s.title)).not.toContain('Instructions')
+    })
+  it('consigne « Avec le fil rose et le crochet 3,5 mm » : écrite une seule fois', () => {
+    const r = work(title('Avec le fil rose et le crochet 3,5 mm', 640), text('Rang 3 : tricoter à l’envers.', 620))
+    expect(all(r).split('Avec le fil rose').length).toBe(2)
+  })
+  it('partie au nom inconnu (« PETITS YEUX »), consigne de fil, puis ses rangs : une seule section, à cocher', () => {
+    const r = work(title('PETITS YEUX', 650), title('Avec le fil noir, faire un cm', 640), text('Rang 1 : 6 ms dans le cm.', 620), text('Rang 2 : 12 ms.', 608))
+    const eyes = r.reader.sections.find((s) => s.title === 'PETITS YEUX')
+    expect(eyes.kind).toBe('autre')
+    expect(eyes.steps).toHaveLength(3)
+  })
+  it('consigne de fil juste après une rubrique de référence : ses rangs font une section de travail', () => {
+    const r = work(title('ABRÉVIATIONS', 655), text('m = maille', 648), title('PASSER AU FIL B', 640), text('Rang 3 : tricoter à l’envers.', 620))
+    expect(r.reader.sections.find((s) => s.title === 'PASSER AU FIL B').steps.map((st) => st.t)).toEqual(['Rang 3 : tricoter à l’envers.'])
+    expect(yarnBlock(r)).toEqual([])
+  })
+  it('légende « Fil A », « Fil B » sous une section de travail : elle y reste, rien dans le bloc Fil', () => {
+    const r = work(title('Fil A', 640), text('Fil B', 620), text('Fil C', 608))
+    expect(dos(r).join(' | ')).toMatch(/Fil A \| Fil B.*Fil C/)
+    expect(yarnBlock(r)).toEqual([])
+  })
+  it('rubrique « FIL » imprimée après le travail : elle reste le bloc Fil', () => {
+    expect(JSON.stringify(yarnBlock(work(title('FIL', 640), text('Mérinos bleu ciel', 620))))).toContain('Mérinos bleu ciel')
+  })
+  it('« Fil A » suivi d’une quantité, ou avant tout rang : c’est le bloc Fil', () => {
+    expect(JSON.stringify(yarnBlock(work(title('Fil A', 640), text('Mérinos bleu, 100 g', 620))))).toContain('100 g')
+    expect(JSON.stringify(yarnBlock(build(title('Fil A', 700), text('Mérinos bleu', 680))))).toContain('Mérinos bleu')
+  })
+  const times = (r, t) => all(r).split(t).length - 1
+  it('un titre déjà écrit dans son bloc n’y est qu’une fois', () => {
+    const t = 'ÉCHANTILLON, AVEC UN LÉGER ÉTIREMENT'
+    expect(times(build(title(t, 730), text(`${t} : 22 m x 30 rangs = 10 x 10 cm`, 710)), t)).toBe(1)
+  })
+  it('une technique garde son titre long, sans le répéter en première ligne', () => {
+    const t = 'DIMINUTIONS POUR LE BOUT DU PIED'
+    expect(times(build(text(t, 730), text('Lire chaque rang avant de commencer.', 710), text('Serrer doucement le fil.', 696)), t)).toBe(1)
+  })
+  it('un titre de vente au-dessus d’un lien de boutique ne revient pas en première ligne du bloc', () => {
+    const t = 'FIL, À COMMANDER ICI'
+    const r = build(title(t, 730), text('https://shop.hobbii.fr/lac', 715), text('Coton doux, 3 pelotes de 50 g', 640))
+    expect(all(r)).toContain('Coton doux, 3 pelotes de 50 g')
+    expect(all(r)).not.toContain(t)
+  })
+  it('stats.noiseLinesDropped : lignes de vente, bloc de contact et titres écartés sont comptés', () => {
+    const none = { commercial: 0, legal: 0, contact: 0, pageNumber: 0, caption: 0, repeated: 0 }
+    expect(build(text('Un châle léger.', 700)).stats.noiseLinesDropped).toEqual(none)
+    expect(build(text('www.hobbii.fr', 700), text('© 2024 Ana Lind', 690)).stats.noiseLinesDropped).toEqual({ ...none, commercial: 1, legal: 1 })
+    expect(build(title('CONTACT', 700), text('Écrivez à notre équipe.', 680), text('Nous répondons vite.', 668)).stats.noiseLinesDropped)
+      .toEqual({ ...none, contact: 3 }) // le titre et ses deux lignes
+    expect(build(title('À TRÈS VITE EN LIGNE', 700), text('www.hobbii.fr', 688)).stats.noiseLinesDropped).toEqual({ ...none, commercial: 2 })
+  })
+  it('« ÉCHANTILLON » seul est remplacé par le titre du bloc', () => {
+    expect(all(build(title('ÉCHANTILLON', 730), text('22 m x 30 rangs = 10 x 10 cm', 710)))).not.toContain('ÉCHANTILLON')
+  })
+})
+
+// Tâche 5 (Salty Days, 25/12) : « BACK YOKE » (titre de partie, grande police) est suivi sans rien entre les deux de
+// « SECTION 1 » (plus petit). La partie est restée vide, son titre est devenu une remarque grasse de la section
+// suivante : la première partie s'appelait « SECTION 1 (1) ». Le titre de la partie doit survivre.
+describe('buildReaderFromPages : titre de partie suivi directement d\'un sous-titre plus petit', () => {
+  const T = (text, y, size, extra = {}) => ({ text, size, bold: false, y, parts: [{ x: 58.6, text }], ...extra })
+  const ROWS = (y0) => [
+    T('Row 1 (RS): K2, p2, *k1, p2* to last 2 sts, k2.', y0, 9.49),
+    T('Row 2 (WS): P2, k2, *p1, k2* to last 2 sts, p2.', y0 - 15, 9.49),
+    T('Row 3 (RS): K2, p2, *k1, p2* to last 2 sts, k2.', y0 - 30, 9.49),
+    T('Row 4 (WS): P2, k2, *p1, k2* to last 2 sts, p2.', y0 - 45, 9.49),
+  ]
+  const page = (...lines) => [T('Sample Pullover', 802, 20.8), ...lines]
+  const cover = [T('Sample Pullover', 734, 33), T('A relaxed pullover worked top down in the round.', 300, 10)]
+  const build = (...pages) => buildReaderFromPages([cover, ...pages], { fileName: 'Sample_Pullover.pdf' })
+  const titles = (r) => r.reader.sections.map((s) => s.title)
+
+  it('la première partie porte le titre de la partie, « SECTION 1 » devient sa première remarque', () => {
+    const r = build(page(
+      T('BACK PANEL', 764, 13.48), T('SECTION 1', 728, 10.49),
+      T('Cast on 20 (23, 26, 29, 29) sts with a 5 mm circular needle.', 697, 9.49), ...ROWS(667),
+      T('SECTION 2:', 580, 10.49), ...ROWS(550),
+    ))
+    expect(titles(r)).toEqual(['Présentation', 'BACK PANEL', 'SECTION 2'])
+    const back = r.reader.sections.find((s) => s.title === 'BACK PANEL')
+    expect(back).toBeTruthy()
+    expect(back.kind).toBe('corps')
+    const first = back.steps[0]
+    expect(first.t).toBe('**SECTION 1**')
+    expect(first.note).toBe(true)
+    expect(back.steps.map((s) => s.t).join('|')).toContain('Cast on 20 (23, 26, 29, 29) sts')
+    expect(titles(r)).not.toContain('SECTION 1')
+  })
+
+  it('garde-fou : un titre vide qui n\'est pas une partie reste une remarque de la section suivante', () => {
+    const r = build(page(T('Bon à savoir', 764, 13.48), T('SECTION 1', 728, 10.49), ...ROWS(697)))
+    const sec = r.reader.sections.find((s) => s.title === 'SECTION 1')
+    expect(sec).toBeTruthy()
+    expect(sec.steps[0].t).toBe('**Bon à savoir**')
+  })
+
+  it('garde-fou : une partie vide suivie d\'un titre de même taille ou plus grand ne le remplace pas', () => {
+    const r = build(page(T('BACK PANEL', 764, 13.48), T('Setup rows', 728, 13.48), ...ROWS(697)))
+    expect(titles(r)).toContain('Setup rows')
+    expect(titles(r)).not.toContain('BACK PANEL')
+  })
+
+  it('garde-fou : le sous-titre qui porte une portée de taille garde son titre', () => {
+    const sized = [T('Sample Pullover', 734, 33), T('Sizes: XS (S, M, L, XL)', 300, 10)]
+    const r = buildReaderFromPages([sized, page(T('BACK PANEL', 764, 13.48), T('Only sizes S and L:', 728, 10.49), ...ROWS(697))], { fileName: 'Sample_Pullover.pdf' })
+    expect(r.reader.sizeLabels).toEqual(['XS', 'S', 'M', 'L', 'XL']) // anti-test-vide : les tailles sont connues
+    expect(titles(r)).toContain('Only sizes S and L')
+    expect(titles(r)).not.toContain('BACK PANEL')
+  })
+})
+
+// Tâche 5 (Salty Days, 25/12) : la légende du dessin des côtes devenait une section {pelote} qui avalait les
+// conseils de taille ; `ease` restait vide. Structure de la page 2 du patron, textes inventés.
+describe('buildReaderFromPages : conseils de taille sous la légende d’un dessin', () => {
+  const T = (text, y, o = {}) => {
+    const { x = 49.1, ...rest } = o
+    return { text, size: 9.49, bold: false, y, parts: [{ x, text }], ...rest }
+  }
+  const cover = [T('Sample Pullover', 734, { size: 33, x: 137 }), T('A relaxed pullover worked top down in the round.', 300)]
+  const page = [
+    T('Sample Pullover', 802, { size: 20.8, x: 201 }),
+    T('SIZES:', 770), T('XS (S, M, L, XL)', 755),
+    T('FINISHED GARMENT MEASUREMENTS:', 725),
+    T('a. Finished bust circumference: 100 (112, 123, 135, 147) cm.', 710),
+    T('b. Length from underarm to hem: 37 (37, 37, 39, 39) cm.', 695),
+    T('2 X 2 RIB STITCH', 552, { x: 407 }),
+    T('Choose a size that is 10-15 cm / 4-6” bigger than your bust circumference for a roomy look,', 350),
+    T('this will also let the fabric drape well.', 335),
+    T('Tip! If you are between two sizes, I recommend choosing the bigger size.', 320),
+    T('Sample in size S, the model has a bust of approx. 87 cm / 34.25”.', 290),
+    T('GAUGE:', 260),
+    T('17 sts x 24 rows = 10 cm in rib on 5 mm needles.', 245),
+  ]
+  const r = buildReaderFromPages([cover, page], { fileName: 'Sample_Pullover.pdf' })
+
+  it('la légende n’ouvre pas de section', () => {
+    expect(r.reader.sections.map((s) => s.title)).not.toContain('2 X 2 RIB STITCH')
+  })
+  it('la phrase de taille nourrit ease', () => {
+    expect(r.reader.easeHint).toBe('Choose a size that is 10-15 cm / 4-6” bigger than your bust circumference for a roomy look, this will also let the fabric drape well.')
+  })
+  it('les trois phrases sont dans les conseils, dans l’ordre', () => {
+    const tipsTab = r.reader.reference.tabs.find((t) => t.id === 'tips')
+    expect(tipsTab.blocks[0].p).toEqual([
+      'Choose a size that is 10-15 cm / 4-6” bigger than your bust circumference for a roomy look, this will also let the fabric drape well.',
+      'Tip! If you are between two sizes, I recommend choosing the bigger size.',
+      'Sample in size S, the model has a bust of approx. 87 cm / 34.25”.',
+    ])
+  })
+  it('ces phrases ne restent pas en doublon dans le corps ni dans la présentation', () => {
+    const body = JSON.stringify(r.reader.sections)
+    expect(body).not.toContain('Choose a size')
+    expect(body).not.toContain('between two sizes')
   })
 })

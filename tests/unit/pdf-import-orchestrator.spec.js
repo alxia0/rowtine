@@ -277,6 +277,74 @@ describe('parsePdfLocally', () => {
   })
 })
 
+describe('parsePdfLocally : diagramme en image encadré par un dessin', () => {
+  // Protège le câblage : la boîte de l'image part avec son genre, et la région qui l'encadre la remplace.
+  it('un seul diagramme, celui de la région', async () => {
+    extractPages.mockResolvedValue(PAGE_AVEC_TITRE())
+    extractImagesWithPos.mockResolvedValue([{ src: 'data:image/png;base64,IMAGE', page: 1, x: 100, y: 300, w: 267, h: 267, kind: 'grid' }])
+    extractVectorRegions.mockImplementationOnce(async (_f, _cb, { rasterBoxes }) => [
+      { src: 'data:image/png;base64,REGION', page: 1, x: 100, y: 300, w: 327, h: 267, kind: 'grid', frames: rasterBoxes[0] },
+    ])
+    const out = await parsePdfLocally(FILE)
+    expect(extractVectorRegions.mock.calls[0][2].rasterBoxes[0].kind).toBe('grid')
+    const charts = out.reader.sections.map((s) => s.chart?.img).filter(Boolean)
+    expect(charts).toEqual(['data:image/png;base64,REGION'])
+  })
+})
+
+describe('parsePdfLocally : ancrage d’un diagramme encadré à la position de son image', () => {
+  const TITRES = () => [[
+    L('Pull Exemple', { size: 22, y: 780 }),
+    L('Corps', { bold: true, y: 500 }),
+    L('Rang 1 : tricoter toutes les mailles à l’endroit.', { y: 480 }),
+    L('Rang 2 : tricoter toutes les mailles à l’envers.', { y: 460 }),
+    L('Bordure', { bold: true, y: 300 }),
+    L('Rang 1 : une maille endroit, une maille envers.', { y: 280 }),
+    L('Rang 2 : comme les mailles se présentent.', { y: 260 }),
+  ]]
+  const IMAGE = 'data:image/png;base64,IMAGE'
+  const REGION = 'data:image/png;base64,REGION'
+  // Image de 200 pt de haut posée en `top` ; la région qui l'encadre monte `above` pt plus haut.
+  const run = async (top, above) => {
+    extractPages.mockResolvedValue(TITRES())
+    extractImagesWithPos.mockResolvedValue([{ src: IMAGE, page: 1, x: 100, y: top, w: 267, h: 267, kind: 'grid' }])
+    extractVectorRegions.mockImplementationOnce(async (_f, _cb, { rasterBoxes }) => [
+      { src: REGION, page: 1, x: 100, y: top + above, w: 327, h: Math.round((200 + above) * 96 / 72), kind: 'grid', frames: rasterBoxes[0] },
+    ])
+    return parsePdfLocally(FILE)
+  }
+  const plan = (out) => out.reader.sections.map((s) => s.chart?.img || s.title)
+
+  it('région qui dépasse le premier titre : le diagramme reste, sous la section de son image', async () => {
+    const out = await run(480, 60)
+    expect(plan(out)).toEqual(['Corps', REGION, 'Bordure'])
+  })
+
+  it('image située avant tout titre : elle reste en image ordinaire, la région est écartée', async () => {
+    const out = await run(600, 60)
+    const all = JSON.stringify([out.reader.sections, out.pattern.gallery])
+    expect(all).toContain(IMAGE)
+    expect(all).not.toContain(REGION)
+  })
+
+  it('un autre bloc grille du cadre, sans section, ne fait pas revenir l’image à la place du diagramme', async () => {
+    extractPages.mockResolvedValue(TITRES())
+    extractImagesWithPos.mockResolvedValue([{ src: IMAGE, page: 1, x: 100, y: 480, w: 267, h: 267, kind: 'grid' }])
+    extractVectorRegions.mockImplementationOnce(async (_f, _cb, { rasterBoxes }) => [
+      { src: REGION, page: 1, x: 100, y: 480, w: 327, h: 267, kind: 'grid', frames: rasterBoxes[0] },
+      { src: 'data:image/png;base64,LEGENDE', page: 1, x: 100, y: 600, w: 327, h: 60, kind: 'grid', frames: rasterBoxes[0] },
+    ])
+    const out = await parsePdfLocally(FILE)
+    expect(plan(out)).toContain(REGION)
+    expect(JSON.stringify([out.reader.sections, out.pattern.gallery])).not.toContain(IMAGE)
+  })
+
+  it('région qui commence au-dessus d’un titre : le diagramme reste après ce titre', async () => {
+    const out = await run(280, 60)
+    expect(plan(out)).toEqual(['Corps', 'Bordure', REGION])
+  })
+})
+
 describe('parsePdfLocally avec pages choisies', () => {
   const TWO = [NOMINAL[0], NOMINAL[0]]
 
@@ -287,9 +355,19 @@ describe('parsePdfLocally avec pages choisies', () => {
     extractImagesWithPos.mockResolvedValue([])
     await parsePdfLocally(FILE)
     expect(extractPages.mock.calls[0]).toHaveLength(3)
-    expect(extractPages.mock.calls[0][2]).toEqual({ symbolZones: [] })
+    expect(extractPages.mock.calls[0][2]).toEqual({ symbolZones: [], textStats: {} })
     expect(extractImagesWithPos.mock.calls[0]).toHaveLength(2)
     expect(extractVectorRegions.mock.calls[0][2]).toEqual({ rasterBoxes: [], extraRegions: [] })
+  })
+
+  // Protège : le compte des textes jamais peints, relevé à l'extraction, arrive dans les statistiques.
+  it('rend le nombre de textes écartés dans stats', async () => {
+    extractPages.mockImplementation(async (_f, _cb, { textStats }) => {
+      textStats.hiddenTextItems = 5
+      return NOMINAL
+    })
+    extractImagesWithPos.mockResolvedValue([])
+    expect((await parsePdfLocally(FILE)).stats.hiddenTextItems).toBe(5)
   })
 
   // Protège : l'extraction ne lit que les pages choisies, triées et sans doublon.
@@ -297,7 +375,7 @@ describe('parsePdfLocally avec pages choisies', () => {
     extractPages.mockResolvedValue(TWO)
     extractImagesWithPos.mockResolvedValue([])
     await parsePdfLocally(FILE, { pages: [7, 3, 7] })
-    expect(extractPages.mock.calls[0][2]).toEqual({ pageNumbers: [3, 7], symbolZones: [] })
+    expect(extractPages.mock.calls[0][2]).toEqual({ pageNumbers: [3, 7], symbolZones: [], textStats: {} })
     expect(extractImagesWithPos.mock.calls[0][2]).toEqual({ pageNumbers: [3, 7] })
     expect(extractVectorRegions.mock.calls[0][2]).toEqual({ rasterBoxes: [], extraRegions: [], pageNumbers: [3, 7] })
   })
@@ -308,6 +386,31 @@ describe('parsePdfLocally avec pages choisies', () => {
     extractImagesWithPos.mockResolvedValue([])
     await parsePdfLocally(FILE, { pages: [3, 7] })
     expect(renderPdfPageToDataUrl).toHaveBeenCalledWith(FILE, 3, 800, expect.objectContaining({ crop: expect.any(Function) }))
+  })
+
+  // Protège : un avertissement donne la page du PDF complet, convertie une seule fois (page 2 sur 3, une seconde conversion donnerait 5).
+  it.each([
+    ['un seul assemblage', []],
+    ['assemblage refait sans la zone de symboles', [{ page: 5, x0: 50, y0: 100, x1: 300, y1: 300 }]],
+  ])('avertissements aux numéros réels : %s', async (_, zones) => {
+    const row = (y, cells) => ({ text: cells.map(([, t]) => t).join(' '), size: 8, bold: false, y, x: cells[0][0],
+      parts: cells.flatMap(([x, t], i) => (i ? [{ x: null, text: ' ' }, { x, text: t }] : [{ x, text: t }])) })
+    const line = (text, y, size = 9) => ({ ...row(y, [[60, text]]), size })
+    const rows = Array.from({ length: 5 }, (_v, k) => line(`Row ${k + 1}: Cast on 26 (28) 32 stitches and knit to the end.`, 530 - k * 14))
+    extractPages.mockImplementation(async (_f, _cb, { symbolZones }) => {
+      symbolZones.push(...zones)
+      return [
+        [line('Example Sweater', 500, 24), line('Sizes: S (M) L', 470, 14)],
+        [line('Sizes and measurements', 560, 20), line('Measurements in centimetres:', 420),
+          row(400, [[150, 'S'], [200, 'M'], [250, 'L']]), row(380, [[60, 'Bust'], [250, '43¼”'], [150, '90 cm'], [200, '100 cm']])],
+        [line('CHART FOR SIZE S', 590, 20), line('Back panel', 560, 20), ...rows],
+      ]
+    })
+    extractImagesWithPos.mockResolvedValue([])
+    const out = await parsePdfLocally(FILE, { pages: [2, 3, 5] })
+    expect(out.warnings.filter((w) => w.params?.page).map((w) => [w.code, w.params.page])).toEqual([
+      ['import.sizeTableUnread', 3], ['import.chartNoImage', 5],
+    ])
   })
 
   // Protège : une image de la galerie garde son numéro de page dans le PDF complet.
@@ -416,5 +519,50 @@ describe('parsePdfLocally : zone de police de symboles', () => {
     const out = await parsePdfLocally(FILE)
     expect(out.pattern.author).toBe('Jane Doe')
     expect(pages.flat().filter((l) => 'consumed' in l)).toEqual([])
+  })
+})
+
+// Câblage : débuts et fins de chapitre (chapters.js) doivent atteindre associateImages.
+describe('parsePdfLocally : images autour d’un chapitre', () => {
+  it('photo du chapitre en galerie, dessin après la reprise sous son rang', async () => {
+    const page = (rows) => {
+      let y = 760
+      return rows.map(([text, gap = 12, size = 9]) => L(text, { size, x: 50, y: (y -= gap), parts: [{ x: 50, w: 300, text }] }))
+    }
+    extractPages.mockResolvedValue([
+      page([['Lake vest', 0, 22], ['A soft vest to wear on cool evenings by the water.', 30]]),
+      page([['Back panel', 0, 14], ['Cast on 40 stitches with the thick needles and join them in the round.', 20], ['Row 1: slip the first stitch, then knit to the end.']]),
+      page([
+        ['What you need', 0, 20], ['Yarn: Soft Wool, 100 metres per 50 grams, held double.', 24], ['Buttons: 5 buttons, 15 mm in diameter', 24],
+        ['Row 1: knit all the stitches until you reach the end of the row.', 24], ['Row 2: purl all the stitches until you reach the end of the row.'],
+      ]),
+      page([['Row 3: knit two together along the whole of the row.'], ['Row 4: purl back and count the stitches you have left.']]),
+    ])
+    const image = (src, n, y) => ({ src: `data:image/png;base64,${src}`, page: n, x: 50, y, w: 200, h: 100 })
+    extractImagesWithPos.mockResolvedValue([image('BOUTONS', 3, 715), image('DESSIN', 4, 600)])
+    const out = await parsePdfLocally(FILE)
+    const step = out.reader.sections.flatMap((s) => s.steps || []).find((st) => (st.imgs || []).length)
+    expect([step?.t.slice(0, 5), step?.imgs]).toEqual(['Row 4', ['data:image/png;base64,DESSIN']])
+    expect(out.pattern.gallery.map((g) => g.src)).toEqual(['data:image/png;base64,BOUTONS'])
+  })
+})
+
+// Le titre « CORPS » de la page 2 est lu « (18) CORPS » : le compte appartient au rang de gauche. Les pages
+// qui servent à ranger les images doivent être corrigées comme celles de l'assemblage.
+describe('comptes de mailles dans une colonne à part : l’image reste dans sa section', () => {
+  it('une image sous « CORPS » va dans « CORPS »', async () => {
+    const at = (y, ...parts) => L(parts.map(([, t]) => t).join(' '), { y, parts: parts.map(([x, text]) => ({ x, text })) })
+    const bold = (l) => ({ ...l, bold: true, size: 14 })
+    extractPages.mockResolvedValue([[
+      at(700, [50, 'Pull Exemple au crochet']), at(680, [50, 'Un pull léger, à crocheter en rond du haut vers le bas, sans couture.']),
+    ], [
+      bold(at(600, [51, 'TÊTE'])), at(580, [51, '1.) bc avec 6 ms']), at(560, [51, '2.) *2 ms aug*']), at(540, [51, '3.) *1 ms, 2 ms aug*']),
+      at(580, [201, '(6)']), at(560, [201, '(12)']), bold(at(540, [201, '(18)'], [227, 'CORPS'])),
+      at(520, [227, '1.) bc avec 6 ms']), at(400, [227, '2.) 8 ms sur tout le tour, puis couper le fil et rentrer les bouts']),
+    ]])
+    extractImagesWithPos.mockResolvedValue([{ src: 'data:image/png;base64,PHOTO', page: 2, x: 227, y: 500, w: 100, h: 60 }])
+    const out = await parsePdfLocally(FILE)
+    expect(out.reader.sections.map((s) => s.title)).toEqual(expect.arrayContaining(['TÊTE', 'CORPS']))
+    expect(out.reader.sections.filter((s) => s.steps.some((st) => st.imgs?.length)).map((s) => s.title)).toEqual(['CORPS'])
   })
 })

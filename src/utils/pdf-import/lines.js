@@ -8,6 +8,7 @@ const Y_TOL = 2.5 // tolérance verticale de regroupement (héritée de l'app)
 const X_GAP = 18 // saut horizontal (pt) qui sépare deux cellules d'une même ligne
 const COL_X = 0.42 // frontière relative gauche/droite candidate
 const GUTTER_MIN = 6 // largeur minimale (pt) d'un couloir vide pour être une gouttière
+const BIG_TITLE_RATIO = 1.5 // corps d'un titre, rapporté au corps médian de la page
 // Nombre max. de rangées Y distinctes, DANS UNE SEULE bande extrême (haut OU bas), à
 // considérer comme du chrome isolé (pied/en-tête de page) plutôt qu'un vrai paragraphe qui
 // y tomberait par coïncidence. Un pied de page tient sur 1 rangée (cf. spanningCandidates
@@ -135,10 +136,31 @@ function detectColumnGutter(filled, pageWidth) {
   const body = excludeExtremeBands(filled)
   const narrow = body.filter((c) => c.endX - c.x < 0.55 * pageWidth)
   if (narrow.length < 6) return null
+  const found = gutterIn(narrow, narrow, pageWidth)
+  if (found != null) return found
+  // Seconde chance, seulement quand la mesure ci-dessus ne trouve rien : un titre en grand
+  // corps qui déborde jusqu'à la colonne de droite bouche le couloir à lui seul. On le
+  // retire de l'occupation, pas des cellules lues.
+  // Les chiffres d'un diagramme et les glyphes illisibles ne disent pas le corps du texte.
+  const texts = narrow.filter((c) => !isChartLabel(c.text) && !isGlyphOnly(c.text))
+  const bodySize = median((texts.length ? texts : narrow).map((c) => c.size))
+  if (!(bodySize > 0)) return null
+  const isBig = (c) => c.size >= BIG_TITLE_RATIO * bodySize
+  const bodyCells = narrow.filter((c) => !isBig(c))
+  if (bodyCells.length === narrow.length) return null
+  const mid = gutterIn(bodyCells, narrow, pageWidth)
+  if (mid == null) return null
+  // Un titre tient sur deux lignes au plus.
+  return narrow.filter((c) => isBig(c) && c.x < mid && c.endX > mid).length > 2 ? null : mid
+}
+
+// Gouttière d'une page dont `covering` dit l'occupation horizontale et `narrow` les cellules
+// à répartir de part et d'autre.
+function gutterIn(covering, narrow, pageWidth) {
   const lo = Math.floor(0.28 * pageWidth)
   const hi = Math.ceil(0.72 * pageWidth)
   const cov = new Uint8Array(Math.ceil(pageWidth) + 2)
-  for (const c of narrow) {
+  for (const c of covering) {
     const a = Math.max(0, Math.floor(c.x))
     const b = Math.min(cov.length - 1, Math.ceil(c.endX))
     for (let x = a; x <= b; x++) cov[x] = 1
@@ -1272,6 +1294,7 @@ export function itemsToLines(items, styles = {}, { pageWidth = 595 } = {}) {
     row.items.sort((a, b) => a.x - b.x)
     let cell = null
     let endX = null
+    let inkX = null // fin du dernier élément NON vide de la cellule
     let prev = null // dernier item retenu de la rangée : écarte les doublons superposés
     for (const it of row.items) {
       // Double frappe : les titres à contour des pages de garde (Go handmade « Patron »,
@@ -1284,6 +1307,16 @@ export function itemsToLines(items, styles = {}, { pageWidth = 595 } = {}) {
       if (!cell || (endX != null && it.x - endX > X_GAP && it.str.trim())) {
         cell = { text: '', size: 0, bold: false, y: row.y, x: it.x, endX: it.x, parts: [], oblique: true }
         cells.push(cell)
+        inkX = null
+      }
+      // Un élément VIDE (« », largeur 0), que pdf.js pose à l'abscisse du libellé suivant, efface
+      // le saut horizontal : deux étiquettes de schéma éloignées de 300 pt se collaient (« Left
+      // sideRight side »). On rend l'espace SANS ouvrir une seconde cellule : la détection des
+      // colonnes ne change pas (l'ouvrir faisait passer un PDF du corpus de 82 à 62). Même
+      // séparateur x=null que toLines plus bas : cette espace n'existe pas dans le PDF.
+      if (inkX != null && it.str.trim() && it.x - inkX > X_GAP && !/\s$/.test(cell.text)) {
+        cell.parts.push({ x: null, text: ' ' })
+        cell.text += ' '
       }
       cell.parts.push({ x: it.x, text: it.str })
       cell.text += it.str
@@ -1295,6 +1328,7 @@ export function itemsToLines(items, styles = {}, { pageWidth = 595 } = {}) {
       // normal (cf. commentaire OBLIQUE_ANGLE_MIN/MAX ci-dessus).
       cell.oblique = cell.oblique && it.oblique
       endX = Math.max(endX ?? it.x, it.x + it.w)
+      if (it.str) inkX = endX
       cell.endX = endX
       prev = it
     }

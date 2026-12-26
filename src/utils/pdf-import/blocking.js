@@ -5,6 +5,7 @@
 //   2026-09-24, décision de la propriétaire). computeBlocking ne le pose plus comme pause.
 
 import { ROW_START_RE } from './segment'
+import { readSizeGrids } from './size-grid'
 
 // Variante A du plan 2026-09-24-rejets-import (décision de la propriétaire) : le détecteur
 // resserré atteint 0 faux positif sur le corpus réel, un recueil est REFUSÉ par reject.js.
@@ -30,8 +31,36 @@ export const MULTI_PATTERN_REJECTS = true
 // La spec chiffre aussi tout Patrons/ (119 PDF, 203 pages ; compare-xycut.mjs) : 44 pages
 // restent multiCol, 89 PDF sur 119 ne sont plus en pause. L'échappatoire « Importer quand
 // même » reste la soupape (haute précision visée, pas 100 %).
+// Au 24/12 : une page dont les colonnes ne sont que celles d'un tableau de mesures lu par taille
+// (size-grid.js, qui rapproche chaque valeur de sa taille) ne compte plus. Un tableau reconnu mais pas
+// sûr (unités mélangées, valeur manquante) garde sa pause : ses valeurs restent mélangées.
+// Corpus corpus-web : 25 → 24 PDF bloqués, 30 → 29 pages.
+const SAME_ROW_TOL = 3 // deux lignes à la même hauteur (pt)
+const MIN_SIDE_BY_SIDE_ROWS = 2 // en dessous, des lignes isolées (titre, note, pied de page)
+
+// Des lignes sont-elles imprimées côte à côte, donc en colonnes ?
+function sideBySide(lines) {
+  const ys = lines.map((l) => l.y ?? 0).sort((a, b) => b - a)
+  const rows = new Set()
+  let top = Infinity
+  for (const y of ys) {
+    if (top - y <= SAME_ROW_TOL) rows.add(top)
+    else top = y
+  }
+  return rows.size >= MIN_SIDE_BY_SIDE_ROWS
+}
+
+function isMultiColPage(page) {
+  if (!Array.isArray(page)) return false
+  const multi = page.filter((l) => l && l.multiCol)
+  if (!multi.length) return false
+  const grids = readSizeGrids([page])
+  if (!grids.tables.length || grids.unreadPages.length) return true
+  return sideBySide(multi.filter((l) => !grids.lines.has(l)))
+}
+
 export function countMultiColPages(pages) {
-  return (pages || []).filter((p) => Array.isArray(p) && p.some((l) => l && l.multiCol)).length
+  return (pages || []).filter(isMultiColPage).length
 }
 
 // En-tête « matériel / fournitures » (multilingue). Seul, il ne dit rien : une couverture le

@@ -14,6 +14,10 @@
 // Région vectorielle qui englobe des photos extraites : écartée (envelopesPhotos), même de la galerie.
 // Après le rangement, une copie agrandie du même diagramme dans la même section est écartée
 // (dup-images.js, règle 4).
+// Un dessin rangé dans la partie d'un diagramme PAR TAILLE (titre avec ses tailles, ou titre de diagramme
+// sur la même page que de tels titres : Salty Days, « Chart A size XS » avec ses consignes de rangs
+// entre le titre et le dessin) en devient le diagramme, comme celui d'un titre collé à son dessin
+// (promote-grids.js) : section `chart`, étape {chart} en tête, rangs à renseigner.
 // Option { symbolZoneSections } ([{ page (1..n), id, titles }], cf. assemble.js) : l'image d'une
 // zone de police de symboles (`symbolFont`) devient le diagramme de la section de zone de sa page,
 // avant toute passe (Creamohne p5 à p7) ; les titres de cette section, lus sur sa page, la
@@ -21,6 +25,8 @@
 
 import { findDuplicateKeys } from './dup-images'
 import { isExplicitNoiseLine } from './boilerplate'
+import { namesChart } from './chart-headings'
+import { findFigureLabels, startX } from './figure-labels'
 
 const ANCHOR_MAX_GAP = 140 // points PDF : au-delà, l'image n'illustre plausiblement plus la ligne
 const MIN_MATCH_LEN = 8 // longueur mini d'une sous-chaîne pour valider un « contient »
@@ -211,20 +217,39 @@ function continuity(stepText, anchorIdx, linesOfPage, fold) {
   return continuityFromKeys(keys, anchorIdx, stepText)
 }
 
+// `sectionStarts` ([{ page (0..n), y, id }], donné par l'assemblage) : vraie place de chaque titre. Le même
+// texte lu dans une AUTRE section n'est qu'une légende (« Left side » sous chaque diagramme, titre d'une
+// partie de l'encolure) : il n'attire pas l'image vers la section de ce titre. Avant toute section
+// (sommaire), rien ne permet de juger : il reste un titre.
+function captionTest(outSections, sectionStarts) {
+  const starts = sectionStarts
+    .map(({ page, y, id }) => ({ page, y, secIdx: outSections.findIndex((s) => s.id === id) }))
+    .filter((s) => s.secIdx >= 0)
+    .sort((a, b) => a.page - b.page || b.y - a.y)
+  return (ev) => {
+    const own = starts.find((s) => s.secIdx === ev.secIdx)
+    if (!own || (own.page === ev.page && own.y === ev.y)) return false
+    const current = activeSectionIndex(starts, ev.page, ev.y)
+    return current != null && current !== ev.secIdx
+  }
+}
+
 // Repère, pour chaque section dont le titre apparaît verbatim comme ligne PDF
 // (la plupart des sections « ## Titre » — pas l'intro synthétique « Présentation »),
 // sa position de lecture (page, y) → sert à déterminer la section géométriquement
 // ACTIVE à l'endroit d'une image (cf. activeSectionIndex), pour scoper le repli
 // « chiffres neutralisés ». Renvoyé trié en ordre de lecture (page croissant,
 // y décroissant = haut → bas de page).
-export function buildTitleEvents(outSections, pages, symbolZoneSections = []) {
+export function buildTitleEvents(outSections, pages, symbolZoneSections = [], sectionStarts = []) {
   const events = []
+  const isCaption = captionTest(outSections, sectionStarts)
   outSections.forEach((sec, secIdx) => {
     const titleNorm = norm(sec.title)
     if (!titleNorm) return
     pages.forEach((lines, pageIdx) => {
       ;(lines || []).forEach((l) => {
-        if (norm(l.text) === titleNorm) events.push({ page: pageIdx, y: l.y ?? 0, secIdx })
+        const ev = { page: pageIdx, y: l.y ?? 0, secIdx }
+        if (norm(l.text) === titleNorm && !isCaption(ev)) events.push(ev)
       })
     })
   })
@@ -372,6 +397,23 @@ export function envelopesPhotos(image, imgs) {
   return contained >= 1 && pageArea > 0 && ((image.w || 0) * (image.h || 0)) / pageArea >= ENVELOP_PAGE
 }
 
+// Schéma annoté : des étiquettes de schéma (figure-labels.js : « RIGHT FRONT », « CO EDGE », numéros de
+// parties) sont écrites en texte DANS la boîte de l'image. Un tel dessin montre le patron entier (carte des
+// parties), il n'illustre pas l'étape qui précède par hasard : la passe par position (passe 3) et le
+// prolongement de série ne le rangent pas, il reste en galerie, visible de tous. Une ligne qui le
+// présente (« See the figure below: ») le rattache toujours, par les passes 1 et 2.
+function carriesFigureLabels(image, linesOfPage) {
+  const labels = findFigureLabels(linesOfPage)
+  if (!labels.size) return false
+  const b = boxOf(image)
+  for (const l of labels) {
+    const x = startX(l)
+    const y = l.y
+    if (x != null && Number.isFinite(y) && x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return true
+  }
+  return false
+}
+
 // Centre de l'image dans le cadre de la couverture rognée.
 function inBox(image, box) {
   if (!box) return false
@@ -381,7 +423,43 @@ function inBox(image, box) {
   return cx >= box.x0 && cx <= box.x1 && cy >= box.y0 && cy <= box.y1
 }
 
-export function associateImages(sections, imagesWithPos, linesByPage, { coverShown = false, coverBox = null, symbolZoneSections = [] } = {}) {
+// Dessin raster d'un diagramme : au moins ce côté en px CSS (comme chart-headings.js, en deçà c'est un
+// symbole ou un petit tableau).
+const CHART_MIN_SIDE = 100
+
+// Après le rangement : le dessin que les passes ont rangé en image d'une étape de la partie d'un diagramme
+// par taille devient le diagramme de cette partie. Étroit à dessein : le document doit avoir des titres de
+// diagramme par taille (`chartSections`) ; la partie est l'une d'elles, OU une partie de diagramme sans
+// tailles titrée sur la même page que l'une d'elles (« Chart C » sous « Chart B size 2XL ») ; le dessin est
+// une image raster d'au moins CHART_MIN_SIDE px, sur la page du titre, et le seul de la partie. Au moindre
+// doute (deux dessins, une région dessinée, un autre titre), l'image reste où les passes l'ont mise.
+function promoteSectionCharts(outSections, attached, imgs, { chartSections, sectionStarts }) {
+  const scopedIds = new Set(chartSections.map((c) => c.id))
+  const scopedPages = new Set(chartSections.map((c) => c.page)) // 1..n
+  const startOf = new Map(sectionStarts.map((s) => [s.id, s]))
+  const bySection = new Map()
+  for (const e of attached) {
+    if (!e.st.imgs?.includes(imgs[e.key].src)) continue // retirée par la règle 4
+    if (!bySection.has(e.section)) bySection.set(e.section, [])
+    bySection.get(e.section).push(e)
+  }
+  for (const [sec, list] of bySection) {
+    if (sec.chart || sec.kind !== 'diagramme' || list.length !== 1) continue
+    const start = startOf.get(sec.id)
+    const own = scopedIds.has(sec.id) || (!!start && scopedPages.has(start.page + 1) && namesChart(sec.title))
+    if (!own) continue
+    const [{ key, st }] = list
+    const image = imgs[key]
+    const onTitlePage = start ? image.page - 1 === start.page && image.y < start.y : scopedPages.has(image.page)
+    if (image.kind || image.repeated || !onTitlePage || !(image.w >= CHART_MIN_SIDE && image.h >= CHART_MIN_SIDE)) continue
+    st.imgs = st.imgs.filter((src) => src !== image.src)
+    if (!st.imgs.length) delete st.imgs
+    sec.chart = { rows: 0, cols: 0, img: image.src, repeat: '', readDir: '', builtinLegend: false, ...(sec.sizes ? { sizes: sec.sizes } : {}) }
+    sec.steps.unshift({ chart: true })
+  }
+}
+
+export function associateImages(sections, imagesWithPos, linesByPage, { coverShown = false, coverBox = null, symbolZoneSections = [], chartSections = [], chapterStarts = [], chapterEnds = [], sectionStarts = [] } = {}) {
   const imgs = Array.isArray(imagesWithPos) ? imagesWithPos : []
   const pages = Array.isArray(linesByPage) ? linesByPage : []
   const secList = Array.isArray(sections) ? sections : []
@@ -393,7 +471,26 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
   const consumed = new Set()
   const attached = [] // { key, section, hash, w, h, st } pour le dédoublonnage (règle 4)
   const zoneSets = zoneTitleSets(outSections, symbolZoneSections)
-  const titleEvents = buildTitleEvents(outSections, pages, symbolZoneSections)
+  // Débuts de partie connus de l'assemblage (`chapterEnds`, patrons à chapitres seulement).
+  const titleEvents = [
+    ...buildTitleEvents(outSections, pages, symbolZoneSections, sectionStarts),
+    ...chapterEnds.map(({ page, y, id }) => ({ page, y, secIdx: outSections.findIndex((s) => s.id === id) }))
+      .filter((e) => e.secIdx >= 0),
+  ].sort((a, b) => a.page - b.page || b.y - a.y)
+  // Sous-titres de chapitre (chapters.js : techniques, conseils, fournitures) : leur texte est dans
+  // l'aide-mémoire, où le format n'admet pas d'image. Une image placée après l'un d'eux et avant le
+  // titre suivant va en galerie ; sans cela la passe 3 remonterait jusqu'à une étape sans rapport.
+  const CHAPTER = -1
+  const chapterEvents = [...titleEvents, ...chapterStarts.map((c) => ({ ...c, secIdx: CHAPTER }))]
+    .sort((a, b) => a.page - b.page || b.y - a.y)
+  const inChapter = (image) =>
+    chapterStarts.length > 0 && activeSectionIndex(chapterEvents, (image.page || 1) - 1, image.y ?? 0) === CHAPTER
+
+  // Diagramme réservé à des tailles (`chartSections` : [{ page (1..n), id }]) qui a déjà son image :
+  // il ne reçoit que des images de sa page. Une image d'une page suivante sans texte reconnu
+  // (tableau de mesures) y serait masquée aux autres tailles ; elle va en galerie, visible de tous.
+  const chartPages = new Map(chartSections.map((c) => [c.id, c.page]))
+  const reserved = (sec, image) => !!sec.chart && chartPages.has(sec.id) && chartPages.get(sec.id) !== (image.page || 1)
 
   function attach(sec, st, image, idx) {
     if (!Array.isArray(st.imgs)) st.imgs = []
@@ -422,7 +519,7 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
     const zone = zoneSets.find((z) => z.page === (image.page || 1))
     const sec = zone && outSections[zone.secIdx]
     if (!sec || sec.chart) return
-    sec.chart = { rows: 0, cols: 0, img: image.src, repeat: '', readDir: '', builtinLegend: false }
+    sec.chart = { rows: 0, cols: 0, img: image.src, repeat: '', readDir: '', builtinLegend: false, ...(sec.sizes ? { sizes: sec.sizes } : {}) }
     sec.steps.unshift({ chart: true })
     consumed.add(idx)
   })
@@ -456,6 +553,7 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
   }
 
   const flat = flattenLines(pages)
+  const isCaption = captionTest(outSections, sectionStarts)
   const flatKeys = flat.map((l) => l.key)
   // Titre verbatim (distingue « MOTIF 1 » de « MOTIF 2 », que le repli chiffres neutralisés
   // ferait toutes deux tomber sur « motif ») et titre replié (repli, cf. plus bas).
@@ -488,6 +586,7 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
         })
         if (foldedMatches.length) ti = foldedMatches.includes(activeIdx) ? activeIdx : foldedMatches[0]
       }
+      if (ti >= 0 && isCaption({ page: flat[j].page, y: flat[j].y, secIdx: ti })) ti = -1
       if (ti >= 0) {
         const k = firstTextStep(ti)
         if (k >= 0) return { si: ti, k }
@@ -576,7 +675,7 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
   imgs.forEach((image, idx) => {
     const pageIdx = (image.page || 1) - 1
     // Déjà rangée (image de zone, ci-dessus), couverture ou décoration (cf. `excluded`).
-    if (consumed.has(idx) || excluded(image)) return
+    if (consumed.has(idx) || excluded(image) || inChapter(image)) return
     const linesOfPage = pages[pageIdx] || []
     const secIdx = activeSectionIndex(titleEvents, pageIdx, image.y ?? 0)
     let target =
@@ -585,13 +684,14 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
     // image de la page 1 n'a pas d'étape « précédente » qui ait un sens. La sortie
     // anticipée plus haut gère couverture et décoration pour toutes les passes (1 à 3).
     if (!target && pageIdx > 0) {
+      if (carriesFigureLabels(image, linesOfPage)) return
       target = placeByPosition(image, secIdx)
       // Prolongement borné à une page en AVANT seulement : l'appelant trie `imagesWithPos` en
       // ordre de lecture (cf. pdf-import/index.js), donc une image plus tôt dans le document ne
       // doit jamais hériter du step d'une image déjà vue plus loin.
       if (!target && last && pageIdx - last.pageIdx >= 0 && pageIdx - last.pageIdx <= 1) target = last.target
     }
-    if (!target) return
+    if (!target || reserved(outSections[target.si], image)) return
     attach(outSections[target.si], outSections[target.si].steps[target.k], image, idx)
     last = { pageIdx, target }
   })
@@ -605,6 +705,8 @@ export function associateImages(sections, imagesWithPos, linesByPage, { coverSho
     if (k >= 0) e.st.imgs.splice(k, 1)
     if (!e.st.imgs.length) delete e.st.imgs
   }
+
+  promoteSectionCharts(outSections, attached, imgs, { chartSections, sectionStarts })
 
   const gallery = imgs
     .filter((_, idx) => !consumed.has(idx) && !enveloping.has(idx))

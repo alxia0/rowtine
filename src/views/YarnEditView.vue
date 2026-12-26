@@ -6,6 +6,9 @@ import AppHeader from '@/components/AppHeader.vue'
 import { useYarnsStore, emptyYarn } from '@/stores/yarns'
 import { reservedTotal, roundSkeins } from '@/utils/yarn-usage'
 import { useSnackbarStore } from '@/stores/snackbar'
+import SupplierSelect from '@/components/SupplierSelect.vue'
+import { useSuppliersStore } from '@/stores/suppliers'
+import { resolveSupplierForSave } from '@/utils/supplier-name'
 import { YARN_WEIGHTS, YARN_BRANDS, YARN_COLOR_TYPES } from '@/constants/catalog'
 import { COLOR_PALETTE, isCustomColor, paletteColorLabel } from '@/constants/swatch'
 import { COMPOSITIONS, normalizeComposition, compositionLabel as compositionLabelOf } from '@/constants/compositions'
@@ -34,6 +37,7 @@ const snackbar = useSnackbarStore()
 const colorPicker = useColorPickerStore()
 const settings = useSettingsStore()
 const purchasesStore = usePurchasesStore()
+const suppliersStore = useSuppliersStore()
 
 // Ajout vs édition : dérivé de la route, plus d'état local (`editId`/`formOpen`) — motif
 // ProjectEditView.vue:38.
@@ -243,8 +247,10 @@ const brandSelect = computed({
 // Reprend le corps de l'ancien `openEdit(y)` (sans `editId.value`/`formOpen.value`/
 // `scrollFormIntoView()` — `isEdit` dérive désormais de la route, et il n'y a plus de
 // formulaire inline à faire défiler en vue).
+let originalSupplierName = '' // texte du fournisseur à l'ouverture (cf. resolveSupplierForSave)
 function applyExisting(y) {
   Object.assign(form, emptyYarn(), y)
+  originalSupplierName = String(y.supplierName || '')
   // `y.price` est un nombre JS (ou `null`) depuis que save() le normalise ainsi — réafficher
   // tel quel montrerait « 9.5 » au lieu de « 9,5 » dans un champ qui n'accepte que la virgule
   // française, cassant la parité avec le métrage/poids (`toInput`).
@@ -375,6 +381,9 @@ async function save() {
       composition: normalizeComposition(form.composition),
       swatches: cleanSwatches(form.swatches),
       colorNotes: form.colorType === 'uni' ? '' : form.colorNotes,
+      ...(await resolveSupplierForSave(suppliersStore, {
+        supplierId: form.supplierId, supplierName: form.supplierName, detached: isEdit.value && !!form.supplierDetached, original: originalSupplierName,
+      })),
     }
     // Un prix garde la devise dans laquelle il a été noté ; sans prix, aucune devise.
     payload.priceCurrency = hasPrice(payload.price) ? form.priceCurrency || settings.currency : ''
@@ -535,6 +544,8 @@ async function resolvePendingPurchase(kind) {
         <div class="col"><label class="field-label" for="yarn-quantity">{{ t('yarn.quantity') }}</label><input id="yarn-quantity" v-model="form.quantity" class="input" inputmode="decimal" placeholder="1" /></div>
         <div class="col"><label class="field-label" for="yarn-price">{{ t('yarn.priceWithSymbol', { symbol: currencySymbol(form.priceCurrency || settings.currency, locale) }) }}</label><input id="yarn-price" :value="form.price" class="input" inputmode="decimal" placeholder="—" @input="onPrixLaine" /></div>
       </div>
+      <label class="field-label mt2" for="yarn-supplier">{{ t('supplierSelect.label') }}</label>
+      <SupplierSelect id="yarn-supplier" v-model:supplier-id="form.supplierId" v-model:supplier-name="form.supplierName" />
       <label class="field-label mt2" for="yarn-stored-in">{{ t('yarn.storedIn') }}</label>
       <input id="yarn-stored-in" v-model="form.storedIn" class="input" :placeholder="t('yarn.storedInPlaceholder')" />
 

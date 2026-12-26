@@ -4328,7 +4328,7 @@
                   "italic": false
                 },
                 {
-                  "text": ". Rien de tout cela ne se mémorise : chaque retour sur le stock repart sans filtre, trié par marque.",
+                  "text": ". L'ordre de tri choisi est retenu sur l'appareil ; le filtre, lui, ne l'est pas : chaque retour sur le stock repart sans filtre.",
                   "bold": false,
                   "italic": false
                 }
@@ -5044,6 +5044,66 @@
           "type": "paragraph",
           "spans": [
             {
+              "text": "Un second sous-onglet, ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Fournisseurs",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ", se trouve en haut de cet écran, à côté de ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Dépenses",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ". Il liste tes boutiques et chaque fiche est modifiable : nom, adresse, téléphone, site web, e-mail et notes. Pour en ajouter une, appuie sur ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Ajouter un fournisseur",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ". Dans le formulaire d'une laine ou d'un outil, le champ ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Fournisseur",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " propose tes fiches ; ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Autre…",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " te laisse taper un nom, et la fiche se crée toute seule. Si tu renommes un fournisseur, le nouveau nom est repris partout où il figure. Si tu en supprimes un, son nom reste écrit sur ses laines et ses outils, qui ne sont simplement plus reliés à une fiche.",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "spans": [
+            {
               "text": "> ",
               "bold": false,
               "italic": false
@@ -5159,7 +5219,17 @@
                   "italic": false
                 },
                 {
-                  "text": ", et seulement pour les types qui en ont une : elle est facultative pour une Autre aiguille, et un Câble n'en a pas. Tu la choisis dans la liste, où chaque taille en millimètres porte son équivalent américain quand il existe. Pour un crochet, la liste va des tailles fines (0,6 mm) jusqu'à 25 mm, et c'est la matière qui choisit l'équivalent : en ",
+                  "text": ", et seulement pour les types qui en ont une : elle est facultative pour une Autre aiguille, et un Câble n'en a pas. Un câble saisi seul reçoit en revanche un ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Diamètre de la fixation",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " (Mini, S ou L), utile quand tu as des câbles de même longueur mais de fixations différentes. Tu la choisis dans la liste, où chaque taille en millimètres porte son équivalent américain quand il existe. Pour un crochet, la liste va des tailles fines (0,6 mm) jusqu'à 25 mm, et c'est la matière qui choisit l'équivalent : en ",
                   "bold": false,
                   "italic": false
                 },
@@ -5554,7 +5624,27 @@
                   "italic": false
                 },
                 {
-                  "text": " : décoche-la, ou coche une taille pour la remplacer.",
+                  "text": " : décoche-la, ou coche une taille pour la remplacer. Sous les tailles, la section ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "Câbles",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " te laisse aussi prendre un câble du kit ",
+                  "bold": false,
+                  "italic": false
+                },
+                {
+                  "text": "sans choisir de taille d'aiguille ou de crochet",
+                  "bold": true,
+                  "italic": false
+                },
+                {
+                  "text": " : une case par longueur et par diamètre.",
                   "bold": false,
                   "italic": false
                 }
@@ -6066,6 +6156,106 @@
             },
             {
               "text": ".",
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "spans": [
+            {
+              "text": "Tu peux aussi ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "marquer des événements",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " sur le calendrier, pour te rappeler pourquoi une semaine a été calme : vacances, déménagement, maladie, salon. Dans l'écran ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Statistiques",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ", appuie sur ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Ajouter un événement",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ", ou touche d'abord une case de la grille puis ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Ajouter un événement ce jour",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ". Donne-lui un titre, une note si tu veux, et active ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Une période",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " pour choisir une date de fin ; sinon il tient sur un seul jour. Les jours concernés prennent une bande sur la grille, et l'événement apparaît aussi dans l'onglet ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Stats",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " de chaque projet dont la période le recoupe. Touche un événement pour le modifier ou le supprimer (une confirmation est demandée). Sous les statistiques, la liste ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "Tes événements",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " les garde tous à portée, avec leur période, y compris un voyage à venir ou un événement plus ancien que la grille : touche-le pour l'ouvrir. Un événement ne compte ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": "jamais",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": " comme un jour de travail : il ne change ni tes jours actifs ni ta série. Il est gardé avec la sauvegarde de ton dossier, mais il n'est pas inclus dans un fichier ",
+              "bold": false,
+              "italic": false
+            },
+            {
+              "text": ".rowtine",
+              "bold": true,
+              "italic": false
+            },
+            {
+              "text": ", et l'app ne te rappelle rien.",
               "bold": false,
               "italic": false
             }

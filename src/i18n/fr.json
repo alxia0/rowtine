@@ -83,6 +83,7 @@
     "onPeriod": "Sur la période",
     "empty": "Aucune activité enregistrée pour l'instant.",
     "emptyHint": "Coche un rang, avance un compteur de projet ou lance le chrono en suivant un patron : ta progression s'affichera ici.",
+    "addEvent": "Ajouter un événement",
     "weekOf": "semaine du {date}",
     "heatmap": {
       "less": "moins",
@@ -100,7 +101,12 @@
       "projectsLabel": "Projets de ce jour",
       "projectLine": "{name} — {duration}",
       "projectLineNoTime": "{name} — temps non mesuré",
-      "projectDeleted": "Projet supprimé"
+      "projectDeleted": "Projet supprimé",
+      "eventsCount": "{n} événement | {n} événement | {n} événements",
+      "cellWithEvents": "{phrase}, {events}",
+      "eventsLabel": "Événements de ce jour",
+      "eventPeriod": "du {start} au {end}",
+      "eventAdd": "Ajouter un événement ce jour"
     },
     "tiles": {
       "total": "Temps total",
@@ -1082,7 +1088,8 @@
         "favorite": "Favorite",
         "rating": "Note",
         "favoriteYes": "oui",
-        "favoriteNo": "non"
+        "favoriteNo": "non",
+        "supplier": "Fournisseur"
       },
       "project": {
         "name": "Nom",
@@ -1572,6 +1579,10 @@
     "import": { "scopeUnresolved": "Section « {section} » : le titre parle de tailles que Rowtine ne retrouve pas dans ce patron. Elle reste visible pour toutes les tailles.",
       "scopeOverflow": "Section « {section} » : son titre la réserve aux tailles {sizes}, mais elle contient des chiffres pour toutes les tailles. Elle reste visible pour toutes : vérifie où elle s'arrête.",
       "scopeCheck": "Section « {section} » : réservée aux tailles {sizes}, mais elle contient aussi des chiffres pour d'autres tailles. Vérifie où elle s'arrête.",
+      "chartSeveralSizes": "Page {page} : un dessin contient plusieurs diagrammes par taille (« {titles} ») et n'a pas pu être séparé. Il reste visible pour toutes les tailles : suis celui de la tienne.",
+      "chartNoImage": "Page {page} : aucune image n'a pu être rattachée au diagramme « {titles} ». Cherche-la parmi les autres diagrammes et images du patron, ou dans le patron d'origine.",
+      "sizeTableUnread": "Page {page} : un tableau de mesures par taille n'a pas pu être lu avec certitude (unités mélangées, valeur manquante ou autres tailles que celles du patron). Son texte est gardé tel quel : vérifie-le dans le patron d'origine.",
+      "rowsInTechnique": "La technique « {section} » contient {count} ligne(s) à tricoter (rangs ou montage) qui ne sont pas dans les étapes : vérifie dans le patron d'origine qu'elles n'en font pas partie.",
       "workInReference": "Le bloc {block} contient {count} ligne(s) d'instructions qui ne sont pas dans les étapes : vérifie-les dans le patron d'origine." },
     "blockName": {
       "abbr": "Abréviations",
@@ -1669,6 +1680,9 @@
   },
   "expenses": {
     "title": "Dépenses",
+    "tabExpenses": "Dépenses",
+    "tabSuppliers": "Fournisseurs",
+    "tabsLabel": "Dépenses ou fournisseurs",
     "empty": "Aucun achat enregistré pour l'instant.",
     "emptyHint": "Ajoute un achat depuis la fiche d'une laine : il apparaîtra ici, classé par année.",
     "unknownDate": "Date inconnue",
@@ -1841,6 +1855,7 @@
       "others": "Autres outils",
       "takenBy": "pris : {name}",
       "cable": "Câble",
+      "cables": "Câbles",
       "noCable": "aucun câble",
       "cableFor": "Câble pour {size}",
       "wholeKit": "Kit entier (lien d’avant)"
@@ -1922,5 +1937,61 @@
     "selectNone": "Tout désélectionner",
     "cancelSelection": "Annuler",
     "selectPhoto": "Sélectionner la photo {n}"
+  },
+  "supplierSelect": {
+    "label": "Fournisseur",
+    "none": "Aucun fournisseur",
+    "other": "Autre…",
+    "custom": "Saisis le nom du fournisseur"
+  },
+  "suppliers": {
+    "emptyText": "Aucun fournisseur pour l'instant.",
+    "emptyHint": "Ajoute une boutique ici, ou choisis « Autre… » dans le champ Fournisseur d'une laine ou d'un outil : la fiche se crée toute seule.",
+    "add": "Ajouter un fournisseur",
+    "usageYarns": "{n} laine | {n} laines",
+    "usageTools": "{n} outil | {n} outils",
+    "usageNone": "Aucun élément lié",
+    "newTitle": "Nouveau fournisseur",
+    "editTitle": "Fournisseur",
+    "name": "Nom",
+    "address": "Adresse",
+    "phone": "Téléphone",
+    "website": "Site web",
+    "email": "E-mail",
+    "notes": "Notes",
+    "nameRequired": "Le nom est obligatoire.",
+    "taken": "Un fournisseur porte déjà ce nom.",
+    "openWebsite": "Ouvrir le site",
+    "openAddress": "Voir l'adresse sur la carte",
+    "call": "Appeler",
+    "writeTo": "Écrire",
+    "saved": "Fournisseur enregistré.",
+    "deleted": "Fournisseur supprimé.",
+    "deleteTitle": "Supprimer ce fournisseur ?",
+    "deleteMessage": "La fiche sera supprimée. Le nom restera écrit sur {items}, sans lien avec une fiche. | La fiche sera supprimée. Le nom restera écrit sur {items}, sans lien avec une fiche.",
+    "usageTrashed": "{n} élément de la corbeille | {n} éléments de la corbeille",
+    "deleteMessageNone": "La fiche sera supprimée. Aucune laine ni aucun outil n'y est relié."
+  },
+  "events": {
+    "addTitle": "Ajouter un événement",
+    "editTitle": "Modifier l'événement",
+    "titleLabel": "Titre",
+    "noteLabel": "Note (facultatif)",
+    "period": "Une période",
+    "dateLabel": "Jour",
+    "startLabel": "Date de début",
+    "endLabel": "Date de fin",
+    "delete": "Supprimer l'événement",
+    "errors": {
+      "title": "Donne un titre à l'événement.",
+      "order": "La date de fin ne peut pas venir avant la date de début.",
+      "day": "Cette date n'est pas valable. Choisis un jour entre 1900 et {year}."
+    },
+    "confirmTitle": "Supprimer cet événement ?",
+    "confirmMessage": "« {title} » sera retiré du calendrier. Tes séances ne changent pas.",
+    "confirmOk": "Supprimer",
+    "listLabel": "Tes événements",
+    "saveFailed": "L'événement n'a pas pu être enregistré.",
+    "goneEvent": "Cet événement n'existe plus. Ferme cette fenêtre : rien n'a été enregistré."
   }
 }

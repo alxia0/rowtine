@@ -166,3 +166,62 @@ describe('consumeEaseHintLine — la ligne promue ne doit plus ressurgir dans le
     expect(consumeEaseHintLine(sections)).toBe(detectEaseHint(sections))
   })
 })
+
+describe('detectEaseHint : page d’explication sur la taille', () => {
+  it('la phrase d’aisance d’une page « How to find your size » est lue, sans ouvrir les sections de tricot', () => {
+    const line = { text: 'The vest has approx. 10 cm positive ease.' }
+    expect(detectEaseHint([{ ref: null, guide: true, lines: [line] }])).toBe(line.text)
+    expect(detectEaseHint([{ ref: null, lines: [line] }])).toBe('')
+  })
+})
+
+// Tâche 5 (Salty Days, 25/12) : le conseil de taille ne contient pas le mot « ease » mais donne l'aisance voulue
+// (« une taille de 15-20 cm de plus que le tour de poitrine »). Phrases inventées, même forme que le patron.
+describe('detectEaseHint : conseil de taille sans le mot « ease »', () => {
+  const ADVICE = 'Choose a size that is 10-15 cm / 4-6” bigger than your bust circumference for a roomy look, this will also let the fabric drape well.'
+  const rows = ['a. Finished bust circumference: 100 (112, 123, 135, 147) cm.', 'b. Length from underarm to hem: 37 (37, 37, 39, 39) cm.']
+
+  it('« Choose a size … bigger than your bust circumference » donne l’aisance', () => {
+    expect(detectEaseHint([sec('mesures', [...rows, ADVICE])])).toBe(ADVICE)
+  })
+
+  it('« larger than your chest » aussi', () => {
+    const t = 'Pick a size that is 5 cm larger than your chest measurement for a classic fit.'
+    expect(detectEaseHint([sec('mesures', [t])])).toBe(t)
+  })
+
+  it.each([
+    'Choose a needle that is 1 mm bigger than the one used for the swatch.',
+    'Choose a size that matches your bust circumference.',
+    'Cast on a size that is 2 cm bigger than the sample before blocking.',
+    'The collar is 3 cm bigger than the neckline.',
+  ])('non-régression : « %s » n’est pas une aisance', (t) => {
+    expect(detectEaseHint([sec('mesures', [...rows, t])])).toBe('')
+  })
+
+  it('la phrase n’est pas consommée : elle reste lisible pour les conseils, marquée conseil de taille', () => {
+    const sections = [sec('mesures', [...rows, ADVICE])]
+    expect(consumeEaseHintLine(sections)).toBe(ADVICE)
+    expect(sections[0].lines[2].consumed).toBeFalsy()
+    expect(sections[0].lines[2].sizeAdvice).toBe(true)
+  })
+
+  it('seules les lignes de conseil qui suivent sont marquées : un paragraphe sans rapport reste dans le corps', () => {
+    const sections = [{ ref: null, lines: [ADVICE, 'Tip! If you are between two sizes, choose the bigger one.', 'The sweater is worked top down in one piece.', 'Sample in size S.'].map((text) => ({ text })) }]
+    consumeEaseHintLine(sections)
+    expect(sections[0].lines.map((l) => !!l.sizeAdvice)).toEqual([true, true, false, false])
+  })
+
+  it('une phrase avec le mot « ease » passe avant le conseil de taille', () => {
+    const sections = [{ ref: null, lines: [{ text: ADVICE }] }, sec('mesures', ['Designed with 5 cm of positive ease.'])]
+    expect(consumeEaseHintLine(sections)).toBe('Designed with 5 cm of positive ease.')
+    expect(sections[0].lines[0].sizeAdvice).toBeFalsy()
+  })
+
+  it('non-régression : une phrase à mot « ease » reste consommée, sans marque de conseil', () => {
+    const sections = [sec('mesures', ['Designed with 30 cm / 12 inches of positive ease.'])]
+    consumeEaseHintLine(sections)
+    expect(sections[0].lines[0].consumed).toBe(true)
+    expect(sections[0].lines[0].sizeAdvice).toBeFalsy()
+  })
+})

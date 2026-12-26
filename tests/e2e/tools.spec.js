@@ -279,8 +279,11 @@ test('prendre 4 mm et le câble 80 cm d’un kit pour un projet en cours', async
   await addKit(page)
   const projectUrl = await createWipProject(page, 'Bonnet rayé')
   const sheet = await pickFromKit(page, '4', '80 cm')
-  // Pas de case pour le kit entier : seulement ses trois tailles.
-  await expect(sheet.locator('[data-test="tool-picker-kit"]').getByRole('checkbox')).toHaveCount(3)
+  // Pas de case pour le kit entier : ses trois tailles, et ses deux câbles pris seuls (24/12).
+  const kitBlock = sheet.locator('[data-test="tool-picker-kit"]')
+  await expect(kitBlock.locator('[data-test="tool-picker-kit-size"]').getByRole('checkbox')).toHaveCount(3)
+  await expect(kitBlock.locator('[data-test="tool-picker-kit-cable"]').getByRole('checkbox')).toHaveCount(2)
+  await expect(kitBlock.getByRole('checkbox')).toHaveCount(5)
   await sheet.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(sheet).toHaveCount(0)
   const tile = page.locator('[data-test="project-tools"]')

@@ -23,7 +23,7 @@ const props = defineProps({
   // Kit : tailles prises par les projets en cours (`kitTakenLive`), [{ sizeMm, projectName }].
   // Ligne 2 : « en cours : 4 mm (Bonnet), 5 mm (Pull) ». Jamais de câble ici (décision du 16/11).
   kitTaken: { type: Array, default: () => [] },
-  // Prise d'un kit (tuile de la fiche projet) : { sizeMm, cableCm, cableJoin } ; titre « marque · 4 mm + 80 cm ».
+  // Prise d'un kit (tuile de la fiche projet) : { sizeMm, cableCm, cableJoin } ; titre « marque · 4 mm + 80 cm » (sans taille : « marque · 80 cm S »).
   pick: { type: Object, default: null },
   // 'span' : simple étiquette, non interactive (la feuille de sélection la place dans le
   // libellé d'une case à cocher, où un bouton imbriqué serait un contrôle dans un contrôle).
@@ -37,6 +37,8 @@ const num = (n) => formatDecimalText(String(n), locale.value)
 const typeLabel = computed(() => t(`tools.types.${props.tool.type}`))
 const lengthText = computed(() => {
   const cm = props.tool.lengthCm
+  // Câble seul : la longueur porte son diamètre de fixation (« 80 cm S »).
+  if (cm != null && cm !== '' && props.tool.type === 'cable') return cableLabel({ cm, join: props.tool.cableJoin ?? null }, t, num)
   if (cm != null && cm !== '') return t('tools.lengthCm', { cm: num(cm) })
   return props.tool.lengthKind ? t(`tools.lengthKinds.${props.tool.lengthKind}`) : ''
 })
@@ -45,6 +47,9 @@ const brandLine = computed(() => [props.tool.brand, props.tool.line].map((s) => 
 
 const title = computed(() => {
   if (props.pick) {
+    const cable = props.pick.cableCm == null ? '' : cableLabel({ cm: props.pick.cableCm, join: props.pick.cableJoin ?? null }, t, num)
+    // Prise sans taille (câble seul) : le câble est tout le titre, jamais « null mm ».
+    if (props.pick.sizeMm == null) return [brandLine.value, cable].filter(Boolean).join(' · ')
     const size = t('tools.sizeMm', { mm: num(props.pick.sizeMm) })
     const text = props.pick.cableCm == null ? size : t('tools.kitPick', { size, cable: cableLabel({ cm: props.pick.cableCm, join: props.pick.cableJoin ?? null }, t, num) })
     return [brandLine.value, text].filter(Boolean).join(' · ')
@@ -74,7 +79,9 @@ const details = computed(() => {
 // (`statusesInline`, `inUse`) ; jamais le nom du projet, déjà écrit à côté.
 // Un kit range ses tailles prises après un éventuel lien ancien au kit entier (projet sans
 // taille) ; rangé sous une taille (ou ligne d'une prise), il ne dit que celle-là.
-const state = computed(() => toolState(props.tool, { inUseBy: props.inUseBy, kitTaken: props.kitTaken, onlyMm: props.pick?.sizeMm ?? props.sizeMm }))
+// Prise sans taille (câble seul) : les tailles prises ne la concernent pas, `kitTaken` est ignoré.
+const sizeless = computed(() => props.pick != null && props.pick.sizeMm == null)
+const state = computed(() => toolState(props.tool, { inUseBy: props.inUseBy, kitTaken: sizeless.value ? [] : props.kitTaken, onlyMm: props.pick?.sizeMm ?? props.sizeMm }))
 const stateIcon = computed(() => TOOL_STATE_ICONS[state.value.kind] || null)
 const stateLabel = computed(() => {
   const k = state.value.kind
