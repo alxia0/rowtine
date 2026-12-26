@@ -2,6 +2,10 @@
 
 All notable changes to the app. Date format: YYYY-MM-DD.
 
+## [1.6.1]
+
+- Technical fix for F-Droid.
+
 ## [1.6.0]
 
 - New "Suppliers" tab under Expenses: your shops with address, phone, website, email and notes. The yarn and tool forms offer them in a list.

@@ -8,13 +8,13 @@ import { dirname, join } from 'node:path'
 
 const WASM_DIR = join(dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json')), 'wasm')
 
-// Liste fermée. Ne sont pas pris : quickjs-eval, et qcms (profils de couleur), que pdf.js
+// Liste fermée, SANS aucun `.wasm` : F-Droid refuse les binaires précompilés, pdf.js est ouvert
+// avec `useWasm: false` (src/utils/pdf.js) et prend les replis JavaScript.
+// Ne sont pas pris non plus : quickjs-eval, et qcms (profils de couleur), que pdf.js
 // désactive sans `useWorkerFetch`, que l'app ne demande pas. Un fichier disparu d'une nouvelle
 // version fait échouer le build.
 const FILES = [
-  'openjpeg.wasm',
   'openjpeg_nowasm_fallback.js',
-  'jbig2.wasm',
   'jbig2_nowasm_fallback.js',
   'LICENSE_JBIG2',
   'LICENSE_OPENJPEG',
@@ -23,7 +23,7 @@ const FILES = [
 ]
 
 const contentType = (name) =>
-  name.endsWith('.js') ? 'text/javascript' : name.endsWith('.wasm') ? 'application/wasm' : 'text/plain'
+  name.endsWith('.js') ? 'text/javascript' : 'text/plain'
 
 export function pdfjsWasm() {
   return {

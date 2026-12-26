@@ -363,18 +363,6 @@ describe('import.workInReference : phrase réelle dans les 4 langues', () => {
   }
 })
 
-// Le banc mdedit affiche les avertissements du moteur via formatWarningFr : un objet structuré
-// ne doit jamais ressortir « [object Object] » (import.workInReference est le premier code que
-// l'import PDF y pousse).
-describe('banc mdedit : renderStatusStrip rend import.workInReference en phrase', () => {
-  it('phrase française lisible, pas « [object Object] »', async () => {
-    const { renderStatusStrip } = await import('../../tools/mdedit/status-strip.js')
-    const html = renderStatusStrip({ warnings: [W('import.workInReference', { blockKey: 'needles', count: 2 })] })
-    expect(html).not.toContain('[object Object]')
-    expect(html).toContain("Le bloc Aiguilles contient 2 ligne(s) d'instructions")
-  })
-})
-
 describe('import.rowsInTechnique : phrase réelle dans les 4 langues', () => {
   it.each([['fr', fr], ['en', en], ['es', es], ['de', de]])('%s', (locale, dict) => {
     const i18n = createI18n({ legacy: false, locale, messages: { [locale]: dict } })

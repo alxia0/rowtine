@@ -127,8 +127,11 @@ const releaseNoticeHasSlot = useNoticeSlot(NOTICE.NEW_VERSION_NOTES, showRelease
 // introduction et points suivent ensemble un changement de langue pendant que la fenêtre est
 // ouverte. Seule la DÉCISION (montrer ou non) se prend une fois, au montage.
 const releaseItems = computed(() => {
-  const entry = resolveReleaseNotes(locale.value).notes.find((e) => e.version === APP_VERSION)
-  return (entry?.notes || []).map((n) => withAppName(n, t('app.name')))
+  const { notes } = resolveReleaseNotes(locale.value)
+  const entry = notes.find((e) => e.version === APP_VERSION)
+  // `with` : reprendre à la suite les points d'une version que certains n'ont jamais reçue.
+  const reprise = notes.find((e) => e.version === entry?.with)
+  return [...(entry?.notes || []), ...(reprise?.notes || [])].map((n) => withAppName(n, t('app.name')))
 })
 // ⚠️ L'écriture du marqueur est ATTENDUE (piège `swipeHintSeen`, cf. `dismissWelcome`) : la
 // fermeture reste synchrone, juste au-dessus, mais si l'app repart de zéro avant que Dexie

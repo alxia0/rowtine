@@ -51,6 +51,12 @@ function noticeDialog(w) {
   return w.findAllComponents(ConfirmDialog).find((d) => d.props('items').length > 0 && d.props('open'))
 }
 const entry = () => resolveReleaseNotes('fr').notes.find((e) => e.version === APP_VERSION)
+// Points attendus dans la fenêtre : ceux de la version installée, puis ceux qu'elle reprend (`with`).
+const attendus = (lang) => {
+  const { notes } = resolveReleaseNotes(lang)
+  const e = notes.find((x) => x.version === APP_VERSION)
+  return [...e.notes, ...(notes.find((x) => x.version === e.with)?.notes || [])]
+}
 
 beforeEach(async () => {
   pinia = createPinia()
@@ -72,7 +78,7 @@ describe('la pop-up « Nouveautés » de l’accueil', () => {
     const dlg = noticeDialog(w)
     expect(dlg).toBeTruthy()
     expect(dlg.props('open')).toBe(true)
-    expect(dlg.props('items')).toEqual(entry().notes.map((n) => withAppName(n, fr.app.name)))
+    expect(dlg.props('items')).toEqual(attendus('fr').map((n) => withAppName(n, fr.app.name)))
     expect(dlg.props('title')).toBe(fr.releaseNotice.title.replace('{version}', APP_VERSION))
     expect(dlg.props('centered')).toBe(true)
     expect(document.body.querySelector('[role="dialog"]')).toBeTruthy()
@@ -172,13 +178,13 @@ describe('la pop-up « Nouveautés » de l’accueil', () => {
     await setSetting('onboarded', true)
     const w = doMount()
     await settle()
-    expect(noticeDialog(w).props('items')).toEqual(entry().notes.map((n) => withAppName(n, fr.app.name)))
+    expect(noticeDialog(w).props('items')).toEqual(attendus('fr').map((n) => withAppName(n, fr.app.name)))
     const en = resolveReleaseNotes('en').notes.find((e) => e.version === APP_VERSION)
     expect(en.notes).not.toEqual(entry().notes)
     i18n.global.locale.value = 'en'
     try {
       await settle()
-      expect(noticeDialog(w).props('items')).toEqual(en.notes.map((n) => withAppName(n, 'Rowtine')))
+      expect(noticeDialog(w).props('items')).toEqual(attendus('en').map((n) => withAppName(n, 'Rowtine')))
     } finally {
       i18n.global.locale.value = 'fr'
     }

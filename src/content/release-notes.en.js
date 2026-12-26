@@ -7,6 +7,14 @@
 // même réserve que les traductions d'interface des 29/07 et 31/07.
 export const RELEASE_NOTES_EN = [
   {
+    version: '1.6.1',
+    // La fenêtre « Nouveautés » ajoute les points de cette version (jamais sortie sur F-Droid).
+    with: '1.6.0',
+    notes: [
+      "Technical fix for F-Droid.",
+    ],
+  },
+  {
     version: '1.6.0',
     notes: [
       "New \"Suppliers\" tab under Expenses: your shops with address, phone, website, email and notes. The yarn and tool forms offer them in a list.",

@@ -11,6 +11,14 @@
 // allemande, même réserve que les traductions d'interface des 29/07 et 31/07.
 export const RELEASE_NOTES_DE = [
   {
+    version: '1.6.1',
+    // La fenêtre « Nouveautés » ajoute les points de cette version (jamais sortie sur F-Droid).
+    with: '1.6.0',
+    notes: [
+      "Technische Korrektur für F-Droid.",
+    ],
+  },
+  {
     version: '1.6.0',
     notes: [
       "Neuer Reiter „Lieferanten“ unter Ausgaben: deine Läden mit Adresse, Telefon, Website, E-Mail und Notizen. Die Formulare für Garn und Werkzeug bieten sie in einer Liste an.",

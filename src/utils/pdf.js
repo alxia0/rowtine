@@ -23,9 +23,10 @@ const MAX_IMAGE_SIZE = 8192 * 8192
 // Seul point d'ouverture d'un PDF : toute option de sûreté vit ici, une fois.
 // `wasmUrl` : décodeurs JPEG 2000 et JBIG2 (vite-pdfjs-wasm.js), sans quoi ces images ne sont
 // pas décodées et la page sort blanche. Adresse absolue : le worker l'importe aussi.
+// `useWasm: false` : replis JavaScript seulement, F-Droid refusant les binaires précompilés.
 function openPdf(data, maxImageSize = MAX_IMAGE_SIZE) {
   const wasmUrl = new URL(`${import.meta.env.BASE_URL}pdfjs-wasm/`, document.baseURI).href
-  return pdfjs.getDocument({ data, maxImageSize, wasmUrl })
+  return pdfjs.getDocument({ data, maxImageSize, wasmUrl, useWasm: false })
 }
 
 // Libère un document ouvert par `getDocument` : sans cela pdf.js garde le PDF entier dans son

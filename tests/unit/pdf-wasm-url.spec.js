@@ -14,5 +14,7 @@ describe('openPdf', () => {
     getDocument.mockReturnValue({ promise: Promise.resolve({ numPages: 3 }), destroy: async () => {} })
     await pdfPageCount({ arrayBuffer: async () => new ArrayBuffer(8) })
     expect(getDocument.mock.calls[0][0].wasmUrl).toBe(`${window.location.origin}/pdfjs-wasm/`)
+    // F-Droid refuse les binaires précompilés : pdf.js doit prendre ses décodeurs JavaScript.
+    expect(getDocument.mock.calls[0][0].useWasm).toBe(false)
   })
 })

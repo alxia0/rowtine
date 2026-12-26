@@ -10,6 +10,14 @@
 // espagnole, même réserve que les traductions d'interface des 29/07 et 31/07.
 export const RELEASE_NOTES_ES = [
   {
+    version: '1.6.1',
+    // La fenêtre « Nouveautés » ajoute les points de cette version (jamais sortie sur F-Droid).
+    with: '1.6.0',
+    notes: [
+      "Corrección técnica para F-Droid.",
+    ],
+  },
+  {
     version: '1.6.0',
     notes: [
       "Nueva pestaña «Proveedores» en Gastos: tus tiendas con dirección, teléfono, sitio web, correo y notas. Los formularios de lana y de herramientas los proponen en una lista.",

@@ -14,6 +14,14 @@
 // privacy-policy.fr.js.
 export const RELEASE_NOTES_FR = [
   {
+    version: '1.6.1',
+    // La fenêtre « Nouveautés » ajoute les points de cette version (jamais sortie sur F-Droid).
+    with: '1.6.0',
+    notes: [
+      "Correctif technique pour F-Droid.",
+    ],
+  },
+  {
     version: '1.6.0',
     notes: [
       "Nouveau sous-onglet « Fournisseurs » dans Dépenses : tes boutiques avec adresse, téléphone, site, e-mail et notes. Les formulaires de laine et d'outil les proposent dans une liste.",

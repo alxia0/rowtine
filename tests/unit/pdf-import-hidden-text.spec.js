@@ -3,7 +3,8 @@ import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { HIDDEN_TEXT_OPS, splitHiddenText } from '@/utils/pdf-import/hidden-text'
 import { readPageText } from '@/utils/pdf-import/symbol-font'
 import { buildReaderFromPages } from '@/utils/pdf-import/assemble'
-import { extractPagesFromBytes } from '../../tools/corpus/measure/extract-node'
+import { pageToLines } from '@/utils/pdf-import/blocks'
+import { TEXT_ONLY_MAX_IMAGE_SIZE } from '@/utils/pdf-import/hidden-text'
 
 // Texte présent dans le PDF mais jamais peint, parce que hors du cadre de découpe en vigueur : un
 // PDF placé dans une mise en page puis rogné garde sa légende d'origine. Les PDF d'essai sont écrits
@@ -35,10 +36,14 @@ const text = (str, x, y) => `BT /F1 12 Tf 1 0 0 1 ${x} ${y} Tm (${str}) Tj ET\n`
 // Contenu rogné au rectangle x y w h, comme un PDF placé.
 const cropped = (rect, body) => `q ${rect} re W n\n${body}Q\n`
 
+// Même chaîne que la lecture de l'app (readPageText puis pageToLines), sans worker.
 async function read(content, opts) {
-  const textStats = {}
-  const pages = await extractPagesFromBytes(makePdf(content, opts), { textStats })
-  return { texts: pages[0].map((l) => l.text), hidden: textStats.hiddenTextItems, pages }
+  const doc = await getDocument({ data: makePdf(content, opts), isEvalSupported: false, maxImageSize: TEXT_ONLY_MAX_IMAGE_SIZE }).promise
+  const page = await doc.getPage(1)
+  const { items, styles, hidden } = await readPageText(page, new Map())
+  const pages = [pageToLines(items, styles, { pageWidth: page.view?.[2] || 595 })]
+  await doc.loadingTask.destroy()
+  return { texts: pages[0].map((l) => l.text), hidden, pages }
 }
 
 describe('texte hors du cadre de découpe', () => {
